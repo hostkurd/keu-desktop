@@ -115,3 +115,105 @@ export type Summary = {
     currencies: { currency: string; engineers: { count: number; total: string }; bureaus: { count: number; total: string } }[];
   };
 };
+
+/** An engineer as other records show it. */
+export type EngineerRef = { keu_id: number; full_name: string };
+
+export type SubscriptionStatus = 'paid' | 'partly_paid' | 'unpaid';
+
+/** A bureau's subscription for one year, as the bureau list shows it. */
+export type SubscriptionBrief = {
+  id: number;
+  year: number;
+  currency: 'IQD' | 'USD';
+  installments: number;
+  amount_due: string;
+  paid: string;
+  remaining: string;
+  status: SubscriptionStatus;
+};
+
+export type BureauRow = {
+  id: number;
+  keu_id: number;
+  name: string;
+  owner_engineer_id: number | null;
+  owner_name: string | null;
+  type_id: number;
+  status_id: number;
+  branch_id: number | null;
+  phone: string | null;
+  owner: EngineerRef | null;
+  fields: number[];
+  subscription: SubscriptionBrief | null;
+};
+
+export type BureauField = { field_id: number; head_engineer_id: number | null; head_engineer: EngineerRef | null };
+
+export type Bureau = Omit<BureauRow, 'fields' | 'subscription'> & {
+  email: string | null;
+  address: string | null;
+  note: string | null;
+  created_at: string;
+  updated_at: string | null;
+  fields: BureauField[];
+  members_count: number;
+};
+
+export type BureauMember = {
+  id: number;
+  bureau_id: number;
+  engineer_id: number;
+  role_id: number;
+  work_type_id: number | null;
+  joined_on: string | null;
+  left_on: string | null;
+  note: string | null;
+  engineer: EngineerRef | null;
+  current: boolean;
+};
+
+export type Subscription = {
+  id: number;
+  bureau_id: number;
+  year: number;
+  plan_id: number | null;
+  amount_due: string;
+  currency: 'IQD' | 'USD';
+  installments: number;
+  note: string | null;
+  paid: string;
+  payments_count: number;
+  remaining: string;
+  installment_amount: string;
+  status: SubscriptionStatus;
+};
+
+export type ProjectRow = {
+  id: number;
+  bureau_id: number;
+  name: string;
+  type_id: number | null;
+  status_id: number | null;
+  owner_name: string;
+  location: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  tax: string;
+  currency: 'IQD' | 'USD';
+  paid: string;
+  remaining: string;
+};
+
+export type DocumentRow = {
+  id: number;
+  bureau_id: number | null;
+  project_id: number | null;
+  category_id: number | null;
+  title: string | null;
+  original_name: string;
+  mime_type: string | null;
+  size_bytes: number | null;
+  note: string | null;
+  created_at: string;
+};

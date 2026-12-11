@@ -56,6 +56,16 @@ fn open_file(app: tauri::AppHandle, saved: State<Saved>, path: String) -> Result
     app.opener().open_path(path, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Open a signed document link (https only) in the default browser.
+#[tauri::command]
+fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !url.starts_with("https://") {
+        return Err("only https links".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -63,7 +73,7 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![save_export, show_in_folder, open_file])
+        .invoke_handler(tauri::generate_handler![save_export, show_in_folder, open_file, open_url])
         .run(tauri::generate_context!())
         .expect("error while running the KEU app");
 }
