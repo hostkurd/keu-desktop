@@ -2,6 +2,7 @@ import { HashRouter, Navigate, type RouteObject } from 'react-router';
 import { useAuth } from './lib/auth';
 import { Shell } from './shell/Shell';
 import { LoginPage } from './pages/LoginPage';
+import { useWindowMode } from './lib/window';
 import { DashboardPage } from './pages/DashboardPage';
 import { EngineersPage } from './pages/engineers/EngineersPage';
 import { EngineerFormPage } from './pages/engineers/EngineerFormPage';
@@ -23,6 +24,7 @@ const routes: RouteObject[] = [
 
 export function App() {
   const { user, checking } = useAuth();
+  useWindowMode(user ? 'app' : 'login');
   if (checking) {
     return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Spinner size={28} /></div>;
   }

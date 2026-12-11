@@ -54,6 +54,10 @@ a:hover { color: var(--accent-dark); }
 /* ---- Window ---------------------------------------------------------- */
 .win { height: 100vh; display: flex; flex-direction: column; background: var(--app-bg); }
 .titlebar { display: flex; align-items: center; gap: 14px; height: 40px; padding-inline-start: 12px; background: var(--title); color: #fff; flex-shrink: 0; user-select: none; }
+.titlebar .wctls { display: flex; flex-shrink: 0; }
+/* Minimize / maximize / close stay at the top right in both languages, as Windows draws them. */
+html[dir=rtl] .titlebar { padding-inline-start: 0; padding-left: 12px; }
+html[dir=rtl] .titlebar .wctls { order: -1; }
 .titlebar .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
 .titlebar .mark { width: 24px; height: 24px; border-radius: 6px; background: #fff; color: var(--title); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; }
 .cmdbox { display: flex; align-items: center; gap: 8px; width: min(460px, 40vw); height: 28px; padding: 0 10px; border: none; border-radius: 6px; background: rgba(255,255,255,.15); color: #e8f0fa; font-size: 12.5px; cursor: pointer; text-align: start; }
@@ -141,9 +145,19 @@ select.input { padding-inline-end: 6px; }
 .input:focus, .picker:focus-within { outline: 3px solid var(--accent-ring); border-color: var(--accent); }
 .input.invalid, .picker.invalid { border-color: #d92d20; }
 .input:disabled { background: var(--soft); color: var(--muted); }
+/* Edge/WebView2's own password-reveal and clear buttons: the app draws its own. */
+input::-ms-reveal, input::-ms-clear { display: none; }
+/* Left-to-right values (email, phone, numbers, dates) inside the right-to-left UI:
+   typed left to right, but lined up with the other fields on the right. */
+.input[dir=ltr] { text-align: left; }
+html[dir=rtl] .input[dir=ltr] { text-align: right; }
+html[dir=rtl] .input[dir=ltr]::placeholder { text-align: right; }
+/* Icon inside a field. Physical sides, because a dir=ltr input flips its logical ones. */
 .search { position: relative; }
-.search .ico { position: absolute; inset-inline-start: 9px; top: 7px; color: #667085; pointer-events: none; }
-.search .input { padding-inline-start: 34px; }
+.search .ico { position: absolute; left: 9px; top: 7px; color: #667085; pointer-events: none; }
+.search .input { padding-left: 34px; padding-right: 10px; }
+html[dir=rtl] .search .ico { left: auto; right: 9px; }
+html[dir=rtl] .search .input { padding-right: 34px; padding-left: 10px; }
 .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 400; color: var(--text); }
 .check input { width: 15px; height: 15px; accent-color: var(--accent); margin: 0; }
 .seg { display: flex; border: 1px solid var(--input-line); border-radius: 6px; overflow: hidden; height: 32px; background: var(--surface); }
@@ -200,3 +214,39 @@ button.chip { border: none; cursor: pointer; padding: 4px 10px; }
 .doc-foot { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: var(--surface); border-top: 1px solid var(--line); }
 .form-grid { padding: 14px 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; }
 .span-2 { grid-column: span 2; } .span-3 { grid-column: 1 / -1; }
+
+/* ---------- Sign-in window (880 x 540, frameless) ---------- */
+.login { height: 100vh; display: flex; background: var(--surface); overflow: hidden; user-select: none; }
+/* Brand on the left and the window buttons at the top right, in both languages (as Windows puts them). */
+html[dir=rtl] .login, html[dir=rtl] .login-top { flex-direction: row-reverse; }
+.login-brand { width: 320px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; padding: 34px 30px 22px; color: #fff;
+  background: linear-gradient(160deg, #0d5fae 0%, var(--title) 55%, #083a6e 100%); }
+.login-logo { width: 176px; height: 92px; object-fit: contain; background: rgba(255,255,255,.97); border-radius: 12px; padding: 8px; margin-bottom: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+.login-name { font-size: 20px; font-weight: 700; line-height: 1.5; }
+.login-name-en { font-size: 13px; color: #cfe0f3; text-align: start; }
+.login-about { font-size: 13px; color: #dbe8f7; line-height: 1.8; margin-top: 6px; }
+.login-foot { margin-top: auto; display: flex; justify-content: space-between; font-size: 11.5px; color: #b9cfe8; }
+.login-main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.login-top { height: 40px; display: flex; align-items: center; justify-content: space-between; padding: 0 0 0 14px; }
+html[dir=rtl] .login-top { padding: 0 0 0 14px; }
+.login-lang { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; font-size: 12.5px; }
+.login-lang:hover { background: var(--soft); }
+.login-wctl { display: flex; }
+.login-wctl button { width: 46px; height: 40px; border: none; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }
+.login-wctl button:hover { background: var(--soft); color: var(--text); }
+.login-wctl button.close:hover { background: #c42b1c; color: #fff; }
+.login-form { width: 340px; margin: auto; display: flex; flex-direction: column; gap: 14px; user-select: text; }
+.login-form h1 { margin: 0 0 4px; font-size: 22px; }
+.login-form p { margin: 0; font-size: 13px; }
+.login-input { position: relative; display: block; }
+.login-input > .ico { position: absolute; top: 10px; left: 11px; color: #98a2b3; pointer-events: none; }
+.login-input .input { height: 38px; padding-left: 36px; padding-right: 12px; text-align: left; }
+html[dir=rtl] .login-input .input { text-align: left; }
+.login-input .reveal { position: absolute; top: 4px; right: 4px; width: 30px; height: 30px; border: none; border-radius: 5px; background: none; color: #667085; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.login-input .reveal:hover { background: var(--soft); }
+.login-input .reveal[aria-pressed=true] { color: var(--accent); }
+.login-input:has(.reveal) .input { padding-right: 38px; }
+.login-alert { display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; border-radius: 7px; background: var(--bad-bg); color: var(--bad); font-size: 12.5px; line-height: 1.6; }
+.login-alert .ico { flex-shrink: 0; margin-top: 2px; }
+.login-server { display: flex; align-items: center; gap: 8px; margin: 0 18px 16px; padding: 8px 12px; border-radius: 7px; background: var(--soft); border: 1px solid var(--line-2); font-size: 12px; }
+.login-server button { border: none; background: none; color: var(--accent); cursor: pointer; font-size: 12px; }

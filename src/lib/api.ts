@@ -7,7 +7,9 @@ import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
  * (npm run dev) they go to /api/v1, which Vite forwards to a local API.
  *
  * The sign-in token lives in this app's own storage and is sent as
- * `Authorization: Bearer flt_...`. Any 401 signs the user out.
+ * `Authorization: Bearer flt_...`, and again as `X-FloCMS-Authorization`
+ * because shared hosting (cPanel Apache with PHP as CGI/FPM) often drops the
+ * Authorization header before PHP sees it. Any 401 signs the user out.
  */
 
 export const DEFAULT_SERVER = import.meta.env.VITE_KEU_API_URL ?? 'https://keu.apps.hostkurd.com/api/v1';
@@ -74,10 +76,13 @@ function withQuery(path: string, query?: Query): string {
   return qs ? `${path}${path.includes('?') ? '&' : '?'}${qs}` : path;
 }
 
-export async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
+export async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown; headers?: Record<string, string>; quiet401?: boolean } = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
   const token = getToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+    headers['X-FloCMS-Authorization'] = `Bearer ${token}`;
+  }
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 
   const url = serverUrl() + withQuery(path, options.query);
@@ -98,7 +103,7 @@ export async function request<T>(method: string, path: string, options: { query?
     // Not JSON: an HTML error page from the server or a proxy.
   }
   if (!response.ok) {
-    if (response.status === 401 && token) onUnauthorized();
+    if (response.status === 401 && token && !options.quiet401) onUnauthorized();
     throw new ApiError(payload?.message ?? `HTTP ${response.status}`, response.status, payload?.errors ?? {});
   }
   return payload as T;

@@ -50,7 +50,9 @@ export function TextField({ label, error, hint, required, ltr, onValue, fieldCla
         <input
           id={id}
           className={`input ${error ? 'invalid' : ''} ${className}`}
-          style={ltr ? { direction: 'ltr', textAlign: 'end', ...style } : style}
+          dir={ltr ? 'ltr' : undefined}
+          spellCheck={ltr ? false : undefined}
+          style={style}
           aria-invalid={error ? true : undefined}
           onChange={(e) => onValue?.(e.target.value)}
           {...rest}
@@ -129,7 +131,7 @@ export function DateField({ label, value, onValue, error, required, fieldClass, 
           <input
             id={id}
             className={`input ${error || bad ? 'invalid' : ''}`}
-            style={{ direction: 'ltr', textAlign: 'end' }}
+            dir="ltr"
             placeholder="YYYY-MM-DD"
             value={value}
             maxLength={10}

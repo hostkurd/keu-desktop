@@ -1,15 +1,20 @@
 import { useState } from 'react';
-import { ApiError, serverUrl } from '../lib/api';
+import { ApiError, inTauri, serverUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
+import { closeWindow, dragWindow, minimizeWindow } from '../lib/window';
 import { ServerDialog } from '../shell/ServerDialog';
-import { Button, Checkbox, Segmented, TextField } from '../ui/controls';
+import { Button, Checkbox, Field } from '../ui/controls';
 import { Icon } from '../ui/Icon';
 import { APP_VERSION } from '../version';
 
+/**
+ * The sign-in window: small, fixed size, moved by dragging any empty part.
+ * Email and password are always typed left to right, in both languages.
+ */
 export function LoginPage() {
   const { t, lang, setLang } = useI18n();
-  const { signIn } = useAuth();
+  const { signIn, notice } = useAuth();
   const [email, setEmail] = useState(() => localStorage.getItem('keu.lastEmail') ?? '');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
@@ -30,70 +35,98 @@ export function LoginPage() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 0) setError(t('networkError'));
       else if (err instanceof ApiError && err.status === 429) setError(t('tooManyTries'));
+      else if (err instanceof ApiError && err.message === 'tokenRejected') setError(t('tokenRejected'));
+      else if (err instanceof ApiError && err.status >= 500) setError(t('serverError'));
       else setError(t('wrongLogin'));
     } finally {
       setBusy(false);
     }
   };
 
+  const message = error || (notice === 'sessionEnded' ? t('sessionEnded') : '');
+
   return (
-    <div style={{ height: '100vh', display: 'flex', background: '#fff' }}>
-      <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 clamp(32px, 6vw, 96px)' }}>
-      <form onSubmit={submit} style={{ width: '100%', maxWidth: 440, display: 'flex', flexDirection: 'column', gap: 20 }}>
-        <div className="row" style={{ alignItems: 'flex-start' }}>
-          <div className="col grow" style={{ gap: 4 }}>
-            <h1 style={{ margin: 0, fontSize: 24 }}>{t('signIn')}</h1>
-            <span className="muted">{t('signInHint')}</span>
-          </div>
-          <div style={{ width: 170 }}>
-            <Segmented label={t('language')} value={lang} onValue={setLang} options={[{ value: 'ku', label: 'کوردی' }, { value: 'en', label: 'English' }]} />
-          </div>
-        </div>
-        <TextField label={t('email')} value={email} onValue={setEmail} ltr style={{ height: 40, textAlign: 'start' }} autoComplete="username" autoFocus={!email} required />
-        <div className="field">
-          <label htmlFor="pw">{t('password')}</label>
-          <span style={{ position: 'relative', display: 'block' }}>
-            <input
-              id="pw"
-              className="input"
-              type={show ? 'text' : 'password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete="current-password"
-              autoFocus={!!email}
-              required
-              style={{ height: 40, paddingInlineEnd: 40, direction: 'ltr' }}
-            />
-            <button type="button" className="iconbtn" aria-label={t('showPassword')} aria-pressed={show} onClick={() => setShow(!show)} style={{ position: 'absolute', insetInlineEnd: 5, top: 5 }}>
-              <Icon name="eye" />
-            </button>
-          </span>
-        </div>
-        <Checkbox label={t('rememberMe')} checked={remember} onValue={setRemember} />
-        {error && (
-          <div role="alert" className="row" style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--bad-bg)', color: 'var(--bad)' }}>
-            <Icon name="alert" />
-            {error}
-          </div>
-        )}
-        <Button type="submit" variant="primary" size="lg" busy={busy}>{t('signIn')}</Button>
-        <div className="row" style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--soft)', border: '1px solid var(--line-2)', fontSize: 12.5 }}>
-          <span className="dot" />
-          <span className="grow">{t('server')}: <span className="ltr">{host}</span></span>
-          <button type="button" onClick={() => setServer(true)} style={{ border: 'none', background: 'none', color: 'var(--accent)', cursor: 'pointer' }}>{t('change')}</button>
-        </div>
-      </form>
-      </div>
-      <aside style={{ width: 'min(440px, 40vw)', background: 'var(--title)', color: '#fff', display: 'flex', flexDirection: 'column', padding: '48px 44px', gap: 18 }}>
-        <img src="/logo.svg" alt="" style={{ width: 220, height: 113, objectFit: "contain", background: "rgba(255,255,255,.96)", borderRadius: 14, padding: 10 }} onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
-        <div style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.45 }}>یەکێتی ئەندازیارانی کوردستان</div>
-        <div className="ltr" style={{ fontSize: 14, color: '#cfe0f3', textAlign: 'start' }}>Kurdistan Engineers Union</div>
-        <div style={{ fontSize: 14, color: '#dbe8f7', lineHeight: 1.8 }}>{t('appAbout')}</div>
-        <div className="row" style={{ marginTop: 'auto', fontSize: 12, color: '#b9cfe8' }}>
-          <span className="ltr grow">v{APP_VERSION}</span>
-          <span>© {new Date().getFullYear()} KEU</span>
+    <div className="login" onMouseDown={dragWindow}>
+      <aside className="login-brand">
+        <img src="/logo.svg" alt="" className="login-logo" onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
+        <div className="login-name">یەکێتی ئەندازیارانی کوردستان</div>
+        <div className="login-name-en ltr">Kurdistan Engineers Union</div>
+        <div className="login-about">{t('appAbout')}</div>
+        <div className="login-foot">
+          <span className="ltr">v{APP_VERSION}</span>
+          <span className="ltr">© {new Date().getFullYear()} KEU</span>
         </div>
       </aside>
+
+      <main className="login-main">
+        <div className="login-top">
+          <button type="button" className="login-lang" onClick={() => setLang(lang === 'ku' ? 'en' : 'ku')}>
+            <Icon name="globe" size={15} />
+            {lang === 'ku' ? 'English' : 'کوردی'}
+          </button>
+          {inTauri && (
+            <span className="login-wctl ltr">
+              <button type="button" aria-label={t('minimize')} onClick={minimizeWindow}>&#8212;</button>
+              <button type="button" className="close" aria-label={t('closeApp')} onClick={closeWindow}>&#10005;</button>
+            </span>
+          )}
+        </div>
+
+        <form className="login-form" onSubmit={submit}>
+          <div>
+            <h1>{t('signIn')}</h1>
+            <p className="muted">{t('signInHint')}</p>
+          </div>
+
+          <Field label={t('email')} required>
+            {(id) => (
+              <span className="login-input">
+                <Icon name="mail" size={16} />
+                <input id={id} className="input" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" spellCheck={false} autoFocus={!email} required />
+              </span>
+            )}
+          </Field>
+
+          <Field label={t('password')} required>
+            {(id) => (
+              <span className="login-input">
+                <Icon name="lock" size={16} />
+                <input
+                  id={id}
+                  className="input"
+                  dir="ltr"
+                  type={show ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  autoFocus={!!email}
+                  required
+                />
+                <button type="button" className="reveal" aria-label={t('showPassword')} aria-pressed={show} title={t('showPassword')} onClick={() => setShow(!show)}>
+                  <Icon name="eye" size={16} />
+                </button>
+              </span>
+            )}
+          </Field>
+
+          <Checkbox label={t('rememberMe')} checked={remember} onValue={setRemember} />
+
+          {message && (
+            <div role="alert" className="login-alert">
+              <Icon name="alert" size={16} />
+              <span>{message}</span>
+            </div>
+          )}
+
+          <Button type="submit" variant="primary" size="lg" busy={busy}>{t('signIn')}</Button>
+        </form>
+
+        <div className="login-server">
+          <span className="dot" />
+          <span className="grow">{t('server')}: <span className="ltr">{host}</span></span>
+          <button type="button" onClick={() => setServer(true)}>{t('change')}</button>
+        </div>
+      </main>
       {server && <ServerDialog onClose={() => setServer(false)} />}
     </div>
   );

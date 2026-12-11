@@ -1,12 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, getToken, setToken, setUnauthorizedHandler, type Single } from './api';
+import { api, ApiError, getToken, request, setToken, setUnauthorizedHandler, type Single } from './api';
 import type { Me } from './types';
 
 type Auth = {
   user: Me | null;
   /** True while the saved token is being checked at start-up. */
   checking: boolean;
+  /** Why the user was sent back to the sign-in screen, if it was not their own choice. */
+  notice: 'sessionEnded' | null;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Whether the user holds a permission ("engineers.view"); roles may hold "*" or "engineers.*". */
@@ -23,6 +25,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [user, setUser] = useState<Me | null>(null);
   const [checking, setChecking] = useState(() => getToken() !== null);
+  const [notice, setNotice] = useState<Auth['notice']>(null);
 
   const forget = useCallback(() => {
     setToken(null);
@@ -31,7 +34,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   useEffect(() => {
-    setUnauthorizedHandler(forget);
+    setUnauthorizedHandler(() => {
+      setNotice('sessionEnded');
+      forget();
+    });
     if (getToken() === null) return;
     api.get<Single<Me>>('/auth/me')
       .then((r) => setUser(r.data))
@@ -42,20 +48,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Auth>(() => ({
     user,
     checking,
+    notice,
     signIn: async (email, password) => {
       const r = await api.post<Single<{ token: string; user: Me }>>('/auth/login', { email, password, device_name: 'KEU desktop' });
       setToken(r.data.token);
-      setUser(r.data.user);
+      // Check the new token once before showing the app: if the server does not
+      // accept it, say so here instead of bouncing back to this screen.
+      try {
+        const me = await request<Single<Me>>('GET', '/auth/me', { quiet401: true });
+        setNotice(null);
+        setUser(me.data);
+      } catch (err) {
+        setToken(null);
+        if (err instanceof ApiError && err.status === 401) throw new ApiError('tokenRejected', 401);
+        throw err;
+      }
     },
     signOut: async () => {
       try {
         await api.post('/auth/logout');
       } finally {
         forget();
+        setNotice(null);
       }
     },
     can: (permission) => (user ? permits(user.permissions, permission) : false),
-  }), [user, checking, forget]);
+  }), [user, checking, notice, forget]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
