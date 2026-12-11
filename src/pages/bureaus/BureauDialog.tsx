@@ -8,7 +8,7 @@ import { useSettings } from '../../lib/settings';
 import { fieldError } from '../../lib/errors';
 import type { Bureau, EngineerRef } from '../../lib/types';
 import { Button, Chip, Spinner, TextArea, TextField } from '../../ui/controls';
-import { EngineerSearch } from '../../ui/EngineerSearch';
+import { EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
 import { LookupPicker } from '../../ui/LookupPicker';

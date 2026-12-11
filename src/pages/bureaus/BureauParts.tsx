@@ -1,14 +1,18 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, inTauri, type Page, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { fieldError } from '../../lib/errors';
-import type { BureauMember, DocumentRow, EngineerRef, Payment, ProjectRow, Subscription } from '../../lib/types';
+import { priceFor, usePrices } from '../../lib/prices';
+import { useDocs } from '../../shell/docs';
+import { useProjectDialog } from '../projects/ProjectDialog';
+import { TaxChip } from '../projects/ProjectsPage';
+import type { Bureau, BureauMember, DocumentRow, EngineerRef, Payment, ProjectRow, Subscription } from '../../lib/types';
 import { Button, Chip, DateField, Empty, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
-import { EngineerSearch } from '../../ui/EngineerSearch';
+import { EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
 import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
@@ -16,11 +20,11 @@ import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** A table inside a dialog section, with a frame. */
-function Framed({ children, minHeight = 200 }: { children: ReactNode; minHeight?: number }) {
+export function Framed({ children, minHeight = 200 }: { children: ReactNode; minHeight?: number }) {
   return <div style={{ display: 'flex', minHeight, maxHeight: 380, border: '1px solid var(--line-2)', borderRadius: 8, overflow: 'hidden' }}>{children}</div>;
 }
 
-function Bar({ children }: { children: ReactNode }) {
+export function Bar({ children }: { children: ReactNode }) {
   return <div className="row" style={{ gap: 8, marginBottom: 10 }}>{children}</div>;
 }
 
@@ -169,7 +173,7 @@ const STATUS_CHIP: Record<Subscription['status'], { tone: 'ok' | 'warn' | 'bad';
   paid: { tone: 'ok', key: 'subPaid' }, partly_paid: { tone: 'warn', key: 'subPartly' }, unpaid: { tone: 'bad', key: 'subUnpaid' },
 };
 
-function Stat({ label, value, sub, tone }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: string }) {
+export function Stat({ label, value, sub, tone }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: string }) {
   return (
     <div className="card" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 2 }}>
       <span className="muted small">{label}</span>
@@ -224,12 +228,25 @@ export function BureauSubscriptions({ bureauId }: { bureauId: number }) {
 }
 
 function SubscriptionDialog({ bureauId, sub, nextYear, onClose }: { bureauId: number; sub: Subscription | null; nextYear: number; onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, number } = useI18n();
   const toast = useToast();
   const queryClient = useQueryClient();
   const [year, setYear] = useState(String(sub?.year ?? nextYear));
-  const [plan, setPlan] = useState(sub?.plan_id ? String(sub.plan_id) : '1');
+  const lookups = useLookups();
+  const bureau = useQuery({
+    queryKey: ['bureau', bureauId],
+    queryFn: () => api.get<Single<Bureau>>(`/bureaus/${bureauId}`).then((r) => r.data),
+  });
+  const prices = usePrices();
+  const price = priceFor(prices.data, bureau.data?.type_id, bureau.data?.fields.length ?? 0);
   const [amount, setAmount] = useState(sub ? String(Number(sub.amount_due)) : '');
+  const [currency, setCurrency] = useState<string>(sub?.currency ?? 'IQD');
+  useEffect(() => {
+    if (!sub && price && amount === '') {
+      setAmount(String(Math.round(Number(price.yearly_amount))));
+      setCurrency(price.currency);
+    }
+  }, [sub, price, amount]);
   const [installments, setInstallments] = useState(String(sub?.installments ?? 1));
   const [note, setNote] = useState(sub?.note ?? '');
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -238,7 +255,7 @@ function SubscriptionDialog({ bureauId, sub, nextYear, onClose }: { bureauId: nu
   const save = async () => {
     setBusy(true);
     try {
-      const body = { year: Number(year), plan_id: plan ? Number(plan) : null, amount_due: amount === '' ? null : Number(amount), installments: Number(installments), note: note || null };
+      const body = { year: Number(year), plan_id: sub?.plan_id ?? null, amount_due: amount === '' ? null : Number(amount), currency, installments: Number(installments), note: note || null };
       if (sub) await api.put(`/bureaus/${bureauId}/subscriptions/${sub.id}`, body);
       else await api.post(`/bureaus/${bureauId}/subscriptions`, body);
       await queryClient.invalidateQueries({ queryKey: ['bureau', bureauId] });
@@ -261,10 +278,24 @@ function SubscriptionDialog({ bureauId, sub, nextYear, onClose }: { bureauId: nu
       footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon="check" busy={busy} onClick={() => void save()}>{t('save')}</Button></>}>
       <div className="form-grid cols-2">
         <TextField label={t('year')} required value={year} onValue={(v) => setYear(v.replace(/\D/g, '').slice(0, 4))} error={errors.year} ltr readOnly={!!sub} />
-        <LookupPicker label={t('plan')} type="subscription-plans" value={plan} onValue={setPlan} error={errors.plan_id} />
-        <TextField label={t('amountDue')} value={amount} onValue={(v) => setAmount(v.replace(/[^\d.]/g, ''))} error={errors.amount_due} ltr hint={t('amountFromPlan')} />
         <SelectField label={t('installments')} value={installments} onValue={setInstallments} error={errors.installments}
           options={[{ value: '1', label: t('oneInstallment') }, { value: '2', label: `2 ${t('installmentsWord')}` }, { value: '4', label: `4 ${t('installmentsWord')}` }]} />
+        <TextField label={t('amountDue')} required value={amount} onValue={(v) => setAmount(v.replace(/[^\d.]/g, ''))} error={errors.amount_due} ltr />
+        <SelectField label={t('currency')} value={currency} onValue={setCurrency} error={errors.currency} options={[{ value: 'IQD', label: 'IQD' }, { value: 'USD', label: 'USD' }]} />
+        <div className="note-box span-2" style={{ alignItems: 'center' }}>
+          <Icon name="money" size={15} />
+          {bureau.data && price ? (
+            <span className="grow">
+              {t('tablePriceFor')} (<bdi>{lookups.label('bureau-types', bureau.data.type_id)}</bdi> · {number(Math.min(bureau.data.fields.length, 4))}{bureau.data.fields.length >= 4 ? '+' : ''} {t('fieldsWord')}):{' '}
+              <b className="ltr">{number(Number(price.yearly_amount))} {price.currency}</b>
+            </span>
+          ) : (
+            <span className="grow">{bureau.data && bureau.data.fields.length === 0 ? t('noFieldsNoPrice') : t('noTablePrice')}</span>
+          )}
+          {price && !sub && String(Math.round(Number(price.yearly_amount))) !== amount && (
+            <Button size="sm" onClick={() => { setAmount(String(Math.round(Number(price.yearly_amount)))); setCurrency(price.currency); }}>{t('useThisPrice')}</Button>
+          )}
+        </div>
         <TextArea label={t('note')} value={note} onValue={setNote} fieldClass="span-2" />
       </div>
     </Dialog>
@@ -275,44 +306,55 @@ function SubscriptionDialog({ bureauId, sub, nextYear, onClose }: { bureauId: nu
 
 export function BureauProjects({ bureauId }: { bureauId: number }) {
   const { t, number } = useI18n();
+  const { can } = useAuth();
   const lookups = useLookups();
+  const openProject = useProjectDialog();
+  const { open } = useDocs();
+  const bureau = useQuery({
+    queryKey: ['bureau', bureauId],
+    queryFn: () => api.get<Single<Bureau>>(`/bureaus/${bureauId}`).then((r) => r.data),
+  });
   const data = useQuery({
     queryKey: ['bureau', bureauId, 'projects'],
     queryFn: () => api.get<Page<ProjectRow>>('/projects', { 'filter[bureau_id]': bureauId, per_page: 200, sort: '-start_date' }),
   });
   const rows = data.data?.data ?? [];
+  const ref = bureau.data ? { id: bureau.data.id, keu_id: bureau.data.keu_id, name: bureau.data.name } : undefined;
   const columns: Column<ProjectRow>[] = [
     { key: 'name', label: t('projectName'), width: '30%', render: (p) => p.name },
     { key: 'owner', label: t('projectOwner'), width: '18%', render: (p) => p.owner_name },
-    { key: 'type', label: t('type'), width: '13%', render: (p) => lookups.label('project-types', p.type_id) },
-    { key: 'date', label: t('startDate'), width: '11%', ltr: true, render: (p) => p.start_date },
-    { key: 'tax', label: t('supervisionTax'), width: '14%', ltr: true, render: (p) => `${number(Number(p.tax))} ${p.currency}` },
-    { key: 'rem', label: t('remaining'), width: '14%', ltr: true, render: (p) => (Number(p.remaining) > 0 ? <span className="c-amber">{number(Number(p.remaining))}</span> : <Chip tone="ok">{t('subPaid')}</Chip>) },
+    { key: 'type', label: t('type'), width: '12%', render: (p) => lookups.label('project-types', p.type_id) },
+    { key: 'date', label: t('startDate'), width: '12%', ltr: true, render: (p) => p.start_date },
+    { key: 'tax', label: t('supervisionTax'), width: '16%', ltr: true, render: (p) => (p.tax === null ? '—' : `${number(Number(p.tax))} ${p.currency}`) },
+    { key: 'rem', label: t('taxState'), width: '12%', render: (p) => <TaxChip p={p} /> },
   ];
-  if (data.isLoading) return <Spinner />;
-  if (rows.length === 0) return <Empty>{t('noProjects')}</Empty>;
   return (
     <>
       <Bar>
-        <span className="muted small grow">{data.data?.meta.total} {t('projectsWord')}</span>
-        <Button icon="project" disabled title={t('comingNext')}>{t('openProjectsScreen')}</Button>
+        <Button icon="plus" variant="primary" disabled={!can('supervision.edit') || !ref} onClick={() => openProject('new', undefined, ref)}>{t('newProject')}</Button>
+        <span className="muted small grow">{data.data?.meta.total ?? 0} {t('projectsWord')}</span>
+        <Button icon="project" onClick={() => open('/projects')}>{t('openProjectsScreen')}</Button>
       </Bar>
-      <Framed><DataTable columns={columns} rows={rows} rowKey={(p) => p.id} label={t('supervisionProjects')} /></Framed>
+      {data.isLoading ? <Spinner /> : rows.length === 0 ? <Empty>{t('noProjects')}</Empty> : (
+        <Framed><DataTable columns={columns} rows={rows} rowKey={(p) => p.id} label={t('supervisionProjects')} onOpen={(p) => openProject(p.id)} /></Framed>
+      )}
     </>
   );
 }
 
 export function BureauPayments({ bureauId }: { bureauId: number }) {
+  return <PaymentsList queryKey={['bureau', bureauId, 'payments']} load={() => api.get<Page<Payment>>(`/bureaus/${bureauId}/payments`, { per_page: 200 })} />;
+}
+
+/** Payments of one record (bureau, project), newest first; voided ones dimmed. */
+export function PaymentsList({ queryKey, load, showYear = true }: { queryKey: unknown[]; load: () => Promise<Page<Payment>>; showYear?: boolean }) {
   const { t, number } = useI18n();
   const lookups = useLookups();
-  const data = useQuery({
-    queryKey: ['bureau', bureauId, 'payments'],
-    queryFn: () => api.get<Page<Payment>>(`/bureaus/${bureauId}/payments`, { per_page: 200 }),
-  });
+  const data = useQuery({ queryKey, queryFn: load });
   const columns: Column<Payment>[] = [
     { key: 'date', label: t('paidOn'), width: '13%', ltr: true, render: (p) => p.paid_on },
     { key: 'type', label: t('type'), width: '20%', render: (p) => lookups.label('payment-types', p.type_id) },
-    { key: 'year', label: t('forYear'), width: '9%', render: (p) => p.for_year },
+    ...(showYear ? [{ key: 'year', label: t('forYear'), width: '9%', render: (p: Payment) => p.for_year }] : []),
     { key: 'amount', label: t('amount'), width: '17%', ltr: true, bold: true, render: (p) => `${number(Number(p.amount))} ${p.currency}` },
     { key: 'receipt', label: t('receiptNo'), width: '11%', ltr: true, render: (p) => p.receipt_no },
     { key: 'by', label: t('paidBy'), width: '18%', render: (p) => p.paid_by_name },
@@ -331,13 +373,18 @@ function docIcon(d: DocumentRow): { icon: IconName; tone: string } {
 }
 
 export function BureauDocuments({ bureauId }: { bureauId: number }) {
+  return <DocumentsGrid owner="bureau" id={bureauId} />;
+}
+
+/** The files of a bureau or project, as cards; a click opens the file through a signed link. */
+export function DocumentsGrid({ owner, id }: { owner: 'bureau' | 'project'; id: number }) {
   const { t } = useI18n();
   const { can } = useAuth();
   const toast = useToast();
   const [q, setQ] = useState('');
   const data = useQuery({
-    queryKey: ['bureau', bureauId, 'documents'],
-    queryFn: () => api.get<Page<DocumentRow>>('/documents', { bureau_id: bureauId, per_page: 200 }),
+    queryKey: [owner, id, 'documents'],
+    queryFn: () => api.get<Page<DocumentRow>>('/documents', { [`${owner}_id`]: id, per_page: 200 }),
   });
   const all = data.data?.data ?? [];
   const rows = q ? all.filter((d) => `${d.title ?? ''} ${d.original_name} ${d.note ?? ''}`.includes(q)) : all;

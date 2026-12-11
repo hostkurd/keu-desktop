@@ -1,36 +1,51 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { api, type Page } from '../lib/api';
 import { useI18n } from '../lib/i18n';
-import type { EngineerRef, EngineerRow } from '../lib/types';
 import { Field, Spinner } from './controls';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { useDropdownPlacement } from './LookupPicker';
 import { useEscapeLayer } from './popups';
 
-type Props = {
+/** One row found by the server search: an id, and how it shows. */
+export type Found = { id: number };
+
+export type RecordSearchProps<T extends Found> = {
   label: ReactNode;
-  /** The chosen engineer id, or null. */
+  /** The chosen record id, or null. */
   value: number | null;
-  /** How the chosen engineer shows (from the record that links to them). */
-  shown?: EngineerRef | null;
-  onValue: (id: number | null, engineer: EngineerRef | null) => void;
+  /** How the chosen record shows in the closed box. */
+  shown?: ReactNode;
+  onPick: (row: T | null) => void;
   required?: boolean;
   error?: string;
   hint?: string;
-  /** Text to search for when the list opens empty, e.g. an old typed owner name. */
+  /** Text to search for when the list opens empty. */
   suggest?: string | null;
   disabled?: boolean;
   fieldClass?: string;
+  icon: IconName;
+  placeholder: string;
+  /** Shown under the box while fewer than 2 letters are typed. */
+  typeHint: string;
+  /** Cache key of the search, e.g. 'engineers'. */
+  queryKey: string;
+  /** Asks the server for at most 20 matches. */
+  search: (q: string) => Promise<T[]>;
+  /** One row of the list. */
+  item: (row: T) => ReactNode;
+  width?: number;
 };
 
+const LIMIT = 20;
+
 /**
- * Picks one engineer out of the whole register. Looks like a lookup field, but
- * the list is not loaded up front: it asks the server as you type (name, KEU
- * number or phone) and shows the first 20 matches.
+ * Picks one record out of a list too big to load up front (engineers,
+ * bureaus). Looks like a lookup field, but asks the server as you type and
+ * shows the first 20 matches.
  */
-export function EngineerSearch({ label, value, shown, onValue, required, error, hint, suggest, disabled, fieldClass }: Props) {
+export function RecordSearch<T extends Found>(props: RecordSearchProps<T>) {
+  const { label, value, shown, onPick, required, error, hint, suggest, disabled, fieldClass, icon, placeholder } = props;
   const { t } = useI18n();
   const [open, setOpen] = useState<{ q: string } | null>(null);
   const anchor = useRef<HTMLButtonElement>(null);
@@ -54,28 +69,21 @@ export function EngineerSearch({ label, value, shown, onValue, required, error, 
             onClick={() => setOpen(open ? null : { q: value ? '' : suggest ?? '' })}
             onKeyDown={(e) => {
               if (e.key === 'F4' || e.key === 'Enter' || e.key === ' ' || (e.key === 'ArrowDown' && !e.ctrlKey)) { e.preventDefault(); setOpen({ q: value ? '' : suggest ?? '' }); return; }
-              if ((e.key === 'Delete' || e.key === 'Backspace') && !required) { e.preventDefault(); onValue(null, null); return; }
+              if ((e.key === 'Delete' || e.key === 'Backspace') && !required) { e.preventDefault(); onPick(null); return; }
               if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); setOpen({ q: e.key }); }
             }}
           >
-            {value && shown ? (
-              <span className="value row" style={{ gap: 8 }}>
-                <span className="ltr muted">{shown.keu_id}</span>
-                <span>{shown.full_name}</span>
-              </span>
-            ) : (
-              <span className="value empty">{t('searchEngineerPh')}</span>
-            )}
-            <Icon name="users" size={15} className="caret" />
+            {value && shown ? <span className="value row" style={{ gap: 8 }}>{shown}</span> : <span className="value empty">{placeholder}</span>}
+            <Icon name={icon} size={15} className="caret" />
           </button>
           {open && anchor.current && (
-            <EngineerDropdown
+            <SearchDropdown
+              {...props}
               anchor={anchor.current}
-              current={value}
               initialQuery={open.q}
               optional={!required && value !== null}
-              label={typeof label === 'string' ? label : t('engineer')}
-              onPick={(e) => { onValue(e ? e.id : null, e ? { keu_id: e.keu_id, full_name: e.full_name } : null); close(); }}
+              listLabel={typeof label === 'string' ? label : t('search')}
+              choose={(row) => { onPick(row); close(); }}
               onClose={close}
             />
           )}
@@ -85,9 +93,9 @@ export function EngineerSearch({ label, value, shown, onValue, required, error, 
   );
 }
 
-function EngineerDropdown({ anchor, current, initialQuery, optional, label, onPick, onClose }: {
-  anchor: HTMLElement; current: number | null; initialQuery: string; optional: boolean; label: string;
-  onPick: (e: EngineerRow | null) => void; onClose: (refocus?: boolean) => void;
+function SearchDropdown<T extends Found>({ anchor, value: current, initialQuery, optional, listLabel: label, choose: onPick, onClose, queryKey, search, item, placeholder, typeHint, width = 420 }: RecordSearchProps<T> & {
+  anchor: HTMLElement; initialQuery: string; optional: boolean; listLabel: string;
+  choose: (row: T | null) => void; onClose: (refocus?: boolean) => void;
 }) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
@@ -96,7 +104,7 @@ function EngineerDropdown({ anchor, current, initialQuery, optional, label, onPi
   const [debounced, setDebounced] = useState(initialQuery.trim());
   const [active, setActive] = useState(0);
   useEscapeLayer(() => onClose());
-  const pos = useDropdownPlacement(anchor, box, onClose, 420);
+  const pos = useDropdownPlacement(anchor, box, onClose, width);
 
   useEffect(() => {
     const id = setTimeout(() => setDebounced(q.trim()), 250);
@@ -104,13 +112,13 @@ function EngineerDropdown({ anchor, current, initialQuery, optional, label, onPi
   }, [q]);
 
   const found = useQuery({
-    queryKey: ['engineers', 'search', debounced],
+    queryKey: [queryKey, 'search', debounced],
     enabled: debounced.length >= 2,
-    queryFn: () => api.get<Page<EngineerRow>>('/engineers', { q: debounced, per_page: 20, sort: 'full_name' }).then((r) => r.data),
+    queryFn: () => search(debounced),
     staleTime: 60_000,
   });
   const rows = debounced.length >= 2 ? found.data ?? [] : [];
-  const items: (EngineerRow | null)[] = [...(optional ? [null] : []), ...rows];
+  const items: (T | null)[] = [...(optional ? [null] : []), ...rows];
   useEffect(() => setActive(0), [debounced, found.data]);
 
   const keyMove = useRef(false);
@@ -134,7 +142,7 @@ function EngineerDropdown({ anchor, current, initialQuery, optional, label, onPi
             className="input"
             autoFocus
             value={q}
-            placeholder={t('searchEngineerPh')}
+            placeholder={placeholder}
             aria-label={t('search')}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
@@ -160,21 +168,14 @@ function EngineerDropdown({ anchor, current, initialQuery, optional, label, onPi
             onClick={() => onPick(e)}
           >
             <span className="check">{e && e.id === current && <Icon name="check" size={14} />}</span>
-            {e ? (
-              <>
-                <span className="ltr" style={{ minWidth: 48, fontWeight: 600 }}>{e.keu_id}</span>
-                <span className="grow">{e.full_name}</span>
-                {e.phone && <span className="muted small ltr">{e.phone}</span>}
-                {e.deceased && <span className="chip mute">{t('deceased')}</span>}
-              </>
-            ) : (
+            {e ? item(e) : (
               <span className="grow muted">{t('removeLink')}</span>
             )}
           </div>
         ))}
-        {debounced.length < 2 && <div className="dropdown-empty">{t('searchEngineerHint')}</div>}
+        {debounced.length < 2 && <div className="dropdown-empty">{typeHint}</div>}
         {debounced.length >= 2 && !found.isFetching && rows.length === 0 && <div className="dropdown-empty">{t('noResults')}</div>}
-        {rows.length === 20 && <div className="dropdown-empty small">{t('firstMatchesOnly')}</div>}
+        {rows.length === LIMIT && <div className="dropdown-empty small">{t('firstMatchesOnly')}</div>}
       </div>
     </div>,
     document.body,

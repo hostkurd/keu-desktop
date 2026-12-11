@@ -199,10 +199,28 @@ export type ProjectRow = {
   location: string | null;
   start_date: string | null;
   end_date: string | null;
-  tax: string;
+  tax: string | null;
   currency: 'IQD' | 'USD';
   paid: string;
-  remaining: string;
+  remaining: string | null;
+  staff_count: number;
+  bureau: BureauRef | null;
+};
+
+export type ProjectStaff = { id: number; engineer_id: number; role_id: number; note: string | null; engineer: EngineerRef | null };
+
+export type Project = Omit<ProjectRow, 'staff_count' | 'bureau'> & {
+  size_m2: string | null;
+  project_cost: string | null;
+  supervision_fee: string | null;
+  fee_rate: string | null;
+  installments: number | null;
+  note: string | null;
+  payments_count: number;
+  created_at: string;
+  updated_at: string | null;
+  staff: ProjectStaff[];
+  bureau: BureauRef;
 };
 
 export type DocumentRow = {

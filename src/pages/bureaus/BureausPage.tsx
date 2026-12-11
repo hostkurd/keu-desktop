@@ -17,6 +17,7 @@ import { NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
 import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
 import { useBureauDialog, type BureauSection } from './BureauDialog';
 import { RenewDialog } from './RenewDialog';
+import { PriceTableDialog } from './PriceTableDialog';
 
 type View = 'active' | 'all' | 'unpaid' | 'unlinked';
 type Filters = { type: string; status: string; branch: string; field: string; subscription: string };
@@ -58,6 +59,7 @@ export function BureausPage() {
   const [showPreview, setShowPreview] = useState(true);
   const [deleting, setDeleting] = useState<BureauRow | null>(null);
   const [renewing, setRenewing] = useState(false);
+  const [pricing, setPricing] = useState(false);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
@@ -176,6 +178,7 @@ export function BureausPage() {
         </RibbonGroup>
         <RibbonGroup label={t('yearlySubscription')}>
           <RibbonButton icon="calendar" tone="green" label={t('openNewYear')} onClick={() => setRenewing(true)} disabled={!can('bureaus.edit')} />
+          <RibbonButton icon="money" tone="green" label={t('priceTableShort')} onClick={() => setPricing(true)} />
           <RibbonButton icon="alert" tone="red" label={t('unpaidBureaus')} onClick={() => setView('unpaid')} />
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
@@ -254,6 +257,7 @@ export function BureausPage() {
       )}
 
       <Menu state={menu.state} onClose={menu.close} />
+      {pricing && <PriceTableDialog onClose={() => setPricing(false)} />}
       {renewing && <RenewDialog defaultYear={year} onClose={() => setRenewing(false)} />}
       {deleting && (
         <Dialog

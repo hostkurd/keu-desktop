@@ -6,6 +6,7 @@ import { useWindowMode } from './lib/window';
 import { DashboardPage } from './pages/DashboardPage';
 import { EngineersPage } from './pages/engineers/EngineersPage';
 import { BureausPage } from './pages/bureaus/BureausPage';
+import { ProjectsPage } from './pages/projects/ProjectsPage';
 import { ComingSoon } from './pages/ComingSoon';
 import { Spinner } from './ui/controls';
 
@@ -14,6 +15,7 @@ const routes: RouteObject[] = [
   { path: '/', element: <DashboardPage /> },
   { path: '/engineers', element: <EngineersPage /> },
   { path: '/bureaus', element: <BureausPage /> },
+  { path: '/projects', element: <ProjectsPage /> },
   { path: '/payments/*', element: <ComingSoon title="payments" icon="money" /> },
   { path: '/reports/*', element: <ComingSoon title="reports" icon="chart" /> },
   { path: '/admin/*', element: <ComingSoon title="admin" icon="shield" /> },
