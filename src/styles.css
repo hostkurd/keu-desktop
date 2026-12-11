@@ -1,0 +1,18 @@
+:root {
+  --keu-font: 'Vazirmatn', 'Segoe UI', Tahoma, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+/* Numbers such as KEU ids, phones and amounts stay left-to-right inside Kurdish text. */
+.ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+}
+
+.clickable-row {
+  cursor: pointer;
+}
