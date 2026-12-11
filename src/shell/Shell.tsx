@@ -193,20 +193,22 @@ function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) 
     });
   };
 
+  // The title bar is window chrome: it keeps the Windows layout (name on the left, window buttons on
+  // the right) in both languages, so the title never sits against the buttons. Its texts keep their own direction.
   return (
-    <header className="titlebar" data-tauri-drag-region>
+    <header className="titlebar" dir="ltr" data-tauri-drag-region>
       <span className="brand" data-tauri-drag-region>
         <span className="mark">KEU</span>
-        <span data-tauri-drag-region>{title}</span>
+        <span dir="auto" data-tauri-drag-region>{title}</span>
       </span>
       <span className="grow row" style={{ justifyContent: 'center' }} data-tauri-drag-region>
-        <button type="button" className="cmdbox" onClick={onSearch}>
+        <button type="button" className="cmdbox" dir={document.documentElement.dir} onClick={onSearch}>
           <Icon name="search" />
           <span className="grow">{t('commandSearch')}</span>
           <kbd>Ctrl+K</kbd>
         </button>
       </span>
-      <button type="button" className="usermenu-btn" aria-haspopup="menu" aria-expanded={menu.state !== null} onClick={userMenu} title={user?.email}>
+      <button type="button" className="usermenu-btn" dir={document.documentElement.dir} aria-haspopup="menu" aria-expanded={menu.state !== null} onClick={userMenu} title={user?.email}>
         <Avatar name={user?.name} size={24} />
         <span>{user?.name}</span>
         <span style={{ opacity: 0.75 }}>· {roleName}</span>

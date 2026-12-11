@@ -106,7 +106,7 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
   const listRef = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState(initialQuery);
   const [adding, setAdding] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; width: number; maxHeight: number } | null>(null);
   useEscapeLayer(() => onClose());
 
   const all = lookups.list(type);
@@ -132,12 +132,19 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
       const rtl = document.documentElement.dir === 'rtl';
       let left = rtl ? r.right - width : r.left;
       left = Math.min(Math.max(8, left), window.innerWidth - width - 8);
-      const below = window.innerHeight - r.bottom - 12;
-      const above = r.top - 12;
-      const maxHeight = Math.min(380, Math.max(below, above));
-      const top = below >= 260 || below >= above ? r.bottom + 4 : r.top - 4 - Math.min(maxHeight, 380);
+      // Stay inside the dialog the field is in (or the window), and keep the list short.
+      const frame = (anchor.closest('.dialog-body') ?? anchor.closest('.dialog'))?.getBoundingClientRect();
+      const floor = frame ? Math.min(frame.bottom, window.innerHeight) : window.innerHeight;
+      const ceil = frame ? Math.max(frame.top, 0) : 0;
+      const below = floor - r.bottom - 12;
+      const above = r.top - ceil - 12;
+      const maxHeight = Math.min(320, Math.max(below, above));
+      const down = below >= 220 || below >= above;
       const z = zoomFactor();
-      setPos({ left: left / z, top: top / z, width: width / z, maxHeight: maxHeight / z });
+      setPos({
+        left: left / z, width: width / z, maxHeight: maxHeight / z,
+        ...(down ? { top: (r.bottom + 4) / z } : { bottom: (window.innerHeight - r.top + 4) / z }),
+      });
     };
     place();
     window.addEventListener('resize', place);
@@ -197,7 +204,7 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
 
   if (!pos) return null;
   return createPortal(
-    <div ref={box} className="dropdown" style={{ left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight }} role="dialog" aria-label={label}>
+    <div ref={box} className="dropdown" style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxHeight }} role="dialog" aria-label={label}>
       <div className="dropdown-search">
        <div className="search">
         <Icon name="search" size={15} />

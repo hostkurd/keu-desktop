@@ -56,8 +56,6 @@ a:hover { color: var(--accent-dark); }
 .titlebar { display: flex; align-items: center; gap: 14px; height: 40px; padding-inline-start: 12px; background: var(--title); color: #fff; flex-shrink: 0; user-select: none; }
 .titlebar .wctls { display: flex; flex-shrink: 0; }
 /* Minimize / maximize / close stay at the top right in both languages, as Windows draws them. */
-html[dir=rtl] .titlebar { padding-inline-start: 0; padding-left: 12px; }
-html[dir=rtl] .titlebar .wctls { order: -1; }
 .titlebar .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
 .titlebar .mark { width: 24px; height: 24px; border-radius: 6px; background: #fff; color: var(--title); display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; }
 .cmdbox { display: flex; align-items: center; gap: 8px; width: min(460px, 40vw); height: 28px; padding: 0 10px; border: none; border-radius: 6px; background: rgba(255,255,255,.15); color: #e8f0fa; font-size: 12.5px; cursor: pointer; text-align: start; }
@@ -155,6 +153,7 @@ html[dir=rtl] .titlebar .wctls { order: -1; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn.primary:hover:not(:disabled) { background: var(--accent-dark); }
 .btn.danger { background: var(--c-red); border-color: var(--c-red); color: #fff; }
+.btn.danger:hover:not(:disabled) { background: #912018; border-color: #912018; }
 .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; }
 .btn.lg { height: 42px; font-size: 14px; font-weight: 600; }
 .btn .kbd { color: inherit; opacity: .75; margin: 0; }

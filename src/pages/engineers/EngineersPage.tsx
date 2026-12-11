@@ -93,21 +93,24 @@ export function EngineersPage() {
   const openRow = (e: EngineerRow) => openEngineer(e.id);
   const chosen = current;
 
+  /** Rows above this ask first: big exports take a while and make a large file. */
+  const EXPORT_WARN = 1000;
+  const [confirmExport, setConfirmExport] = useState(false);
+  const askExport = () => (total > EXPORT_WARN ? setConfirmExport(true) : void exportCsv());
+
   const exportCsv = async () => {
+    setConfirmExport(false);
     setExporting(true);
     try {
-      const all: EngineerRow[] = [];
-      for (let p = 1; p <= 100; p++) {
-        const r = await api.get<Page<EngineerRow>>('/engineers', { ...query, page: p, per_page: 200 });
-        all.push(...r.data);
-        if (p >= r.meta.last_page) break;
-      }
+      // One request for the whole filtered list (the API caps it at 50,000 rows).
+      const r = await api.get<{ data: EngineerRow[]; meta: { total: number; limit: number } }>('/engineers/export', query);
+      const all = r.data;
       downloadCsv(`engineers-${new Date().toISOString().slice(0, 10)}.csv`,
         [t('keuId'), t('fullName'), t('rank'), t('branch'), t('field'), t('phone'), t('status')],
         all.map((e) => [e.keu_id, e.full_name, lookups.label('engineer-ranks', e.rank_id), lookups.label('branches', e.branch_id), lookups.label('fields', e.field_id), e.phone, e.deceased ? t('deceased') : e.blacklisted ? t('blacklisted') : t('active')]));
       toast(`${number(all.length)} ${t('rowsExported')}`);
-    } catch {
-      toast(t('error'), 'bad');
+    } catch (e) {
+      toast(e instanceof ApiError && e.message ? `${t('exportFailed')}: ${e.message}` : t('exportFailed'), 'bad');
     } finally {
       setExporting(false);
     }
@@ -173,7 +176,7 @@ export function EngineersPage() {
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
           <RibbonButton icon="refresh" label={t('refresh')} onClick={() => void list.refetch()} shortcut="F5" />
-          <RibbonButton icon="excel" tone="green" label={exporting ? t('loading') : t('exportExcel2')} onClick={exportCsv} disabled={exporting} />
+          <RibbonButton icon="excel" tone="green" label={exporting ? t('loading') : t('exportExcel2')} onClick={askExport} disabled={exporting} />
         </RibbonGroup>
         <RibbonGroup label={t('view')}>
           <RibbonColumn>
@@ -222,7 +225,7 @@ export function EngineersPage() {
           <span className="grow" />
           {list.isFetching && <Spinner size={16} />}
           <span className="muted small">{number(total)} {t('results')}</span>
-          <Button size="sm" icon="excel" onClick={exportCsv} busy={exporting}>Excel</Button>
+          <Button size="sm" icon="excel" onClick={askExport} busy={exporting}>Excel</Button>
         </Toolbar>
         <DataTable
           label={t('engineers')}
@@ -249,6 +252,18 @@ export function EngineersPage() {
       )}
 
       <Menu state={menu.state} onClose={menu.close} />
+      {confirmExport && (
+        <Dialog
+          title={t('exportLarge')}
+          icon="excel"
+          iconTone="green"
+          width={460}
+          onClose={() => setConfirmExport(false)}
+          footer={<><span className="grow" /><Button onClick={() => setConfirmExport(false)}>{t('cancel')}</Button><Button variant="primary" icon="excel" onClick={() => void exportCsv()}>{t('exportAnyway')}</Button></>}
+        >
+          <p style={{ margin: 0 }}>{t('exportLargeBody').replace('{n}', number(total))}</p>
+        </Dialog>
+      )}
       {deleting && (
         <Dialog
           title={t('deleteEngineer')}
