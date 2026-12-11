@@ -292,3 +292,41 @@ html[dir=rtl] .login-input .input { text-align: left; }
 .crash-box code { font-size: 12px; padding: 8px 10px; background: var(--soft); border-radius: 6px; color: var(--bad); white-space: pre-wrap; text-align: start; }
 .dup-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin-bottom: 16px; border: 1px solid #f5d9a8; background: #fff8eb; border-radius: 8px; font-size: 12.5px; color: #7a4b00; }
 .dup-box .row { gap: 8px; }
+
+/* ---- Bureaus ---------------------------------------------------------- */
+.bureau-ico { width: 26px; height: 26px; border-radius: 7px; background: #f1ecfb; color: var(--c-violet); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.bureau-ico.lg { width: 72px; height: 72px; border-radius: 18px; }
+.owner-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
+.field-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) 32px; align-items: end; gap: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.field-row .field-name { display: flex; align-items: center; gap: 8px; font-weight: 600; height: 34px; }
+.field-row.on { border-color: #b7d0ee; background: #f5f9fe; }
+.doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.doc-card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; font: inherit; color: inherit; text-align: center; }
+.doc-card:hover { border-color: #b7d0ee; background: #f5f9fe; }
+.doc-card .doc-name { font-size: 12.5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; }
+
+/* ---- Subscription price table ----------------------------------------- */
+.price-table { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: 13px; }
+.price-table th, .price-table td { padding: 10px 12px; border-bottom: 1px solid var(--line-2); text-align: start; }
+.price-table thead th { background: var(--soft); color: var(--muted, #5b6675); font-weight: 600; font-size: 12px; }
+.price-table tbody tr:last-child th, .price-table tbody tr:last-child td { border-bottom: none; }
+.price-table tbody th { font-weight: 600; width: 190px; }
+.price-cell { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 7px; background: #fff; padding: 0 8px; height: 34px; }
+.price-cell:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.price-cell input { border: none; outline: none; background: transparent; width: 100%; min-width: 0; font: inherit; font-weight: 600; text-align: left; }
+.price-cell input:read-only { color: inherit; }
+.price-cell .cur { font-size: 11px; color: var(--muted, #5b6675); margin-left: 6px; }
+.price-cell.empty { background: var(--soft); }
+.price-cell.empty .cur { opacity: .5; }
+.price-currency { width: 130px; }
+.note-box { display: flex; gap: 8px; align-items: flex-start; padding: 9px 12px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-dark); font-size: 12.5px; }
+.price-source { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.price-source button { display: flex; flex-direction: column; gap: 3px; text-align: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: #fff; cursor: pointer; font: inherit; }
+.price-source button.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent) inset; }
+.price-source button small { color: var(--muted, #5b6675); font-size: 11.5px; }
+
+/* ---- Projects ---------------------------------------------------------- */
+.project-ico { width: 26px; height: 26px; border-radius: 7px; background: #fdf1e1; color: var(--c-amber, #b25e09); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.project-ico.lg { width: 72px; height: 72px; border-radius: 18px; }
+.linkish { border: none; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-align: start; }
+.linkish:hover { text-decoration: underline; }

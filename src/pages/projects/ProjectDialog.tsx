@@ -1,0 +1,399 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError, api, type Page, type Single } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { useI18n, type Key } from '../../lib/i18n';
+import { useLookups } from '../../lib/lookups';
+import { useSettings } from '../../lib/settings';
+import { fieldError } from '../../lib/errors';
+import type { BureauRef, EngineerRef, Payment, Project, ProjectStaff } from '../../lib/types';
+import { Button, Chip, DateField, Empty, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
+import { DataTable, type Column } from '../../ui/DataTable';
+import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
+import { Icon, type IconName } from '../../ui/Icon';
+import { NavItem } from '../../ui/layout';
+import { LookupPicker } from '../../ui/LookupPicker';
+import { Dialog, Menu, SectionTitle, SideLayout, useMenu, useToast } from '../../ui/popups';
+import { Bar, DocumentsGrid, Framed, PaymentsList, Stat } from '../bureaus/BureauParts';
+
+/* ---- Opening the dialog from anywhere ----------------------------------- */
+
+export type ProjectSection = 'general' | 'tax' | 'staff' | 'payments' | 'documents';
+type Target = { id: number | 'new'; section?: ProjectSection; bureau?: BureauRef; n: number };
+type Opener = (id: number | 'new', section?: ProjectSection, bureau?: BureauRef) => void;
+const ProjectDialogContext = createContext<Opener>(() => {});
+
+/** Lets any screen open a project: `useProjectDialog()(id, 'staff')`, or `('new', undefined, bureau)` for a new project of that bureau. */
+export function useProjectDialog() {
+  return useContext(ProjectDialogContext);
+}
+
+export function ProjectDialogProvider({ children }: { children: ReactNode }) {
+  const [target, setTarget] = useState<Target | null>(null);
+  const open = useCallback<Opener>((id, section, bureau) => setTarget((t) => ({ id, section, bureau, n: (t?.n ?? 0) + 1 })), []);
+  return (
+    <ProjectDialogContext.Provider value={open}>
+      {children}
+      {target && <ProjectDialog key={target.n} id={target.id} first={target.section} bureau={target.bureau} onOpen={open} onClose={() => setTarget(null)} />}
+    </ProjectDialogContext.Provider>
+  );
+}
+
+/* ---- Form values -------------------------------------------------------- */
+
+type Values = {
+  bureau_id: number | null; bureau: BureauRef | null;
+  name: string; type_id: string; status_id: string; owner_name: string; location: string; size_m2: string;
+  start_date: string; end_date: string;
+  project_cost: string; supervision_fee: string; fee_rate: string; tax: string; currency: string; installments: string;
+  note: string;
+};
+const EMPTY: Values = {
+  bureau_id: null, bureau: null, name: '', type_id: '', status_id: '1', owner_name: '', location: '', size_m2: '',
+  start_date: '', end_date: '', project_cost: '', supervision_fee: '', fee_rate: '', tax: '', currency: 'IQD', installments: '1', note: '',
+};
+const num = (v: string | null | undefined) => (v === null || v === undefined ? '' : String(Number(v)));
+
+function toValues(p: Project): Values {
+  return {
+    bureau_id: p.bureau_id, bureau: p.bureau, name: p.name, type_id: p.type_id ? String(p.type_id) : '', status_id: p.status_id ? String(p.status_id) : '',
+    owner_name: p.owner_name, location: p.location ?? '', size_m2: num(p.size_m2), start_date: p.start_date ?? '', end_date: p.end_date ?? '',
+    project_cost: num(p.project_cost), supervision_fee: num(p.supervision_fee), fee_rate: num(p.fee_rate), tax: num(p.tax),
+    currency: p.currency, installments: p.installments ? String(p.installments) : '', note: p.note ?? '',
+  };
+}
+
+function toPayload(v: Values) {
+  const n = (s: string) => (s === '' ? null : Number(s));
+  return {
+    bureau_id: v.bureau_id, name: v.name, type_id: n(v.type_id), status_id: n(v.status_id), owner_name: v.owner_name,
+    location: v.location || null, size_m2: n(v.size_m2), start_date: v.start_date || null, end_date: v.end_date || null,
+    project_cost: n(v.project_cost), supervision_fee: n(v.supervision_fee), fee_rate: n(v.fee_rate), tax: n(v.tax),
+    currency: v.currency, installments: n(v.installments), note: v.note || null,
+  };
+}
+
+const FORM_SECTIONS: { key: ProjectSection; label: Key; icon: IconName; hint: Key; fields: string[] }[] = [
+  { key: 'general', label: 'general', icon: 'project', hint: 'projectGeneralHint', fields: ['bureau_id', 'name', 'type_id', 'status_id', 'owner_name', 'location', 'size_m2', 'start_date', 'end_date', 'note'] },
+  { key: 'tax', label: 'supervisionTax', icon: 'money', hint: 'projectTaxHint', fields: ['project_cost', 'supervision_fee', 'fee_rate', 'tax', 'currency', 'installments'] },
+];
+const RECORD_SECTIONS: { key: ProjectSection; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
+  { key: 'staff', label: 'projectStaff', icon: 'users', hint: 'projectStaffHint' },
+  { key: 'payments', label: 'payments', icon: 'money', hint: 'projectPaymentsHint', permission: 'payments.bureaus.view' },
+  { key: 'documents', label: 'documents', icon: 'folder', hint: 'projectDocumentsHint', permission: 'documents.view' },
+];
+const sectionOf = (field: string): ProjectSection => FORM_SECTIONS.find((s) => s.fields.includes(field.split('.')[0]))?.key ?? 'general';
+const digits = (v: string) => v.replace(/[^\d.]/g, '');
+
+function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: number | 'new'; first?: ProjectSection; bureau?: BureauRef; onOpen: Opener; onClose: () => void }) {
+  const isNew = id === 'new';
+  const projectId = isNew ? 0 : id;
+  const { t, number } = useI18n();
+  const { can } = useAuth();
+  const lookups = useLookups();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const mainRef = useRef<HTMLDivElement>(null);
+  const editable = can('supervision.edit');
+  const { confirmUnsaved } = useSettings();
+  const [section, setSection] = useState<ProjectSection>(first ?? 'general');
+  const [confirm, setConfirm] = useState<'close' | 'delete' | null>(null);
+  const start = forBureau ? { ...EMPTY, bureau_id: forBureau.id, bureau: forBureau } : EMPTY;
+  const [values, setValues] = useState<Values>(start);
+  const [initial, setInitial] = useState<Values>(start);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  const project = useQuery({
+    queryKey: ['project', projectId],
+    queryFn: () => api.get<Single<Project>>(`/projects/${projectId}`).then((r) => r.data),
+    enabled: !isNew,
+  });
+  useEffect(() => {
+    if (project.data) {
+      const v = toValues(project.data);
+      setValues(v);
+      setInitial(v);
+    }
+  }, [project.data]);
+  useEffect(() => { mainRef.current?.scrollTo({ top: 0 }); }, [section]);
+
+  const dirty = useMemo(() => JSON.stringify(values) !== JSON.stringify(initial), [values, initial]);
+  const set = <K extends keyof Values>(key: K) => (value: Values[K]) => {
+    setValues((v) => ({ ...v, [key]: value }));
+    if (errors[key]) setErrors(({ [key]: _, ...rest }) => rest);
+  };
+  const err = (key: string) => errors[key];
+  const errorsIn = (s: ProjectSection) => Object.keys(errors).filter((k) => errors[k] && sectionOf(k) === s).length;
+  const errorCount = Object.values(errors).filter(Boolean).length;
+  const requestClose = () => (dirty && editable && confirmUnsaved ? setConfirm('close') : onClose());
+
+  const save = async () => {
+    if (!editable || saving) return;
+    setSaving(true);
+    try {
+      const payload = toPayload(values);
+      const saved = isNew
+        ? await api.post<Single<Project>>('/projects', payload)
+        : await api.put<Single<Project>>(`/projects/${projectId}`, payload);
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      await queryClient.invalidateQueries({ queryKey: ['bureau', saved.data.bureau_id, 'projects'] });
+      queryClient.setQueryData(['project', saved.data.id], saved.data);
+      toast(`${t('saved')}: ${saved.data.name}`);
+      if (isNew) onOpen(saved.data.id, 'staff');
+      else onClose();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 422) {
+        const found: Record<string, string> = {};
+        for (const key of Object.keys(e.errors)) found[key] = fieldError(e.field(key) ?? '', t);
+        setErrors(found);
+        const firstKey = Object.keys(found)[0];
+        if (firstKey) setSection(sectionOf(firstKey));
+        toast(t('fixErrors'), 'bad');
+      } else toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const remove = async () => {
+    try {
+      await api.delete(`/projects/${projectId}`);
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      toast(t('deleted'));
+      onClose();
+    } catch (e) {
+      setConfirm(null);
+      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+    }
+  };
+
+  const ro = !editable;
+  const loading = !isNew && project.isLoading;
+  const p = project.data;
+  const formSection = FORM_SECTIONS.find((s) => s.key === section);
+  const recordSection = RECORD_SECTIONS.find((s) => s.key === section);
+  const isForm = formSection !== undefined;
+  const money = (v: string | null, c: string) => <span className="ltr">{v === null ? '—' : `${number(Number(v))} ${c}`}</span>;
+  const taxState = p && p.tax !== null && Number(p.tax) > 0
+    ? (Number(p.remaining) <= 0 ? <Chip tone="ok">{t('taxPaid')}</Chip> : Number(p.paid) > 0 ? <Chip tone="warn">{t('subPartly')}</Chip> : <Chip tone="bad">{t('subUnpaid')}</Chip>)
+    : null;
+
+  const subtitle = (
+    <span className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+      <span>{values.bureau ? `${t('bureau')} ${values.bureau.keu_id} · ${values.bureau.name}` : t('noBureauYet')}</span>
+      {values.status_id && <Chip tone={values.status_id === '1' ? 'ok' : 'mute'}>{lookups.label('project-statuses', Number(values.status_id))}</Chip>}
+      {taxState}
+      {dirty && <Chip tone="warn">{t('unsaved')}</Chip>}
+      {ro && <Chip tone="info">{t('readOnly')}</Chip>}
+    </span>
+  );
+
+  const footer = (
+    <>
+      {!isNew && editable && <Button variant="danger" icon="trash" onClick={() => setConfirm('delete')}>{t('delete')}</Button>}
+      {errorCount > 0 && <span className="row small" style={{ color: 'var(--c-red)' }}><Icon name="alert" size={16} />{number(errorCount)} {t('errorsToFix')}</span>}
+      <span className="grow" />
+      {!isForm && <span className="muted small">{t('savedRightAway')}</span>}
+      {isForm && p && <span className="muted small">{t('lastChange')}: <span className="ltr">{p.updated_at ?? p.created_at}</span></span>}
+      <Button onClick={requestClose}>{editable && isForm ? t('cancel') : t('close')}</Button>
+      {editable && isForm && <Button variant="primary" icon="check" shortcut="Ctrl+S" busy={saving} disabled={loading || !dirty} onClick={() => void save()}>{t('save')}</Button>}
+    </>
+  );
+
+  return (
+    <Dialog
+      title={values.name || (isNew ? t('newProject') : t('project'))}
+      subtitle={subtitle}
+      icon="project"
+      iconTone="amber"
+      width={1000}
+      height={660}
+      bare
+      closeOnOverlay={false}
+      onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); } }}
+      onClose={requestClose}
+      footer={footer}
+    >
+      <SideLayout
+        mainRef={mainRef}
+        nav={
+          <>
+            {FORM_SECTIONS.map((s) => {
+              const n = errorsIn(s.key);
+              return <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} count={n > 0 ? <Chip tone="bad">{n}</Chip> : undefined} />;
+            })}
+            {!isNew && (
+              <>
+                <div className="nav-sep" />
+                {RECORD_SECTIONS.filter((s) => !s.permission || can(s.permission)).map((s) => (
+                  <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)}
+                    count={s.key === 'staff' && p ? <span className="muted small">{p.staff.length}</span> : s.key === 'payments' && p ? <span className="muted small">{p.payments_count}</span> : undefined} />
+                ))}
+              </>
+            )}
+          </>
+        }
+      >
+        {loading ? <div className="empty"><Spinner size={24} /></div> : project.error ? <div className="empty">{project.error.message}</div> : recordSection ? (
+          <>
+            <SectionTitle icon={recordSection.icon} title={t(recordSection.label)} hint={t(recordSection.hint)} />
+            {section === 'staff' && p && <ProjectStaffList project={p} />}
+            {section === 'payments' && (
+              <PaymentsList queryKey={['project', projectId, 'payments']} showYear={false}
+                load={() => api.get<Page<Payment>>('/payments', { payer: 'bureau', 'filter[project_id]': projectId, per_page: 200, sort: '-paid_on' })} />
+            )}
+            {section === 'documents' && <DocumentsGrid owner="project" id={projectId} />}
+          </>
+        ) : (
+          <>
+            {formSection && <SectionTitle icon={formSection.icon} title={t(formSection.label)} hint={t(formSection.hint)} />}
+            {section === 'general' && (
+              <div className="form-grid cols-2">
+                <BureauSearch label={t('bureau')} required value={values.bureau_id} shown={values.bureau}
+                  onValue={(bid, ref) => { setValues((v) => ({ ...v, bureau_id: bid, bureau: ref })); setErrors(({ bureau_id: _, ...rest }) => rest); }}
+                  error={err('bureau_id')} disabled={ro || (p?.payments_count ?? 0) > 0} hint={(p?.payments_count ?? 0) > 0 ? t('bureauFixedByPayments') : undefined} fieldClass="span-2" />
+                <TextField label={t('projectName')} required value={values.name} onValue={set('name')} error={err('name')} readOnly={ro} fieldClass="span-2" />
+                <LookupPicker label={t('type')} type="project-types" value={values.type_id} onValue={set('type_id')} error={err('type_id')} disabled={ro} />
+                <LookupPicker label={t('status')} type="project-statuses" value={values.status_id} onValue={set('status_id')} error={err('status_id')} disabled={ro} />
+                <TextField label={t('projectOwner')} required value={values.owner_name} onValue={set('owner_name')} error={err('owner_name')} readOnly={ro} />
+                <TextField label={t('location')} value={values.location} onValue={set('location')} error={err('location')} readOnly={ro} />
+                <TextField label={t('sizeM2')} value={values.size_m2} onValue={(v) => set('size_m2')(digits(v))} error={err('size_m2')} ltr readOnly={ro} />
+                <span />
+                <DateField label={t('startDate')} value={values.start_date} onValue={set('start_date')} error={err('start_date')} disabled={ro} />
+                <DateField label={t('endDate')} value={values.end_date} onValue={set('end_date')} error={err('end_date')} disabled={ro} />
+                <TextArea label={t('note')} value={values.note} onValue={set('note')} error={err('note')} readOnly={ro} fieldClass="span-2" />
+              </div>
+            )}
+            {section === 'tax' && (
+              <div className="col" style={{ gap: 16 }}>
+                {p && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+                    <Stat label={t('supervisionTax')} value={money(p.tax, p.currency)} sub={p.installments && p.installments > 1 ? `${p.installments} ${t('installmentsWord')}` : t('oneInstallment')} />
+                    <Stat label={t('paidAmount')} value={money(p.paid, p.currency)} tone="var(--c-green)" sub={`${p.payments_count} ${t('paymentsWord')}`} />
+                    <Stat label={t('remaining')} value={money(p.remaining, p.currency)} sub={taxState} />
+                  </div>
+                )}
+                <div className="form-grid">
+                  <TextField label={t('projectCost')} value={values.project_cost} onValue={(v) => set('project_cost')(digits(v))} error={err('project_cost')} ltr readOnly={ro} />
+                  <TextField label={t('supervisionFee')} value={values.supervision_fee} onValue={(v) => set('supervision_fee')(digits(v))} error={err('supervision_fee')} ltr readOnly={ro} />
+                  <TextField label={t('feeRate')} value={values.fee_rate} onValue={(v) => set('fee_rate')(digits(v))} error={err('fee_rate')} ltr readOnly={ro} />
+                  <TextField label={t('supervisionTax')} value={values.tax} onValue={(v) => set('tax')(digits(v))} error={err('tax')} ltr readOnly={ro} hint={t('taxHint')} />
+                  <SelectField label={t('currency')} value={values.currency} onValue={set('currency')} error={err('currency')} disabled={ro || (p?.payments_count ?? 0) > 0}
+                    options={[{ value: 'IQD', label: 'IQD' }, { value: 'USD', label: 'USD' }]} />
+                  <SelectField label={t('installments')} value={values.installments} onValue={set('installments')} error={err('installments')} disabled={ro} placeholder="—"
+                    options={[1, 2, 3, 4, 6, 12].map((n) => ({ value: String(n), label: n === 1 ? t('oneInstallment') : `${n} ${t('installmentsWord')}` }))} />
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </SideLayout>
+      {confirm === 'close' && (
+        <Dialog title={t('unsavedTitle')} icon="alert" iconTone="amber" width={440} onClose={() => setConfirm(null)}
+          footer={<><span className="grow" /><Button onClick={() => setConfirm(null)}>{t('keepEditing')}</Button><Button variant="danger" onClick={onClose}>{t('discardChanges')}</Button></>}>
+          {t('unsavedText')}
+        </Dialog>
+      )}
+      {confirm === 'delete' && (
+        <Dialog title={t('deleteProject')} icon="trash" iconTone="red" width={440} onClose={() => setConfirm(null)}
+          footer={<><span className="grow" /><Button onClick={() => setConfirm(null)}>{t('cancel')}</Button><Button variant="danger" onClick={() => void remove()}>{t('delete')}</Button></>}>
+          <p style={{ margin: 0 }}>{t('confirmDelete')}</p>
+          <p style={{ margin: '8px 0 0' }}><b>{values.name}</b></p>
+          <p className="muted small" style={{ margin: '8px 0 0' }}>{t('deleteProjectKeeps')}</p>
+        </Dialog>
+      )}
+    </Dialog>
+  );
+}
+
+/* ---- Staff ------------------------------------------------------------------ */
+
+function ProjectStaffList({ project }: { project: Project }) {
+  const { t } = useI18n();
+  const { can } = useAuth();
+  const lookups = useLookups();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const menu = useMenu();
+  const [adding, setAdding] = useState(false);
+  const manage = can('supervision.edit');
+
+  const removeStaff = async (s: ProjectStaff) => {
+    try {
+      await api.delete(`/projects/${project.id}/staff/${s.id}`);
+      await queryClient.invalidateQueries({ queryKey: ['project', project.id] });
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      toast(t('removed'));
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+    }
+  };
+
+  const columns: Column<ProjectStaff>[] = [
+    { key: 'keu', label: 'KEU', width: '12%', bold: true, ltr: true, render: (s) => s.engineer?.keu_id },
+    { key: 'name', label: t('fullName'), width: '38%', render: (s) => s.engineer?.full_name },
+    { key: 'role', label: t('role'), width: '25%', render: (s) => lookups.label('project-staff-roles', s.role_id) },
+    { key: 'note', label: t('note'), width: '25%', render: (s) => s.note },
+  ];
+
+  return (
+    <>
+      <Bar>
+        <Button icon="userplus" variant="primary" onClick={() => setAdding(true)} disabled={!manage}>{t('addEngineerToProject')}</Button>
+      </Bar>
+      {project.staff.length === 0 ? <Empty>{t('noStaff')}</Empty> : (
+        <Framed>
+          <DataTable columns={columns} rows={project.staff} rowKey={(s) => s.id} label={t('projectStaff')}
+            onContextMenu={(s, x, y) => menu.open({
+              x, y, head: s.engineer?.full_name,
+              items: [{ label: t('removeFromProject'), icon: 'trash', danger: true, disabled: !manage, onSelect: () => void removeStaff(s) }],
+            })} />
+        </Framed>
+      )}
+      <Menu state={menu.state} onClose={menu.close} />
+      {adding && <StaffDialog projectId={project.id} onClose={() => setAdding(false)} />}
+    </>
+  );
+}
+
+function StaffDialog({ projectId, onClose }: { projectId: number; onClose: () => void }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [engineer, setEngineer] = useState<{ id: number | null; ref: EngineerRef | null }>({ id: null, ref: null });
+  const [role, setRole] = useState('');
+  const [note, setNote] = useState('');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post<Single<Project>>(`/projects/${projectId}/staff`, { engineer_id: engineer.id, role_id: role ? Number(role) : null, note: note || null });
+      queryClient.setQueryData(['project', projectId], r.data);
+      await queryClient.invalidateQueries({ queryKey: ['projects'] });
+      toast(t('saved'));
+      onClose();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 422) {
+        const found: Record<string, string> = {};
+        for (const key of Object.keys(e.errors)) found[key] = fieldError(e.field(key) ?? '', t);
+        setErrors(found);
+      } else toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog title={t('addEngineerToProject')} icon="userplus" width={520} closeOnOverlay={false} onClose={onClose}
+      footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon="check" busy={busy} onClick={() => void save()} disabled={!engineer.id || !role}>{t('add')}</Button></>}>
+      <div className="form-grid cols-2">
+        <EngineerSearch label={t('engineer')} required value={engineer.id} shown={engineer.ref} onValue={(id, ref) => setEngineer({ id, ref })} error={errors.engineer_id} fieldClass="span-2" />
+        <LookupPicker label={t('role')} required type="project-staff-roles" value={role} onValue={setRole} error={errors.role_id} fieldClass="span-2" />
+        <TextField label={t('note')} value={note} onValue={setNote} error={errors.note} fieldClass="span-2" />
+      </div>
+    </Dialog>
+  );
+}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Query, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { downloadCsv } from '../../lib/csv';
+import { openSavedFile, saveCsv, showSavedFile } from '../../lib/csv';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import type { Engineer, EngineerRow, Membership, Payment } from '../../lib/types';
@@ -96,6 +96,12 @@ export function EngineersPage() {
   /** Rows above this ask first: big exports take a while and make a large file. */
   const EXPORT_WARN = 1000;
   const [confirmExport, setConfirmExport] = useState(false);
+  const [saved, setSaved] = useState<{ path: string; rows: number } | null>(null);
+  const after = (action: (p: string) => Promise<unknown>) => () => {
+    if (!saved) return;
+    action(saved.path).catch(() => toast(t('error'), 'bad'));
+    setSaved(null);
+  };
   const askExport = () => (total > EXPORT_WARN ? setConfirmExport(true) : void exportCsv());
 
   const exportCsv = async () => {
@@ -105,12 +111,15 @@ export function EngineersPage() {
       // One request for the whole filtered list (the API caps it at 50,000 rows).
       const r = await api.get<{ data: EngineerRow[]; meta: { total: number; limit: number } }>('/engineers/export', query);
       const all = r.data;
-      downloadCsv(`engineers-${new Date().toISOString().slice(0, 10)}.csv`,
+      const path = await saveCsv(`engineers-${new Date().toISOString().slice(0, 10)}.csv`, t('csvFilter'),
         [t('keuId'), t('fullName'), t('rank'), t('branch'), t('field'), t('phone'), t('status')],
         all.map((e) => [e.keu_id, e.full_name, lookups.label('engineer-ranks', e.rank_id), lookups.label('branches', e.branch_id), lookups.label('fields', e.field_id), e.phone, e.deceased ? t('deceased') : e.blacklisted ? t('blacklisted') : t('active')]));
-      toast(`${number(all.length)} ${t('rowsExported')}`);
+      if (path === null) return; // cancelled in the Save dialog
+      if (path) setSaved({ path, rows: all.length });
+      else toast(`${number(all.length)} ${t('rowsExported')}`);
     } catch (e) {
-      toast(e instanceof ApiError && e.message ? `${t('exportFailed')}: ${e.message}` : t('exportFailed'), 'bad');
+      const why = e instanceof ApiError ? e.message : typeof e === 'string' ? e : '';
+      toast(why ? `${t('exportFailed')}: ${why}` : t('exportFailed'), 'bad');
     } finally {
       setExporting(false);
     }
@@ -262,6 +271,19 @@ export function EngineersPage() {
           footer={<><span className="grow" /><Button onClick={() => setConfirmExport(false)}>{t('cancel')}</Button><Button variant="primary" icon="excel" onClick={() => void exportCsv()}>{t('exportAnyway')}</Button></>}
         >
           <p style={{ margin: 0 }}>{t('exportLargeBody').replace('{n}', number(total))}</p>
+        </Dialog>
+      )}
+      {saved && (
+        <Dialog
+          title={t('exportSaved')}
+          icon="excel"
+          iconTone="green"
+          width={500}
+          onClose={() => setSaved(null)}
+          footer={<><Button onClick={after(showSavedFile)}>{t('showInFolder')}</Button><span className="grow" /><Button onClick={() => setSaved(null)}>{t('close')}</Button><Button variant="primary" icon="excel" onClick={after(openSavedFile)}>{t('openFile')}</Button></>}
+        >
+          <p style={{ margin: 0 }}>{number(saved.rows)} {t('rowsExported')}.</p>
+          <p className="muted small ltr" dir="ltr" style={{ margin: '8px 0 0', wordBreak: 'break-all' }}>{saved.path}</p>
         </Dialog>
       )}
       {deleting && (

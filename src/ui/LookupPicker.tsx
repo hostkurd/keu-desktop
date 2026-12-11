@@ -106,7 +106,6 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
   const listRef = useRef<HTMLDivElement>(null);
   const [q, setQ] = useState(initialQuery);
   const [adding, setAdding] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; width: number; maxHeight: number } | null>(null);
   useEscapeLayer(() => onClose());
 
   const all = lookups.list(type);
@@ -124,48 +123,7 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
   const startAt = (list: string[]) => Math.max(0, q === '' ? list.indexOf(current || NONE) : 0);
   const [active, setActive] = useState(() => startAt(rows));
 
-  // Place the list under the field (or above it when there is no room), inside the window.
-  useLayoutEffect(() => {
-    const place = () => {
-      const r = anchor.getBoundingClientRect();
-      const width = Math.max(r.width, 300);
-      const rtl = document.documentElement.dir === 'rtl';
-      let left = rtl ? r.right - width : r.left;
-      left = Math.min(Math.max(8, left), window.innerWidth - width - 8);
-      // Stay inside the dialog the field is in (or the window), and keep the list short.
-      const frame = (anchor.closest('.dialog-body') ?? anchor.closest('.dialog'))?.getBoundingClientRect();
-      const floor = frame ? Math.min(frame.bottom, window.innerHeight) : window.innerHeight;
-      const ceil = frame ? Math.max(frame.top, 0) : 0;
-      const below = floor - r.bottom - 12;
-      const above = r.top - ceil - 12;
-      const maxHeight = Math.min(320, Math.max(below, above));
-      const down = below >= 220 || below >= above;
-      const z = zoomFactor();
-      setPos({
-        left: left / z, width: width / z, maxHeight: maxHeight / z,
-        ...(down ? { top: (r.bottom + 4) / z } : { bottom: (window.innerHeight - r.top + 4) / z }),
-      });
-    };
-    place();
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
-  }, [anchor]);
-
-  // Close on a click outside, or when something behind it scrolls (the field would move away).
-  useLayoutEffect(() => {
-    const down = (e: MouseEvent) => {
-      if (!box.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) onClose(false);
-    };
-    const scroll = (e: Event) => {
-      if (!box.current?.contains(e.target as Node)) onClose(false);
-    };
-    window.addEventListener('mousedown', down, true);
-    window.addEventListener('scroll', scroll, true);
-    return () => {
-      window.removeEventListener('mousedown', down, true);
-      window.removeEventListener('scroll', scroll, true);
-    };
-  }, [anchor, onClose]);
+  const pos = useDropdownPlacement(anchor, box, onClose);
 
   // Scroll the highlighted row into view: only after keyboard moves, never on hover.
   const keyMove = useRef(true);
@@ -270,4 +228,59 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
     </div>,
     document.body,
   );
+}
+
+export type DropdownPos = { left: number; top?: number; bottom?: number; width: number; maxHeight: number };
+
+/**
+ * Places a drop-down under `anchor` (or above it when there is no room), inside
+ * the dialog body the field is in, and closes it on a click outside or when
+ * something behind it scrolls. Shared by LookupPicker and EngineerSearch.
+ */
+export function useDropdownPlacement(anchor: HTMLElement, box: React.RefObject<HTMLDivElement | null>, onClose: (refocus?: boolean) => void, minWidth = 300): DropdownPos | null {
+  const [pos, setPos] = useState<DropdownPos | null>(null);
+  // Place the list under the field (or above it when there is no room), inside the window.
+  useLayoutEffect(() => {
+    const place = () => {
+      const r = anchor.getBoundingClientRect();
+      const width = Math.max(r.width, minWidth);
+      const rtl = document.documentElement.dir === 'rtl';
+      let left = rtl ? r.right - width : r.left;
+      left = Math.min(Math.max(8, left), window.innerWidth - width - 8);
+      // Stay inside the dialog the field is in (or the window), and keep the list short.
+      const frame = (anchor.closest('.dialog-body') ?? anchor.closest('.dialog'))?.getBoundingClientRect();
+      const floor = frame ? Math.min(frame.bottom, window.innerHeight) : window.innerHeight;
+      const ceil = frame ? Math.max(frame.top, 0) : 0;
+      const below = floor - r.bottom - 12;
+      const above = r.top - ceil - 12;
+      const maxHeight = Math.min(320, Math.max(below, above));
+      const down = below >= 220 || below >= above;
+      const z = zoomFactor();
+      setPos({
+        left: left / z, width: width / z, maxHeight: maxHeight / z,
+        ...(down ? { top: (r.bottom + 4) / z } : { bottom: (window.innerHeight - r.top + 4) / z }),
+      });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [anchor]);
+
+  // Close on a click outside, or when something behind it scrolls (the field would move away).
+  useLayoutEffect(() => {
+    const down = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) onClose(false);
+    };
+    const scroll = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) onClose(false);
+    };
+    window.addEventListener('mousedown', down, true);
+    window.addEventListener('scroll', scroll, true);
+    return () => {
+      window.removeEventListener('mousedown', down, true);
+      window.removeEventListener('scroll', scroll, true);
+    };
+  }, [anchor, onClose]);
+
+  return pos;
 }
