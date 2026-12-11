@@ -13,11 +13,7 @@ export const MODULES: Module[] = [
   { key: 'admin', label: 'admin', icon: 'shield', path: '/admin', permissions: ['users.manage', 'roles.manage', 'lookups.manage', 'activity.view'] },
 ];
 
-/** Settings is opened from the File and user menus; it has no ribbon tab of its own. */
-export const SETTINGS: Module = { key: 'settings', label: 'settings', icon: 'gear', path: '/settings', permissions: [] };
-
 export function moduleOf(path: string): Module {
   const first = '/' + (path.split('/')[1] ?? '');
-  if (first === SETTINGS.path) return SETTINGS;
   return MODULES.find((m) => m.path !== '/' && m.path === first) ?? MODULES[0];
 }

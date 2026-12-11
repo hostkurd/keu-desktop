@@ -13,6 +13,8 @@ import { I18nProvider } from './lib/i18n';
 import { AuthProvider } from './lib/auth';
 import { ToastProvider } from './ui/popups';
 import { App } from './App';
+import { SettingsProvider } from './lib/settings';
+import { AppCrashGuard } from './ui/CrashGuard';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,9 +33,13 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     <I18nProvider>
       <QueryClientProvider client={queryClient}>
         <ToastProvider>
-          <AuthProvider>
-            <App />
-          </AuthProvider>
+          <SettingsProvider>
+            <AuthProvider>
+              <AppCrashGuard>
+                <App />
+              </AppCrashGuard>
+            </AuthProvider>
+          </SettingsProvider>
         </ToastProvider>
       </QueryClientProvider>
     </I18nProvider>

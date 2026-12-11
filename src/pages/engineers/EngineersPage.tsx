@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Query, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -11,7 +11,8 @@ import { useSettings } from '../../lib/settings';
 import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
-import { Button, Chip, SearchBox, SelectField, Spinner } from '../../ui/controls';
+import { Button, Chip, SearchBox, Segmented, Spinner } from '../../ui/controls';
+import { LookupPicker } from '../../ui/LookupPicker';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon } from '../../ui/Icon';
 import { Avatar, NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
@@ -27,6 +28,7 @@ export function EngineersPage() {
   const lookups = useLookups();
   const { open } = useDocs();
   const openEngineer = useEngineerDialog();
+  const searchRef = useRef<HTMLInputElement>(null);
   const { pageSize: PER_PAGE } = useSettings();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -138,6 +140,8 @@ export function EngineersPage() {
 
   useShortcut(keys.ctrl('n'), () => openEngineer('new'), can('engineers.create'));
   useShortcut(keys.plain('F5'), () => void list.refetch());
+  useShortcut(keys.plain('F2'), () => chosen && openRow(chosen), !!chosen);
+  useShortcut(keys.ctrl('f'), () => { searchRef.current?.focus(); searchRef.current?.select(); });
   useShortcut(keys.plain('Delete'), () => chosen && setDeleting(chosen), can('engineers.delete') && !!chosen);
   useShortcut((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString() && (document.activeElement?.tagName === 'TABLE'), () => {
     if (chosen) { void navigator.clipboard.writeText(String(chosen.keu_id)); toast(t('copied')); }
@@ -163,13 +167,13 @@ export function EngineersPage() {
           <RibbonButton icon="money" tone="green" label={t('newPayment2')} onClick={() => open('/payments')} disabled={!chosen || !can('payments.engineers.create')} />
           <RibbonColumn>
             <RibbonSmall icon="copy" label={t('copyKeu')} onClick={() => chosen && navigator.clipboard.writeText(String(chosen.keu_id))} disabled={!chosen} />
+            <RibbonSmall icon="copy" label={t('copyName')} onClick={() => chosen && navigator.clipboard.writeText(chosen.full_name)} disabled={!chosen} />
+            <RibbonSmall icon="phone" label={t('copyPhone')} onClick={() => chosen?.phone && navigator.clipboard.writeText(chosen.phone)} disabled={!chosen?.phone} />
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
           <RibbonButton icon="refresh" label={t('refresh')} onClick={() => void list.refetch()} shortcut="F5" />
-          <RibbonColumn>
-            <RibbonSmall icon="excel" tone="green" label={exporting ? t('loading') : t('exportExcel')} onClick={exportCsv} disabled={exporting} />
-          </RibbonColumn>
+          <RibbonButton icon="excel" tone="green" label={exporting ? t('loading') : t('exportExcel2')} onClick={exportCsv} disabled={exporting} />
         </RibbonGroup>
         <RibbonGroup label={t('view')}>
           <RibbonColumn>
@@ -196,17 +200,20 @@ export function EngineersPage() {
             {t('filters')}
           </PaneTitle>
           <div className="col" style={{ padding: '0 12px 12px', gap: 10 }}>
-            <SelectField label={t('branch')} value={filters.branch} onValue={(v) => setFilters({ ...filters, branch: v })} placeholder={t('all')} options={lookups.options('branches')} />
-            <SelectField label={t('field')} value={filters.field} onValue={(v) => setFilters({ ...filters, field: v })} placeholder={t('all')} options={lookups.options('fields', (e) => !e.parent_id)} />
-            <SelectField label={t('rank')} value={filters.rank} onValue={(v) => setFilters({ ...filters, rank: v })} placeholder={t('all')} options={lookups.options('engineer-ranks')} />
-            <SelectField label={t('gender')} value={filters.gender} onValue={(v) => setFilters({ ...filters, gender: v })} placeholder={t('all')} options={[{ value: '1', label: t('male') }, { value: '2', label: t('female') }]} />
+            <LookupPicker label={t('branch')} type="branches" value={filters.branch} onValue={(v) => setFilters({ ...filters, branch: v })} emptyLabel={t('all')} />
+            <LookupPicker label={t('field')} type="fields" value={filters.field} onValue={(v) => setFilters({ ...filters, field: v })} emptyLabel={t('all')} filter={(e) => !e.parent_id} />
+            <LookupPicker label={t('rank')} type="engineer-ranks" value={filters.rank} onValue={(v) => setFilters({ ...filters, rank: v })} emptyLabel={t('all')} />
+            <div className="field">
+              <span>{t('gender')}</span>
+              <Segmented label={t('gender')} value={filters.gender} onValue={(v) => setFilters({ ...filters, gender: v })} options={[{ value: '', label: t('all') }, { value: '1', label: t('male') }, { value: '2', label: t('female') }]} />
+            </div>
           </div>
         </Pane>
       )}
 
       <div className="col grow">
         <Toolbar>
-          <SearchBox value={q} onValue={setQ} placeholder={t('searchEngineers')} width={320} />
+          <SearchBox value={q} onValue={setQ} placeholder={`${t('searchEngineers')}  (Ctrl+F)`} width={340} inputRef={searchRef} />
           {chips.map((c) => (
             <button key={c.key} type="button" className="chip info" onClick={() => setFilters({ ...filters, [c.key]: '' })} aria-label={`${t('clear')} ${c.text}`}>
               {c.text} <Icon name="x" size={11} />

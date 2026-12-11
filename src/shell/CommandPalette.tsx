@@ -4,11 +4,13 @@ import { api, type Page } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n, type Key } from '../lib/i18n';
 import { fold } from '../lib/text';
+import { recentEngineers } from '../lib/recent';
 import type { EngineerRow } from '../lib/types';
 import { Icon, type IconName } from '../ui/Icon';
 import { Dialog } from '../ui/popups';
 import { useDocs } from './docs';
 import { useEngineerDialog } from '../pages/engineers/EngineerDialog';
+import { useSettingsDialog } from '../pages/SettingsDialog';
 
 type Item = { id: string; icon: IconName; label: string; sub?: string; run: () => void };
 
@@ -29,6 +31,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const { can } = useAuth();
   const { open } = useDocs();
   const openEngineer = useEngineerDialog();
+  const openSettings = useSettingsDialog();
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [active, setActive] = useState(0);
@@ -48,6 +51,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     const go = (path: string) => () => {
       onClose();
       if (path === '/engineers/new') openEngineer('new');
+      else if (path === '/settings') openSettings();
       else open(path);
     };
     const edit = (id: number) => () => { onClose(); openEngineer(id); };
@@ -55,11 +59,13 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     const commands = COMMANDS.filter((c) => !c.permission || can(c.permission))
       .filter((c) => needle === '' || fold(t(c.label)).includes(needle))
       .map((c) => ({ id: c.path, icon: c.icon, label: t(c.label), sub: t('goTo'), run: go(c.path) }));
-    const people = (engineers.data?.data ?? []).map((e) => ({
-      id: 'e' + e.id, icon: 'user' as IconName, label: e.full_name, sub: `KEU ${e.keu_id}`, run: edit(e.id),
+    const found = debounced.length >= 2 ? (engineers.data?.data ?? []) : needle === '' ? recentEngineers() : [];
+    const people = found.map((e) => ({
+      id: 'e' + e.id, icon: (debounced.length >= 2 ? 'user' : 'clock') as IconName, label: e.full_name,
+      sub: debounced.length >= 2 ? `KEU ${e.keu_id}` : `${t('recent')} · KEU ${e.keu_id}`, run: edit(e.id),
     }));
     return [...people, ...commands];
-  }, [q, engineers.data, can, t, open, onClose, openEngineer]);
+  }, [q, engineers.data, can, t, open, onClose, openEngineer, openSettings]);
 
   useEffect(() => setActive(0), [items.length, debounced]);
 

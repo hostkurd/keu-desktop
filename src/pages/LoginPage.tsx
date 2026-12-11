@@ -43,7 +43,7 @@ export function LoginPage() {
     }
   };
 
-  const message = error || (notice === 'sessionEnded' ? t('sessionEnded') : '');
+  const message = error || (notice === 'sessionEnded' ? t('sessionEnded') : notice === 'idle' ? t('lockedIdle') : '');
 
   return (
     <div className="login" onMouseDown={dragWindow}>

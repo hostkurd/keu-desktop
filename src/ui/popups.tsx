@@ -4,9 +4,41 @@ import { Icon, type IconName } from './Icon';
 
 /* ---- Dialog ------------------------------------------------------------ */
 
-/** Open dialogs, newest last: only the top one answers Esc. */
-const dialogStack: number[] = [];
-let nextDialogId = 1;
+/**
+ * The text-size zoom on <html> (Settings). Mouse and getBoundingClientRect
+ * positions are in screen pixels; `left/top` of a fixed popup are in zoomed
+ * CSS pixels, so popups divide by this.
+ */
+export function zoomFactor(): number {
+  const z = parseFloat((document.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom);
+  return Number.isFinite(z) && z > 0 ? z / 100 : 1;
+}
+
+/** Open dialogs and dropdowns, newest last: only the top one answers Esc. */
+const layerStack: number[] = [];
+let nextLayerId = 1;
+
+/** Esc closes this layer only when it is the top one (a dropdown over a dialog over a dialog). */
+export function useEscapeLayer(onEscape: () => void) {
+  const ref = useRef(onEscape);
+  ref.current = onEscape;
+  useEffect(() => {
+    const id = nextLayerId++;
+    layerStack.push(id);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && layerStack[layerStack.length - 1] === id) {
+        e.stopPropagation();
+        e.preventDefault();
+        ref.current();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      layerStack.splice(layerStack.indexOf(id), 1);
+    };
+  }, []);
+}
 
 export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, height, bare, closeOnOverlay = true, onKeyDown, onClose, footer, children }: {
   title: ReactNode; subtitle?: ReactNode; icon?: IconName; iconTone?: 'blue' | 'green' | 'red' | 'violet' | 'amber';
@@ -21,26 +53,12 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
   onClose: () => void; footer?: ReactNode; children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  useEscapeLayer(onClose);
   useEffect(() => {
-    const id = nextDialogId++;
-    dialogStack.push(id);
     const prev = document.activeElement as HTMLElement | null;
     const first = box.current?.querySelector<HTMLElement>('.dialog-body input:not([readonly]):not([disabled]), .dialog-body select, .dialog-body textarea, .dialog-body button:not(.iconbtn), input, button:not(.iconbtn)');
     first?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && dialogStack[dialogStack.length - 1] === id) {
-        e.stopPropagation();
-        closeRef.current();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      dialogStack.splice(dialogStack.indexOf(id), 1);
-      prev?.focus?.();
-    };
+    return () => prev?.focus?.();
   }, []);
   const tones = { blue: ['#e7f0fb', '#0b5cad'], green: ['#e6f4ea', '#1f7a3a'], red: ['#fdeceb', '#b42318'], violet: ['#f1ecfb', '#6941c6'], amber: ['#fff1e3', '#b54708'] };
   return createPortal(
@@ -109,7 +127,8 @@ export function Menu({ state, onClose }: { state: MenuState; onClose: () => void
     let left = rtl ? state.x - r.width : state.x;
     left = Math.max(8, Math.min(left, window.innerWidth - r.width - 8));
     const top = Math.max(8, Math.min(state.y, window.innerHeight - r.height - 8));
-    setPos({ left, top });
+    const z = zoomFactor();
+    setPos({ left: left / z, top: top / z });
     ref.current.querySelector<HTMLButtonElement>('.mi:not(:disabled)')?.focus();
   }, [state]);
 
