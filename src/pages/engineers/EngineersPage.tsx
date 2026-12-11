@@ -1,0 +1,319 @@
+import { useEffect, useMemo, useState } from 'react';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError, api, type Page, type Query, type Single } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { downloadCsv } from '../../lib/csv';
+import { useI18n } from '../../lib/i18n';
+import { useLookups } from '../../lib/lookups';
+import type { Engineer, EngineerRow, Membership, Payment } from '../../lib/types';
+import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
+import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
+import { StatusText } from '../../shell/StatusText';
+import { Button, Chip, SearchBox, SelectField, Spinner } from '../../ui/controls';
+import { DataTable, type Column } from '../../ui/DataTable';
+import { Icon } from '../../ui/Icon';
+import { Avatar, NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
+import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
+
+const PER_PAGE = 50;
+type View = 'all' | 'living' | 'deceased' | 'blacklisted';
+type Filters = { branch: string; field: string; rank: string; gender: string };
+const NO_FILTERS: Filters = { branch: '', field: '', rank: '', gender: '' };
+
+export function EngineersPage() {
+  const { t, number } = useI18n();
+  const { can } = useAuth();
+  const lookups = useLookups();
+  const { open } = useDocs();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const menu = useMenu();
+  useDocument(t('engineers'), 'users');
+
+  const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
+  const [view, setView] = useState<View>('living');
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [sort, setSort] = useState('-keu_id');
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [showFilters, setShowFilters] = useState(true);
+  const [showPreview, setShowPreview] = useState(true);
+  const [deleting, setDeleting] = useState<EngineerRow | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
+    return () => clearTimeout(id);
+  }, [q]);
+  useEffect(() => setPage(1), [debouncedQ, view, filters, sort]);
+
+  const query: Query = useMemo(() => ({
+    q: debouncedQ,
+    sort,
+    deceased: view === 'living' ? false : view === 'deceased' ? true : undefined,
+    'filter[blacklisted]': view === 'blacklisted' ? 1 : undefined,
+    'filter[branch_id]': filters.branch,
+    'filter[field_id]': filters.field,
+    'filter[rank_id]': filters.rank,
+    'filter[gender]': filters.gender,
+  }), [debouncedQ, sort, view, filters]);
+
+  const list = useQuery({
+    queryKey: ['engineers', query, page],
+    queryFn: () => api.get<Page<EngineerRow>>('/engineers', { ...query, page, per_page: PER_PAGE }),
+    placeholderData: keepPreviousData,
+  });
+  const rows = list.data?.data ?? [];
+  const total = list.data?.meta.total ?? 0;
+  const current = rows.find((r) => r.id === selected) ?? null;
+
+  useEffect(() => {
+    if (rows.length > 0 && !rows.some((r) => r.id === selected)) setSelected(rows[0].id);
+  }, [rows, selected]);
+
+  const status = (e: EngineerRow) =>
+    e.deceased ? <Chip tone="mute">{t('deceased')}</Chip> : e.blacklisted ? <Chip tone="bad">{t('blacklisted')}</Chip> : <Chip tone="ok">{t('active')}</Chip>;
+
+  const columns: Column<EngineerRow>[] = [
+    { key: 'keu', label: t('keuId'), width: '9%', sort: 'keu_id', bold: true, render: (e) => e.keu_id },
+    { key: 'name', label: t('fullName'), width: '27%', sort: 'full_name', render: (e) => <span className="row"><Avatar name={e.full_name} size={26} />{e.full_name}</span> },
+    { key: 'rank', label: t('rank'), width: '14%', render: (e) => lookups.label('engineer-ranks', e.rank_id) },
+    { key: 'branch', label: t('branch'), width: '11%', render: (e) => lookups.label('branches', e.branch_id) },
+    { key: 'field', label: t('field'), width: '14%', render: (e) => lookups.label('fields', e.field_id) },
+    { key: 'phone', label: t('phone'), width: '13%', ltr: true, render: (e) => e.phone },
+    { key: 'status', label: t('status'), width: '12%', render: status },
+  ];
+
+  const openRow = (e: EngineerRow) => open(`/engineers/${e.id}`);
+  const chosen = current;
+
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const all: EngineerRow[] = [];
+      for (let p = 1; p <= 100; p++) {
+        const r = await api.get<Page<EngineerRow>>('/engineers', { ...query, page: p, per_page: 200 });
+        all.push(...r.data);
+        if (p >= r.meta.last_page) break;
+      }
+      downloadCsv(`engineers-${new Date().toISOString().slice(0, 10)}.csv`,
+        [t('keuId'), t('fullName'), t('rank'), t('branch'), t('field'), t('phone'), t('status')],
+        all.map((e) => [e.keu_id, e.full_name, lookups.label('engineer-ranks', e.rank_id), lookups.label('branches', e.branch_id), lookups.label('fields', e.field_id), e.phone, e.deceased ? t('deceased') : e.blacklisted ? t('blacklisted') : t('active')]));
+      toast(`${number(all.length)} ${t('rowsExported')}`);
+    } catch {
+      toast(t('error'), 'bad');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const remove = async () => {
+    if (!deleting) return;
+    try {
+      await api.delete(`/engineers/${deleting.id}`);
+      toast(t('deleted'));
+      setDeleting(null);
+      await queryClient.invalidateQueries({ queryKey: ['engineers'] });
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+    }
+  };
+
+  const rowMenu = (e: EngineerRow, x: number, y: number) => menu.open({
+    x, y, head: `${e.keu_id} · ${e.full_name}`,
+    items: [
+      { label: can('engineers.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(e) },
+      { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => open('/payments'), disabled: !can('payments.engineers.create') },
+      { label: t('engineerBureaus'), icon: 'building', tone: 'violet', onSelect: () => open(`/engineers/${e.id}`) },
+      { separator: true },
+      { label: t('copyKeu'), icon: 'copy', tone: 'gray', shortcut: 'Ctrl+C', onSelect: () => { void navigator.clipboard.writeText(String(e.keu_id)); toast(t('copied')); } },
+      { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void navigator.clipboard.writeText(e.full_name); toast(t('copied')); } },
+      { separator: true },
+      { label: t('delete'), icon: 'trash', danger: true, shortcut: 'Del', disabled: !can('engineers.delete'), onSelect: () => setDeleting(e) },
+    ],
+  });
+
+  useShortcut(keys.ctrl('n'), () => open('/engineers/new'), can('engineers.create'));
+  useShortcut(keys.plain('F5'), () => void list.refetch());
+  useShortcut(keys.plain('Delete'), () => chosen && setDeleting(chosen), can('engineers.delete') && !!chosen);
+  useShortcut((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString() && (document.activeElement?.tagName === 'TABLE'), () => {
+    if (chosen) { void navigator.clipboard.writeText(String(chosen.keu_id)); toast(t('copied')); }
+  });
+
+  const filterCount = Object.values(filters).filter(Boolean).length;
+  const chips: { key: keyof Filters; text: string }[] = [
+    filters.branch && { key: 'branch' as const, text: `${t('branch')}: ${lookups.label('branches', Number(filters.branch))}` },
+    filters.field && { key: 'field' as const, text: `${t('field')}: ${lookups.label('fields', Number(filters.field))}` },
+    filters.rank && { key: 'rank' as const, text: `${t('rank')}: ${lookups.label('engineer-ranks', Number(filters.rank))}` },
+    filters.gender && { key: 'gender' as const, text: `${t('gender')}: ${filters.gender === '1' ? t('male') : t('female')}` },
+  ].filter(Boolean) as { key: keyof Filters; text: string }[];
+
+  return (
+    <>
+      <Ribbon>
+        <RibbonGroup label={t('record')}>
+          <RibbonButton icon="userplus" label={t('new')} onClick={() => open('/engineers/new')} disabled={!can('engineers.create')} shortcut="Ctrl+N" />
+          <RibbonButton icon="edit" label={t('openEdit2')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
+          <RibbonButton icon="trash" tone="red" label={t('delete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('engineers.delete')} shortcut="Del" />
+        </RibbonGroup>
+        <RibbonGroup label={t('selectedEngineer')}>
+          <RibbonButton icon="money" tone="green" label={t('newPayment2')} onClick={() => open('/payments')} disabled={!chosen || !can('payments.engineers.create')} />
+          <RibbonColumn>
+            <RibbonSmall icon="building" tone="violet" label={t('engineerBureaus')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} />
+            <RibbonSmall icon="copy" label={t('copyKeu')} onClick={() => chosen && navigator.clipboard.writeText(String(chosen.keu_id))} disabled={!chosen} />
+          </RibbonColumn>
+        </RibbonGroup>
+        <RibbonGroup label={t('data')}>
+          <RibbonButton icon="refresh" label={t('refresh')} onClick={() => void list.refetch()} shortcut="F5" />
+          <RibbonColumn>
+            <RibbonSmall icon="excel" tone="green" label={exporting ? t('loading') : t('exportExcel')} onClick={exportCsv} disabled={exporting} />
+          </RibbonColumn>
+        </RibbonGroup>
+        <RibbonGroup label={t('view')}>
+          <RibbonColumn>
+            <RibbonSmall icon="filter" tone="blue" label={t('filterPane')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
+            <RibbonSmall icon="eye" tone="blue" label={t('previewPane')} pressed={showPreview} onClick={() => setShowPreview(!showPreview)} />
+          </RibbonColumn>
+        </RibbonGroup>
+        <RibbonGroup label={t('reports')}>
+          <RibbonButton icon="chart" tone="amber" label={t('engineersReport2')} onClick={() => open('/reports')} disabled={!can('reports.view')} />
+        </RibbonGroup>
+      </Ribbon>
+      <StatusText>{number(total)} {t('engineers')}{chosen ? ` · ${t('selected')}: ${chosen.keu_id}` : ''}</StatusText>
+
+      {showFilters && (
+        <Pane width={236}>
+          <PaneTitle>{t('views')}</PaneTitle>
+          <div style={{ padding: '0 6px' }} className="col">
+            <NavItem icon="users" label={t('livingEngineers')} active={view === 'living'} onClick={() => setView('living')} />
+            <NavItem icon="list" label={t('allEngineers')} active={view === 'all'} onClick={() => setView('all')} />
+            <NavItem icon="clock" label={t('deceased')} active={view === 'deceased'} onClick={() => setView('deceased')} />
+            <NavItem icon="alert" label={t('blacklisted')} active={view === 'blacklisted'} onClick={() => setView('blacklisted')} />
+          </div>
+          <PaneTitle action={filterCount > 0 && <button type="button" className="small" style={{ border: 'none', background: 'none', color: 'var(--accent)', cursor: 'pointer' }} onClick={() => setFilters(NO_FILTERS)}>{t('clear')}</button>}>
+            {t('filters')}
+          </PaneTitle>
+          <div className="col" style={{ padding: '0 12px 12px', gap: 10 }}>
+            <SelectField label={t('branch')} value={filters.branch} onValue={(v) => setFilters({ ...filters, branch: v })} placeholder={t('all')} options={lookups.options('branches')} />
+            <SelectField label={t('field')} value={filters.field} onValue={(v) => setFilters({ ...filters, field: v })} placeholder={t('all')} options={lookups.options('fields', (e) => !e.parent_id)} />
+            <SelectField label={t('rank')} value={filters.rank} onValue={(v) => setFilters({ ...filters, rank: v })} placeholder={t('all')} options={lookups.options('engineer-ranks')} />
+            <SelectField label={t('gender')} value={filters.gender} onValue={(v) => setFilters({ ...filters, gender: v })} placeholder={t('all')} options={[{ value: '1', label: t('male') }, { value: '2', label: t('female') }]} />
+          </div>
+        </Pane>
+      )}
+
+      <div className="col grow">
+        <Toolbar>
+          <SearchBox value={q} onValue={setQ} placeholder={t('searchEngineers')} width={320} />
+          {chips.map((c) => (
+            <button key={c.key} type="button" className="chip info" onClick={() => setFilters({ ...filters, [c.key]: '' })} aria-label={`${t('clear')} ${c.text}`}>
+              {c.text} <Icon name="x" size={11} />
+            </button>
+          ))}
+          <span className="grow" />
+          {list.isFetching && <Spinner size={16} />}
+          <span className="muted small">{number(total)} {t('results')}</span>
+          <Button size="sm" icon="excel" onClick={exportCsv} busy={exporting}>Excel</Button>
+        </Toolbar>
+        <DataTable
+          label={t('engineers')}
+          columns={columns}
+          rows={rows}
+          rowKey={(e) => e.id}
+          selected={selected}
+          onSelect={(e) => setSelected(e.id)}
+          onOpen={openRow}
+          onContextMenu={rowMenu}
+          sort={sort}
+          onSort={setSort}
+          loading={list.isLoading}
+          dim={(e) => e.deceased}
+          empty={t('noResults')}
+        />
+        <Pager page={page} lastPage={list.data?.meta.last_page ?? 1} perPage={PER_PAGE} total={total} onPage={setPage} />
+      </div>
+
+      {showPreview && (
+        <Pane width={300} side="end">
+          {chosen ? <Preview row={chosen} onOpen={() => openRow(chosen)} /> : <div className="empty">{t('selectARow')}</div>}
+        </Pane>
+      )}
+
+      <Menu state={menu.state} onClose={menu.close} />
+      {deleting && (
+        <Dialog
+          title={t('deleteEngineer')}
+          icon="trash"
+          iconTone="red"
+          width={440}
+          onClose={() => setDeleting(null)}
+          footer={<><span className="grow" /><Button onClick={() => setDeleting(null)}>{t('cancel')}</Button><Button variant="danger" onClick={remove}>{t('delete')}</Button></>}
+        >
+          <p style={{ margin: 0 }}>{t('confirmDelete')}</p>
+          <p style={{ margin: '8px 0 0' }}><b>{deleting.keu_id} · {deleting.full_name}</b></p>
+          <p className="muted small" style={{ margin: '8px 0 0' }}>{t('deleteKeepsHistory')}</p>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function Preview({ row, onOpen }: { row: EngineerRow; onOpen: () => void }) {
+  const { t } = useI18n();
+  const { can } = useAuth();
+  const lookups = useLookups();
+  const { open } = useDocs();
+  const detail = useQuery({
+    queryKey: ['engineer', row.id],
+    queryFn: () => api.get<Single<Engineer>>(`/engineers/${row.id}`).then((r) => r.data),
+  });
+  const bureaus = useQuery({
+    queryKey: ['engineer', row.id, 'bureaus'],
+    queryFn: () => api.get<Single<{ memberships: Membership[]; owned: { id: number; keu_id: number; name: string }[] }>>(`/engineers/${row.id}/bureaus`).then((r) => r.data),
+    enabled: can('bureaus.view'),
+  });
+  const payments = useQuery({
+    queryKey: ['engineer', row.id, 'payments', 'last'],
+    queryFn: () => api.get<Page<Payment>>(`/engineers/${row.id}/payments`, { per_page: 1 }),
+    enabled: can('payments.engineers.view'),
+  });
+  const e = detail.data;
+  const bureau = bureaus.data?.owned[0] ?? bureaus.data?.memberships.find((m) => m.current)?.bureau ?? null;
+  const last = payments.data?.data[0];
+
+  const facts: [string, React.ReactNode][] = [
+    [t('branch'), lookups.label('branches', row.branch_id)],
+    [t('field'), [lookups.label('fields', row.field_id), lookups.label('fields', row.sub_field_id)].filter(Boolean).join(' · ')],
+    [t('phone'), <span className="ltr">{row.phone}</span>],
+    [t('university'), e ? [lookups.label('universities', e.university_id), e.graduation_year].filter(Boolean).join(' · ') : '…'],
+    [t('bureau'), bureau ? <button type="button" style={{ border: 'none', background: 'none', padding: 0, color: 'var(--accent)', cursor: 'pointer' }} onClick={() => open('/bureaus')}>{bureau.keu_id} · {bureau.name}</button> : '—'],
+    [t('lastPayment'), last ? <span className="ltr">{last.paid_on} · {last.receipt_no ?? '—'}</span> : '—'],
+  ];
+
+  return (
+    <>
+      <div className="col" style={{ padding: '20px 18px 14px', alignItems: 'center', gap: 8, borderBottom: '1px solid var(--line-2)' }}>
+        <Avatar name={row.full_name} size={72} />
+        <div style={{ fontSize: 16, fontWeight: 700, textAlign: 'center' }}>{row.full_name}</div>
+        <div className="muted">KEU {row.keu_id}{row.rank_id ? ` · ${lookups.label('engineer-ranks', row.rank_id)}` : ''}</div>
+        <div className="row" style={{ gap: 6 }}>
+          {row.deceased ? <Chip>{t('deceased')}</Chip> : row.blacklisted ? <Chip tone="bad">{t('blacklisted')}</Chip> : <Chip tone="ok">{t('active')}</Chip>}
+          {e?.email && <Chip tone="info">{t('hasEmail')}</Chip>}
+        </div>
+      </div>
+      <dl style={{ margin: 0, padding: '12px 18px', display: 'grid', gridTemplateColumns: '92px minmax(0, 1fr)', gap: '9px 10px', fontSize: 12.5 }}>
+        {facts.map(([k, v]) => (
+          <div key={k} style={{ display: 'contents' }}>
+            <dt className="muted">{k}</dt>
+            <dd style={{ margin: 0, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{v || '—'}</dd>
+          </div>
+        ))}
+      </dl>
+      <div style={{ padding: '6px 18px 18px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+        <Button variant="primary" icon="edit" onClick={onOpen}>{t('open')}</Button>
+        <Button icon="money" onClick={() => open('/payments')} disabled={!can('payments.engineers.create')}>{t('payment')}</Button>
+      </div>
+    </>
+  );
+}

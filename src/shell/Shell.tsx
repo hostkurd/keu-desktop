@@ -1,0 +1,253 @@
+import { useEffect, useState } from 'react';
+import { type RouteObject, useRoutes } from 'react-router';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { inTauri, serverUrl } from '../lib/api';
+import { useAuth } from '../lib/auth';
+import { useI18n } from '../lib/i18n';
+import { Button } from '../ui/controls';
+import { Icon } from '../ui/Icon';
+import { Avatar } from '../ui/layout';
+import { Dialog, Menu, useMenu } from '../ui/popups';
+import { CommandPalette } from './CommandPalette';
+import { DocContext, DocsProvider, useDocs } from './docs';
+import { MODULES, moduleOf } from './modules';
+import { RibbonHost } from './ribbon';
+import { ServerDialog } from './ServerDialog';
+import { APP_VERSION } from '../version';
+
+/** The main window: title bar, ribbon tabs, ribbon, document tabs, the open screens and the status bar. */
+export function Shell({ routes }: { routes: RouteObject[] }) {
+  return (
+    <DocsProvider>
+      <Window routes={routes} />
+    </DocsProvider>
+  );
+}
+
+function Window({ routes }: { routes: RouteObject[] }) {
+  const { t } = useI18n();
+  const { docs, active, open, close, pendingClose, cancelClose } = useDocs();
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('keu.ribbon') === 'collapsed');
+  const [palette, setPalette] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true); }
+      if (ctrl && e.key === 'F1') { e.preventDefault(); toggleRibbon(); }
+      if (ctrl && e.key.toLowerCase() === 'w' && !document.querySelector('.overlay')) { e.preventDefault(); close(active); }
+      if (ctrl && e.key === 'Tab' && docs.length > 1) {
+        e.preventDefault();
+        const i = docs.findIndex((d) => d.path === active);
+        open(docs[(i + (e.shiftKey ? docs.length - 1 : 1)) % docs.length].path);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const toggleRibbon = () => {
+    setCollapsed((c) => {
+      localStorage.setItem('keu.ribbon', c ? 'open' : 'collapsed');
+      return !c;
+    });
+  };
+
+  const activeDoc = docs.find((d) => d.path === active);
+  const docTitle = activeDoc?.title || t(moduleOf(active).label);
+
+  return (
+    <div className="win">
+      <TitleBar title={docTitle} onSearch={() => setPalette(true)} />
+      <RibbonTabs collapsed={collapsed} onToggle={toggleRibbon} />
+      <RibbonHost collapsed={collapsed}>
+        <div className="doctabs" role="tablist" aria-label={t('openTabs')}>
+          {docs.map((d) => {
+            const title = d.title || t(moduleOf(d.path).label);
+            return (
+              <div
+                key={d.path}
+                role="tab"
+                tabIndex={0}
+                aria-selected={d.path === active}
+                className={`dtab ${d.path === active ? 'act' : ''}`}
+                onClick={() => open(d.path)}
+                onKeyDown={(e) => e.key === 'Enter' && open(d.path)}
+                onAuxClick={(e) => e.button === 1 && close(d.path)}
+                title={title}
+              >
+                <Icon name={d.icon} size={15} />
+                <span className="label">{d.dirty ? '• ' : ''}{title}</span>
+                {d.path !== '/' && (
+                  <span
+                    className="x"
+                    role="button"
+                    aria-label={t('closeTab')}
+                    onClick={(e) => { e.stopPropagation(); close(d.path); }}
+                  >
+                    <Icon name="x" size={12} />
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <main className="workspace">
+          {docs.map((d) => (
+            <DocContext.Provider key={d.path} value={{ path: d.path, active: d.path === active }}>
+              <div style={{ display: d.path === active ? 'flex' : 'none', flex: 1, minWidth: 0 }}>
+                <DocRoutes path={d.path} routes={routes} />
+              </div>
+            </DocContext.Provider>
+          ))}
+        </main>
+      </RibbonHost>
+      <StatusBar />
+      {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      {pendingClose && (
+        <Dialog
+          title={t('unsavedTitle')}
+          icon="alert"
+          iconTone="amber"
+          width={440}
+          onClose={cancelClose}
+          footer={
+            <>
+              <span className="grow" />
+              <Button onClick={cancelClose}>{t('keepEditing')}</Button>
+              <Button variant="danger" onClick={() => close(pendingClose, true)}>{t('discardChanges')}</Button>
+            </>
+          }
+        >
+          {t('unsavedText')}
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+/** One tab's screen, routed by the tab's own path (so hidden tabs keep their state). */
+function DocRoutes({ path, routes }: { path: string; routes: RouteObject[] }) {
+  return useRoutes(routes, { pathname: path, search: '', hash: '', state: null, key: path });
+}
+
+function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) {
+  const { t } = useI18n();
+  const { user } = useAuth();
+  const { name } = useI18n();
+  const win = inTauri ? getCurrentWindow() : null;
+
+  return (
+    <header className="titlebar" data-tauri-drag-region>
+      <span className="brand" data-tauri-drag-region>
+        <span className="mark">KEU</span>
+        <span data-tauri-drag-region>{title}</span>
+      </span>
+      <span className="grow row" style={{ justifyContent: 'center' }} data-tauri-drag-region>
+        <button type="button" className="cmdbox" onClick={onSearch}>
+          <Icon name="search" />
+          <span className="grow">{t('commandSearch')}</span>
+          <kbd>Ctrl+K</kbd>
+        </button>
+      </span>
+      <span className="row" style={{ gap: 8, fontSize: 12, whiteSpace: 'nowrap' }} data-tauri-drag-region>
+        <Avatar name={user?.name} size={24} />
+        {user?.name} · {name(user?.role ? { name_ku: user.role.name_ku ?? '', name_en: user.role.name_en } : null)}
+      </span>
+      <span className="row ltr" style={{ gap: 0 }}>
+        <button type="button" className="wctl" aria-label={t('minimize')} onClick={() => win?.minimize()}>&#8212;</button>
+        <button type="button" className="wctl" aria-label={t('maximize')} onClick={() => win?.toggleMaximize()}>&#9633;</button>
+        <button type="button" className="wctl close" aria-label={t('closeApp')} onClick={() => win?.close()}>&#10005;</button>
+      </span>
+    </header>
+  );
+}
+
+function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const { t, lang, setLang } = useI18n();
+  const { can, signOut } = useAuth();
+  const { docs, active, open } = useDocs();
+  const menu = useMenu();
+  const [server, setServer] = useState(false);
+  const [about, setAbout] = useState(false);
+  const current = moduleOf(active);
+
+  const go = (path: string) => {
+    // Back to the last tab of that part of the app, or its list.
+    const last = [...docs].reverse().find((d) => moduleOf(d.path).path === path);
+    open(last?.path ?? path);
+  };
+
+  const fileMenu = (e: React.MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu.open({
+      x: document.documentElement.dir === 'rtl' ? r.right : r.left,
+      y: r.bottom + 4,
+      items: [
+        { label: lang === 'ku' ? 'English' : 'کوردی', icon: 'globe', onSelect: () => setLang(lang === 'ku' ? 'en' : 'ku') },
+        { label: t('serverSettings'), icon: 'gear', onSelect: () => setServer(true) },
+        { label: collapsed ? t('showRibbon') : t('hideRibbon'), icon: 'menu', shortcut: 'Ctrl+F1', onSelect: onToggle },
+        { separator: true },
+        { label: t('about'), icon: 'alert', tone: 'gray', onSelect: () => setAbout(true) },
+        { label: t('signOut'), icon: 'logout', danger: true, onSelect: () => void signOut() },
+      ],
+    });
+  };
+
+  return (
+    <nav className="tabs" aria-label={t('mainMenu')}>
+      <button type="button" className="filebtn" onClick={fileMenu} aria-haspopup="menu">{t('file')}</button>
+      {MODULES.filter((m) => m.permissions.length === 0 || m.permissions.some(can)).map((m) => (
+        <button key={m.key} type="button" className={`rtab ${current.key === m.key ? 'on' : ''}`} onClick={() => go(m.path)} aria-current={current.key === m.key || undefined}>
+          {t(m.label)}
+        </button>
+      ))}
+      <span className="grow" />
+      <button type="button" className="rtab muted small row" style={{ gap: 6 }} onClick={onToggle}>
+        <Icon name="chevd" size={14} />
+        {collapsed ? t('showRibbon') : t('hideRibbon')}
+      </button>
+      <Menu state={menu.state} onClose={menu.close} />
+      {server && <ServerDialog onClose={() => setServer(false)} />}
+      {about && (
+        <Dialog title={t('appName')} icon="alert" width={420} onClose={() => setAbout(false)}>
+          <div className="col" style={{ gap: 6 }}>
+            <span>KEU <span className="ltr">v{APP_VERSION}</span></span>
+            <span className="muted">{t('appAbout')}</span>
+            <span className="muted small ltr" style={{ textAlign: 'start' }}>{serverUrl()}</span>
+          </div>
+        </Dialog>
+      )}
+    </nav>
+  );
+}
+
+function StatusBar() {
+  const { t, lang, setLang } = useI18n();
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  const host = serverUrl().startsWith('/') ? location.host : serverUrl().replace(/^https?:\/\//, '').split('/')[0];
+  return (
+    <footer className="statusbar">
+      <span className="row" style={{ gap: 6 }}>
+        <span className={`dot ${online ? '' : 'off'}`} />
+        {online ? t('connected') : t('offline')} · <span className="ltr">{host}</span>
+      </span>
+      <span id="status-slot" className="row" style={{ gap: 18 }} />
+      <span className="grow" />
+      <button type="button" className="muted small" style={{ border: 'none', background: 'none', cursor: 'pointer' }} onClick={() => setLang(lang === 'ku' ? 'en' : 'ku')}>
+        {lang === 'ku' ? 'کوردی' : 'English'}
+      </button>
+      <span className="ltr">v{APP_VERSION}</span>
+    </footer>
+  );
+}
