@@ -11,11 +11,12 @@ password, and the API checks every permission. Requests go through the Rust side
 
 Runs on Windows 10 and 11 (it uses Microsoft WebView2, which they already have).
 
-## Getting the installer
+## Getting the app
 
-Every push builds a Windows installer on GitHub Actions ("Build" workflow). Open the run and
-download **keu-windows-installer** under *Artifacts*: it holds the `.exe` (NSIS) and `.msi`
-installers.
+Every push builds a portable Windows `.exe` on GitHub Actions ("Build" workflow). Open the run
+and download **keu-windows-portable** under *Artifacts*, unzip it and run the `.exe`; nothing is
+installed. It needs WebView2, which Windows 11 already has. The installer will be designed at
+the end of the project.
 
 The app uses `https://keu.apps.hostkurd.com/api/v1` unless another server is set under
 "Server address" on the sign-in screen.
@@ -27,7 +28,7 @@ npm install
 npm run dev          # the screens in a browser at http://127.0.0.1:1420
 npm run tauri dev    # the real app window (needs Rust and, on Linux, webkit2gtk)
 npm run build        # type check + production build of the screens
-npm run tauri build  # the Windows installers (on Windows)
+npm run tauri build  # the portable Windows .exe (on Windows)
 ```
 
 In the browser, `/api` is forwarded to a local KEU API at `http://127.0.0.1:8099`
