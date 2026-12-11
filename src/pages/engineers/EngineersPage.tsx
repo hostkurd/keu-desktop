@@ -6,6 +6,8 @@ import { downloadCsv } from '../../lib/csv';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import type { Engineer, EngineerRow, Membership, Payment } from '../../lib/types';
+import { useEngineerDialog } from './EngineerDialog';
+import { useSettings } from '../../lib/settings';
 import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
@@ -15,7 +17,6 @@ import { Icon } from '../../ui/Icon';
 import { Avatar, NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
 import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
 
-const PER_PAGE = 50;
 type View = 'all' | 'living' | 'deceased' | 'blacklisted';
 type Filters = { branch: string; field: string; rank: string; gender: string };
 const NO_FILTERS: Filters = { branch: '', field: '', rank: '', gender: '' };
@@ -25,6 +26,8 @@ export function EngineersPage() {
   const { can } = useAuth();
   const lookups = useLookups();
   const { open } = useDocs();
+  const openEngineer = useEngineerDialog();
+  const { pageSize: PER_PAGE } = useSettings();
   const toast = useToast();
   const queryClient = useQueryClient();
   const menu = useMenu();
@@ -85,7 +88,7 @@ export function EngineersPage() {
     { key: 'status', label: t('status'), width: '12%', render: status },
   ];
 
-  const openRow = (e: EngineerRow) => open(`/engineers/${e.id}`);
+  const openRow = (e: EngineerRow) => openEngineer(e.id);
   const chosen = current;
 
   const exportCsv = async () => {
@@ -125,7 +128,6 @@ export function EngineersPage() {
     items: [
       { label: can('engineers.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(e) },
       { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => open('/payments'), disabled: !can('payments.engineers.create') },
-      { label: t('engineerBureaus'), icon: 'building', tone: 'violet', onSelect: () => open(`/engineers/${e.id}`) },
       { separator: true },
       { label: t('copyKeu'), icon: 'copy', tone: 'gray', shortcut: 'Ctrl+C', onSelect: () => { void navigator.clipboard.writeText(String(e.keu_id)); toast(t('copied')); } },
       { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void navigator.clipboard.writeText(e.full_name); toast(t('copied')); } },
@@ -134,7 +136,7 @@ export function EngineersPage() {
     ],
   });
 
-  useShortcut(keys.ctrl('n'), () => open('/engineers/new'), can('engineers.create'));
+  useShortcut(keys.ctrl('n'), () => openEngineer('new'), can('engineers.create'));
   useShortcut(keys.plain('F5'), () => void list.refetch());
   useShortcut(keys.plain('Delete'), () => chosen && setDeleting(chosen), can('engineers.delete') && !!chosen);
   useShortcut((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString() && (document.activeElement?.tagName === 'TABLE'), () => {
@@ -153,14 +155,13 @@ export function EngineersPage() {
     <>
       <Ribbon>
         <RibbonGroup label={t('record')}>
-          <RibbonButton icon="userplus" label={t('new')} onClick={() => open('/engineers/new')} disabled={!can('engineers.create')} shortcut="Ctrl+N" />
+          <RibbonButton icon="userplus" label={t('new')} onClick={() => openEngineer('new')} disabled={!can('engineers.create')} shortcut="Ctrl+N" />
           <RibbonButton icon="edit" label={t('openEdit2')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
           <RibbonButton icon="trash" tone="red" label={t('delete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('engineers.delete')} shortcut="Del" />
         </RibbonGroup>
         <RibbonGroup label={t('selectedEngineer')}>
           <RibbonButton icon="money" tone="green" label={t('newPayment2')} onClick={() => open('/payments')} disabled={!chosen || !can('payments.engineers.create')} />
           <RibbonColumn>
-            <RibbonSmall icon="building" tone="violet" label={t('engineerBureaus')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} />
             <RibbonSmall icon="copy" label={t('copyKeu')} onClick={() => chosen && navigator.clipboard.writeText(String(chosen.keu_id))} disabled={!chosen} />
           </RibbonColumn>
         </RibbonGroup>

@@ -8,10 +8,11 @@ import type { EngineerRow } from '../lib/types';
 import { Icon, type IconName } from '../ui/Icon';
 import { Dialog } from '../ui/popups';
 import { useDocs } from './docs';
+import { useEngineerDialog } from '../pages/engineers/EngineerDialog';
 
 type Item = { id: string; icon: IconName; label: string; sub?: string; run: () => void };
 
-const COMMANDS: { label: Key; icon: IconName; path: string; permission?: string }[] = [
+const COMMANDS: { label: Key; icon: IconName; path: string; permission?: string; settings?: boolean }[] = [
   { label: 'home', icon: 'home', path: '/' },
   { label: 'engineers', icon: 'users', path: '/engineers', permission: 'engineers.view' },
   { label: 'addEngineer', icon: 'userplus', path: '/engineers/new', permission: 'engineers.create' },
@@ -19,6 +20,7 @@ const COMMANDS: { label: Key; icon: IconName; path: string; permission?: string 
   { label: 'payments', icon: 'money', path: '/payments' },
   { label: 'reports', icon: 'chart', path: '/reports', permission: 'reports.view' },
   { label: 'admin', icon: 'shield', path: '/admin' },
+  { label: 'settings', icon: 'gear', path: '/settings' },
 ];
 
 /** Ctrl+K: jump to a screen or find an engineer by name, KEU number or phone. */
@@ -26,6 +28,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const { can } = useAuth();
   const { open } = useDocs();
+  const openEngineer = useEngineerDialog();
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [active, setActive] = useState(0);
@@ -42,16 +45,21 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   });
 
   const items = useMemo<Item[]>(() => {
-    const go = (path: string) => () => { onClose(); open(path); };
+    const go = (path: string) => () => {
+      onClose();
+      if (path === '/engineers/new') openEngineer('new');
+      else open(path);
+    };
+    const edit = (id: number) => () => { onClose(); openEngineer(id); };
     const needle = fold(q);
     const commands = COMMANDS.filter((c) => !c.permission || can(c.permission))
       .filter((c) => needle === '' || fold(t(c.label)).includes(needle))
       .map((c) => ({ id: c.path, icon: c.icon, label: t(c.label), sub: t('goTo'), run: go(c.path) }));
     const people = (engineers.data?.data ?? []).map((e) => ({
-      id: 'e' + e.id, icon: 'user' as IconName, label: e.full_name, sub: `KEU ${e.keu_id}`, run: go(`/engineers/${e.id}`),
+      id: 'e' + e.id, icon: 'user' as IconName, label: e.full_name, sub: `KEU ${e.keu_id}`, run: edit(e.id),
     }));
     return [...people, ...commands];
-  }, [q, engineers.data, can, t, open, onClose]);
+  }, [q, engineers.data, can, t, open, onClose, openEngineer]);
 
   useEffect(() => setActive(0), [items.length, debounced]);
 
