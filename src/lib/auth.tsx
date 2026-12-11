@@ -8,7 +8,9 @@ type Auth = {
   /** True while the saved token is being checked at start-up. */
   checking: boolean;
   /** Why the user was sent back to the sign-in screen, if it was not their own choice. */
-  notice: 'sessionEnded' | null;
+  notice: 'sessionEnded' | 'idle' | null;
+  /** Signs out after a long time without use, saying why on the sign-in screen. */
+  lock: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   /** Whether the user holds a permission ("engineers.view"); roles may hold "*" or "engineers.*". */
@@ -70,6 +72,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } finally {
         forget();
         setNotice(null);
+      }
+    },
+    lock: async () => {
+      try {
+        await api.post('/auth/logout');
+      } catch {
+        // Signed out here anyway.
+      } finally {
+        forget();
+        setNotice('idle');
       }
     },
     can: (permission) => (user ? permits(user.permissions, permission) : false),

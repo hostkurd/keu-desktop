@@ -1,17 +1,15 @@
-import { useState } from 'react';
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import { ApiError, DEFAULT_SERVER, inTauri, request, serverUrl, setServerUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n, type Key } from '../lib/i18n';
-import { PAGE_SIZES, useSettings } from '../lib/settings';
-import { useDocument } from '../shell/docs';
-import { Ribbon, RibbonButton, RibbonGroup } from '../shell/ribbon';
+import { IDLE_LOCKS, PAGE_SIZES, TEXT_SIZES, useSettings } from '../lib/settings';
 import { Button, Checkbox, Chip, Segmented, SelectField, TextField } from '../ui/controls';
 import { type IconName } from '../ui/Icon';
 import { Avatar, NavItem } from '../ui/layout';
-import { SectionTitle, useToast } from '../ui/popups';
+import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
 import { APP_VERSION } from '../version';
 
-type Section = 'general' | 'connection' | 'account' | 'about';
+export type Section = 'general' | 'connection' | 'account' | 'about';
 const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key }[] = [
   { key: 'general', label: 'general', icon: 'gear', hint: 'settingsGeneralHint' },
   { key: 'connection', label: 'connection', icon: 'link', hint: 'settingsConnectionHint' },
@@ -19,39 +17,49 @@ const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key }[] = [
   { key: 'about', label: 'about', icon: 'alert', hint: 'settingsAboutHint' },
 ];
 
+type Open = (section?: Section) => void;
+const SettingsDialogContext = createContext<Open>(() => {});
+
+/** Opens the settings dialog from anywhere: `useSettingsDialog()('account')`. */
+export function useSettingsDialog() {
+  return useContext(SettingsDialogContext);
+}
+
+export function SettingsDialogProvider({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState<Section | null>(null);
+  const show = useCallback<Open>((section = 'general') => setOpen(section), []);
+  return (
+    <SettingsDialogContext.Provider value={show}>
+      {children}
+      {open && <SettingsDialog initial={open} onClose={() => setOpen(null)} />}
+    </SettingsDialogContext.Provider>
+  );
+}
+
 /** This computer's settings, the server address, the signed-in account and the app version. */
-export function SettingsPage() {
+function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () => void }) {
   const { t } = useI18n();
-  const { signOut } = useAuth();
-  const [section, setSection] = useState<Section>('general');
-  useDocument(t('settings'), 'gear');
+  const [section, setSection] = useState<Section>(initial);
   const current = SECTIONS.find((s) => s.key === section)!;
 
   return (
-    <div className="doc">
-      <Ribbon>
-        <RibbonGroup label={t('settings')}>
-          {SECTIONS.map((s) => <RibbonButton key={s.key} icon={s.icon} label={t(s.label)} pressed={section === s.key} onClick={() => setSection(s.key)} />)}
-        </RibbonGroup>
-        <RibbonGroup label={t('myAccount')}>
-          <RibbonButton icon="logout" tone="red" label={t('signOut')} onClick={() => void signOut()} />
-        </RibbonGroup>
-      </Ribbon>
-      <div className="doc-body">
-        <nav className="doc-nav" aria-label={t('sections')}>
-          {SECTIONS.map((s) => <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} />)}
-        </nav>
-        <div className="doc-main">
-          <div className="card" style={{ maxWidth: 760, padding: '18px 22px' }}>
-            <SectionTitle icon={current.icon} title={t(current.label)} hint={t(current.hint)} />
-            {section === 'general' && <General />}
-            {section === 'connection' && <Connection />}
-            {section === 'account' && <Account />}
-            {section === 'about' && <About />}
-          </div>
-        </div>
-      </div>
-    </div>
+    <Dialog
+      title={t('settings')}
+      icon="gear"
+      width={840}
+      height={600}
+      bare
+      onClose={onClose}
+      footer={<><span className="muted small">{t('settingsSaved')}</span><span className="grow" /><Button variant="primary" onClick={onClose}>{t('close')}</Button></>}
+    >
+      <SideLayout nav={SECTIONS.map((s) => <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} />)}>
+        <SectionTitle icon={current.icon} title={t(current.label)} hint={t(current.hint)} />
+        {section === 'general' && <General />}
+        {section === 'connection' && <Connection />}
+        {section === 'account' && <Account />}
+        {section === 'about' && <About />}
+      </SideLayout>
+    </Dialog>
   );
 }
 
@@ -78,12 +86,23 @@ function General() {
           <Segmented label={t('language')} value={lang} onValue={setLang} options={[{ value: 'ku', label: 'کوردی' }, { value: 'en', label: 'English' }]} />
         </div>
       </Row>
+      <Row title={t('textSize')} hint={t('textSizeHint')}>
+        <div style={{ width: 260 }}>
+          <Segmented label={t('textSize')} value={String(s.textSize)} onValue={(v) => s.update({ textSize: Number(v) })} options={TEXT_SIZES.map((n) => ({ value: String(n), label: `${n}%` }))} />
+        </div>
+      </Row>
       <Row title={t('ribbon')} hint={t('ribbonHint')}>
         <Checkbox label={t('showRibbon')} checked={!s.ribbonCollapsed} onValue={(v) => s.update({ ribbonCollapsed: !v })} />
       </Row>
       <Row title={t('rowsPerPage')} hint={t('rowsPerPageHint')}>
         <div style={{ width: 120 }}>
           <SelectField value={String(s.pageSize)} onValue={(v) => s.update({ pageSize: Number(v) })} options={PAGE_SIZES.map((n) => ({ value: String(n), label: String(n) }))} aria-label={t('rowsPerPage')} />
+        </div>
+      </Row>
+      <Row title={t('idleLock')} hint={t('idleLockHint')}>
+        <div style={{ width: 160 }}>
+          <SelectField value={String(s.idleLock)} onValue={(v) => s.update({ idleLock: Number(v) })} aria-label={t('idleLock')}
+            options={IDLE_LOCKS.map((n) => ({ value: String(n), label: n === 0 ? t('never') : `${n} ${t('minutes')}` }))} />
         </div>
       </Row>
       <Row title={t('confirmUnsaved')} hint={t('confirmUnsavedHint')}>

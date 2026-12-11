@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { type RouteObject, useRoutes } from 'react-router';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { inTauri, serverUrl } from '../lib/api';
+import { ApiError, inTauri, request, serverUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { Button } from '../ui/controls';
@@ -13,27 +13,34 @@ import { DocContext, DocsProvider, useDocs } from './docs';
 import { MODULES, moduleOf } from './modules';
 import { RibbonHost } from './ribbon';
 import { ServerDialog } from './ServerDialog';
-import { SettingsProvider, useSettings } from '../lib/settings';
+import { useSettings } from '../lib/settings';
+import { ScreenCrashGuard } from '../ui/CrashGuard';
 import { EngineerDialogProvider } from '../pages/engineers/EngineerDialog';
+import { SettingsDialogProvider, useSettingsDialog } from '../pages/SettingsDialog';
 import { APP_VERSION } from '../version';
 
 /** The main window: title bar, ribbon tabs, ribbon, document tabs, the open screens and the status bar. */
 export function Shell({ routes }: { routes: RouteObject[] }) {
   return (
-    <SettingsProvider>
+    <>
       <DocsProvider>
-        <EngineerDialogProvider>
-          <Window routes={routes} />
-        </EngineerDialogProvider>
+        <SettingsDialogProvider>
+          <EngineerDialogProvider>
+            <Window routes={routes} />
+          </EngineerDialogProvider>
+        </SettingsDialogProvider>
       </DocsProvider>
-    </SettingsProvider>
+    </>
   );
 }
 
 function Window({ routes }: { routes: RouteObject[] }) {
   const { t } = useI18n();
   const { docs, active, open, close, pendingClose, cancelClose } = useDocs();
-  const { ribbonCollapsed: collapsed, update } = useSettings();
+  const openSettings = useSettingsDialog();
+  const { ribbonCollapsed: collapsed, update, idleLock } = useSettings();
+  const { lock } = useAuth();
+  useIdleLock(idleLock, lock);
   const [palette, setPalette] = useState(false);
 
   useEffect(() => {
@@ -41,7 +48,7 @@ function Window({ routes }: { routes: RouteObject[] }) {
       const ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true); }
       if (ctrl && e.key === 'F1') { e.preventDefault(); toggleRibbon(); }
-      if (ctrl && e.key === ',') { e.preventDefault(); open('/settings'); }
+      if (ctrl && e.key === ',') { e.preventDefault(); openSettings(); }
       if (ctrl && e.key.toLowerCase() === 'w' && !document.querySelector('.overlay')) { e.preventDefault(); close(active); }
       if (ctrl && e.key === 'Tab' && docs.length > 1) {
         e.preventDefault();
@@ -98,7 +105,7 @@ function Window({ routes }: { routes: RouteObject[] }) {
           {docs.map((d) => (
             <DocContext.Provider key={d.path} value={{ path: d.path, active: d.path === active }}>
               <div style={{ display: d.path === active ? 'flex' : 'none', flex: 1, minWidth: 0 }}>
-                <DocRoutes path={d.path} routes={routes} />
+                <ScreenCrashGuard><DocRoutes path={d.path} routes={routes} /></ScreenCrashGuard>
               </div>
             </DocContext.Provider>
           ))}
@@ -128,6 +135,24 @@ function Window({ routes }: { routes: RouteObject[] }) {
   );
 }
 
+/** Signs out after `minutes` without a key press or mouse use (shared office PCs). */
+function useIdleLock(minutes: number, lock: () => Promise<void>) {
+  useEffect(() => {
+    if (minutes <= 0) return;
+    let last = Date.now();
+    const seen = () => { last = Date.now(); };
+    const events = ['mousemove', 'mousedown', 'keydown', 'wheel'] as const;
+    events.forEach((e) => window.addEventListener(e, seen, { passive: true, capture: true }));
+    const timer = window.setInterval(() => {
+      if (Date.now() - last > minutes * 60_000) void lock();
+    }, 20_000);
+    return () => {
+      events.forEach((e) => window.removeEventListener(e, seen, { capture: true }));
+      window.clearInterval(timer);
+    };
+  }, [minutes, lock]);
+}
+
 /** One tab's screen, routed by the tab's own path (so hidden tabs keep their state). */
 function DocRoutes({ path, routes }: { path: string; routes: RouteObject[] }) {
   return useRoutes(routes, { pathname: path, search: '', hash: '', state: null, key: path });
@@ -139,7 +164,7 @@ function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) 
   const { name } = useI18n();
   const win = inTauri ? getCurrentWindow() : null;
   const { signOut } = useAuth();
-  const { open } = useDocs();
+  const openSettings = useSettingsDialog();
   const { lang, setLang } = useI18n();
   const menu = useMenu();
   const roleName = name(user?.role ? { name_ku: user.role.name_ku ?? '', name_en: user.role.name_en } : null);
@@ -160,7 +185,7 @@ function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) 
         </span>
       ),
       items: [
-        { label: t('settings'), icon: 'gear', shortcut: 'Ctrl+,', onSelect: () => open('/settings') },
+        { label: t('settings'), icon: 'gear', shortcut: 'Ctrl+,', onSelect: () => openSettings() },
         { label: lang === 'ku' ? 'English' : 'کوردی', icon: 'globe', onSelect: () => setLang(lang === 'ku' ? 'en' : 'ku') },
         { separator: true },
         { label: t('signOut'), icon: 'logout', danger: true, onSelect: () => void signOut() },
@@ -201,6 +226,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
   const { t, lang, setLang } = useI18n();
   const { can, signOut } = useAuth();
   const { docs, active, open } = useDocs();
+  const openSettings = useSettingsDialog();
   const menu = useMenu();
   const [server, setServer] = useState(false);
   const [about, setAbout] = useState(false);
@@ -219,7 +245,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
       y: r.bottom + 4,
       items: [
         { label: lang === 'ku' ? 'English' : 'کوردی', icon: 'globe', onSelect: () => setLang(lang === 'ku' ? 'en' : 'ku') },
-        { label: t('settings'), icon: 'gear', shortcut: 'Ctrl+,', onSelect: () => open('/settings') },
+        { label: t('settings'), icon: 'gear', shortcut: 'Ctrl+,', onSelect: () => openSettings() },
         { label: t('serverSettings'), icon: 'link', tone: 'gray', onSelect: () => setServer(true) },
         { label: collapsed ? t('showRibbon') : t('hideRibbon'), icon: 'menu', shortcut: 'Ctrl+F1', onSelect: onToggle },
         { separator: true },
@@ -260,13 +286,27 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
 function StatusBar() {
   const { t, lang, setLang } = useI18n();
   const [online, setOnline] = useState(navigator.onLine);
+  // Check the server itself every minute (and when Windows says the network is back),
+  // so the dot shows whether the API answers, not only whether there is a network.
   useEffect(() => {
-    const on = () => setOnline(true);
+    let stopped = false;
+    const check = async () => {
+      if (!navigator.onLine) return setOnline(false);
+      try {
+        await request('GET', '/auth/me', { quiet401: true });
+        if (!stopped) setOnline(true);
+      } catch (e) {
+        if (!stopped) setOnline(!(e instanceof ApiError && (e.status === 0 || e.status >= 500)));
+      }
+    };
     const off = () => setOnline(false);
-    window.addEventListener('online', on);
+    const timer = window.setInterval(() => void check(), 60_000);
+    window.addEventListener('online', check);
     window.addEventListener('offline', off);
     return () => {
-      window.removeEventListener('online', on);
+      stopped = true;
+      window.clearInterval(timer);
+      window.removeEventListener('online', check);
       window.removeEventListener('offline', off);
     };
   }, []);

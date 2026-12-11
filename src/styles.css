@@ -75,18 +75,29 @@ html[dir=rtl] .titlebar .wctls { order: -1; }
 .rtab:hover { color: var(--accent); background: #f5f8fc; }
 .rtab.on { color: var(--accent); font-weight: 600; border-bottom-color: var(--accent); }
 
-.ribbon { display: flex; height: 94px; padding: 4px 6px 0; background: var(--surface); border-bottom: 1px solid #e1e6ed; box-shadow: 0 2px 4px rgba(16,24,40,.04); flex-shrink: 0; overflow-x: auto; overflow-y: hidden; }
+.ribbon { display: flex; align-items: stretch; height: 100px; padding: 6px 6px 0; background: var(--surface); border-bottom: 1px solid #e1e6ed; box-shadow: 0 2px 4px rgba(16,24,40,.04); flex-shrink: 0; overflow-x: auto; overflow-y: hidden; }
 .ribbon.collapsed { display: none; }
-.rgroup { display: flex; flex-direction: column; padding: 0 6px; border-inline-end: 1px solid #e9edf2; }
-.rgroup-body { display: flex; flex: 1; gap: 2px; align-items: flex-start; }
-.rgroup-label { font-size: 11px; color: #667085; text-align: center; padding: 1px 0 4px; white-space: nowrap; }
-.rcol { display: flex; flex-direction: column; gap: 1px; padding-top: 2px; }
-.rbig { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 60px; padding: 7px 6px 4px; border: 1px solid transparent; border-radius: 6px; background: none; cursor: pointer; line-height: 1.25; color: var(--text); font-size: 12px; text-align: center; white-space: pre-line; }
-.rbig .ico { width: 26px; height: 26px; stroke-width: 1.5; }
-.rsmall { display: flex; align-items: center; gap: 7px; padding: 3px 8px; border: 1px solid transparent; border-radius: 5px; background: none; cursor: pointer; white-space: nowrap; font-size: 12px; color: var(--text); }
-.rbig:hover:not(:disabled), .rsmall:hover:not(:disabled) { background: #eef4fb; border-color: #d4e3f4; }
-.rbig:disabled, .rsmall:disabled { opacity: .4; cursor: default; }
-.rbig.pressed, .rsmall.pressed { background: var(--accent-soft); border-color: #c5dbf3; }
+/* A group: its buttons on one 72px row, its name under them, a thin line between groups. */
+.rgroup { position: relative; display: flex; flex-direction: column; padding: 0 8px; flex-shrink: 0; }
+.rgroup + .rgroup::before { content: ''; position: absolute; inset-inline-start: 0; top: 4px; bottom: 8px; width: 1px; background: #e4e8ee; }
+.rgroup-body { display: flex; align-items: stretch; gap: 2px; height: 72px; }
+.rgroup-label { height: 20px; line-height: 18px; font-size: 11px; color: #7a8494; text-align: center; white-space: nowrap; }
+/* Big button: icon on top, up to two lines of text, all the same height. */
+.rbig { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; width: 72px; padding: 9px 4px 4px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font: inherit; font-size: 11.5px; line-height: 1.3; text-align: center; white-space: pre-line; cursor: pointer; }
+.rbig .ico { width: 24px; height: 24px; stroke-width: 1.6; flex-shrink: 0; }
+.rbig span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* A column of up to three small buttons, centred in the row. */
+.rcol { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 130px; }
+.rsmall { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--text); font: inherit; font-size: 12px; white-space: nowrap; text-align: start; cursor: pointer; }
+.rsmall .ico { width: 16px; height: 16px; flex-shrink: 0; }
+.rbig:hover:not(:disabled), .rsmall:hover:not(:disabled) { background: #eef4fb; border-color: #d6e4f3; }
+.rbig:active:not(:disabled), .rsmall:active:not(:disabled) { background: #e1ecf8; }
+.rbig:disabled, .rsmall:disabled { opacity: .38; cursor: default; }
+.rbig.pressed, .rsmall.pressed { background: #e3eefa; border-color: #c3d8f0; color: var(--title); }
+/* One calm icon colour; red only for destructive commands. */
+.ribbon .ico { color: #2160a6; }
+.ribbon .ico.c-red { color: #c0392b; }
+.ribbon .ico.c-green { color: #2e7d4f; }
 
 .doctabs { display: flex; align-items: flex-end; gap: 4px; padding: 8px 10px 0; background: var(--app-bg); flex-shrink: 0; overflow-x: auto; }
 .dtab { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border: none; border-radius: 7px 7px 0 0; background: #e4e9f0; color: #3d4756; font-size: 12.5px; cursor: pointer; white-space: nowrap; max-width: 260px; }
@@ -155,7 +166,7 @@ html[dir=rtl] .titlebar .wctls { order: -1; }
 .input { height: 32px; width: 100%; border: 1px solid var(--input-line); border-radius: 6px; padding: 0 10px; background: var(--surface); font-weight: 400; color: var(--text); }
 textarea.input { height: auto; min-height: 64px; padding: 6px 10px; resize: vertical; }
 select.input { padding-inline-end: 6px; }
-.input:focus, .picker:focus-within { outline: 3px solid var(--accent-ring); border-color: var(--accent); }
+/* */ .input:focus { outline: 3px solid var(--accent-ring); border-color: var(--accent); }
 .input.invalid, .picker.invalid { border-color: #d92d20; }
 .input:disabled { background: var(--soft); color: var(--muted); }
 /* Edge/WebView2's own password-reveal and clear buttons: the app draws its own. */
@@ -177,12 +188,25 @@ html[dir=rtl] .search .input { padding-right: 34px; padding-left: 10px; }
 .seg button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: none; background: none; cursor: pointer; padding: 0 12px; font-weight: 400; color: var(--text); }
 .seg button + button { border-inline-start: 1px solid var(--input-line); }
 .seg button.on { background: var(--accent); color: #fff; }
-.picker { display: flex; align-items: center; height: 32px; border: 1px solid var(--input-line); border-radius: 6px; background: var(--surface); overflow: hidden; }
-.picker .value { flex: 1; min-width: 0; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--text); background: none; border: none; text-align: start; height: 100%; cursor: pointer; }
+.picker { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding-inline: 10px 8px; border: 1px solid var(--input-line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; text-align: start; cursor: pointer; }
+.picker .value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker .value.empty { color: var(--faint); }
-.picker .pb { width: 30px; height: 30px; border: none; border-inline-start: 1px solid var(--line-2); background: none; cursor: pointer; color: var(--c-gray); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.picker .pb:hover { background: #eef4fb; }
-.picker .pb .ico { width: 15px; height: 15px; }
+.picker .caret { flex-shrink: 0; color: #667085; transition: transform .15s; }
+.picker.open .caret { transform: rotate(180deg); }
+.picker:hover:not(:disabled) { border-color: #98a2b3; }
+.picker:disabled { background: var(--soft); color: var(--muted); cursor: default; }
+.picker:disabled .caret { opacity: .4; }
+.picker:focus-visible, .picker.open { outline: 3px solid var(--accent-ring); border-color: var(--accent); }
+.dropdown { position: fixed; z-index: 60; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 12px 32px rgba(16,24,40,.18), 0 2px 6px rgba(16,24,40,.08); overflow: hidden; }
+.dropdown-search { padding: 8px; border-bottom: 1px solid var(--line-2); }
+.dropdown-list { flex: 1; min-height: 0; overflow: auto; padding: 4px; }
+.dropdown-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 5px; cursor: pointer; }
+.dropdown-item.active { background: var(--row-selected); }
+.dropdown-item.selected { font-weight: 600; color: var(--title); }
+.dropdown-item .check { width: 14px; display: flex; flex-shrink: 0; color: var(--accent); }
+.dropdown-empty { padding: 18px; text-align: center; color: var(--muted); }
+.dropdown-add { display: flex; align-items: center; gap: 6px; padding: 9px 12px; border: none; border-top: 1px solid var(--line-2); background: var(--soft); color: var(--accent); font: inherit; text-align: start; cursor: pointer; }
+.dropdown-add:hover { background: #eef4fb; }
 
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 500; white-space: nowrap; }
 .chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.warn { background: var(--warn-bg); color: var(--warn); }
@@ -264,3 +288,8 @@ html[dir=rtl] .login-input .input { text-align: left; }
 .login-server { display: flex; align-items: center; gap: 8px; margin: 0 18px 16px; padding: 8px 12px; border-radius: 7px; background: var(--soft); border: 1px solid var(--line-2); font-size: 12px; }
 .login-server button { border: none; background: none; color: var(--accent); cursor: pointer; font-size: 12px; }
 .side-main .form-grid { padding: 0; gap: 14px 18px; }
+.crash { flex: 1; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--bg, #f3f5f8); }
+.crash-box { max-width: 520px; display: flex; flex-direction: column; gap: 10px; padding: 22px 24px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop); }
+.crash-box code { font-size: 12px; padding: 8px 10px; background: var(--soft); border-radius: 6px; color: var(--bad); white-space: pre-wrap; text-align: start; }
+.dup-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin-bottom: 16px; border: 1px solid #f5d9a8; background: #fff8eb; border-radius: 8px; font-size: 12.5px; color: #7a4b00; }
+.dup-box .row { gap: 8px; }

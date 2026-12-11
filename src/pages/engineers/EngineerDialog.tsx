@@ -6,7 +6,8 @@ import { useI18n, type Key } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
 import { fieldError } from '../../lib/errors';
-import type { Engineer, Payment } from '../../lib/types';
+import type { Engineer, EngineerRow, Payment } from '../../lib/types';
+import { rememberEngineer } from '../../lib/recent';
 import { Button, Checkbox, Chip, DateField, Empty, Segmented, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -138,8 +139,32 @@ function EngineerDialog({ id, onOpen, onClose }: { id: number | 'new'; onOpen: (
       const v = toValues(engineer.data);
       setValues(v);
       setInitial(v);
+      rememberEngineer(engineer.data);
     }
   }, [engineer.data]);
+
+  // A new engineer: look for people already registered with the same name or phone.
+  const nameKey = [values.first_name, values.second_name, values.third_name].map((x) => x.trim()).filter(Boolean).join(' ');
+  const phoneKey = values.phone.replace(/\D/g, '');
+  const [dupKey, setDupKey] = useState('');
+  useEffect(() => {
+    if (!isNew) return;
+    const id = setTimeout(() => setDupKey(`${values.first_name.trim() && values.second_name.trim() ? nameKey : ''}|${phoneKey.length >= 7 ? phoneKey : ''}`), 500);
+    return () => clearTimeout(id);
+  }, [isNew, nameKey, phoneKey, values.first_name, values.second_name]);
+  const duplicates = useQuery({
+    queryKey: ['engineers', 'duplicates', dupKey],
+    enabled: isNew && dupKey !== '|' && dupKey !== '',
+    queryFn: async () => {
+      const [byName, byPhone] = dupKey.split('|');
+      const found = new Map<number, EngineerRow>();
+      for (const q of [byName, byPhone].filter(Boolean)) {
+        const r = await api.get<Page<EngineerRow>>('/engineers', { q, per_page: 5, deceased: '' });
+        r.data.forEach((e) => found.set(e.id, e));
+      }
+      return [...found.values()];
+    },
+  });
   useEffect(() => {
     if (isNew && nextId.data && values.keu_id === '') {
       setValues((v) => ({ ...v, keu_id: String(nextId.data) }));
@@ -285,6 +310,18 @@ function EngineerDialog({ id, onOpen, onClose }: { id: number | 'new'; onOpen: (
         ) : (
           <>
             {current && <SectionTitle icon={current.icon} title={t(current.label)} hint={t(current.hint)} />}
+            {isNew && (section === 'general' || section === 'contact') && (duplicates.data?.length ?? 0) > 0 && (
+              <div className="dup-box" role="status">
+                <span className="row"><Icon name="alert" size={16} /><b>{t('possibleDuplicates')}</b></span>
+                {duplicates.data!.map((d) => (
+                  <span key={d.id} className="row">
+                    <span className="ltr">KEU {d.keu_id}</span>
+                    <span className="grow">{d.full_name}</span>
+                    {d.phone && <span className="ltr muted">{d.phone}</span>}
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="form-grid cols-2">
               {section === 'general' && (
                 <>

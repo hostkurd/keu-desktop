@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Single } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -6,9 +7,9 @@ import { useI18n } from '../lib/i18n';
 import { useLookups } from '../lib/lookups';
 import { fold } from '../lib/text';
 import type { LookupEntry, LookupType } from '../lib/types';
-import { Button, Field } from './controls';
+import { Field } from './controls';
 import { Icon } from './Icon';
-import { Dialog, useToast } from './popups';
+import { useEscapeLayer, useToast, zoomFactor } from './popups';
 
 type Props = {
   label: ReactNode;
@@ -24,54 +25,63 @@ type Props = {
   parentId?: number | null;
   disabled?: boolean;
   fieldClass?: string;
+  /** Text for "nothing chosen" (default "not set"); filters use "All". */
+  emptyLabel?: string;
 };
 
 /**
- * A lookup field: the chosen name, then buttons to search (F4), clear and
- * add a new entry to the list. Search ignores Arabic/Kurdish spelling
- * differences (ي/ی, ك/ک, ه/ە).
+ * A lookup field (a searchable drop-down). Click, Enter, F4 or Alt+Down opens
+ * it; typing opens it with the typed text as the search. Search ignores
+ * Arabic/Kurdish spelling differences (ي/ی, ك/ک, ه/ە). An optional field has
+ * a "(none)" entry at the top, and Delete empties it.
  */
-export function LookupPicker({ label, type, value, onValue, required, error, filter, parentId, disabled, fieldClass }: Props) {
+export function LookupPicker({ label, type, value, onValue, required, error, filter, parentId, disabled, fieldClass, emptyLabel }: Props) {
   const { t } = useI18n();
   const lookups = useLookups();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<{ q: string } | null>(null);
+  const anchor = useRef<HTMLButtonElement>(null);
   const shown = value ? lookups.label(type, Number(value)) : '';
+
+  const close = (refocus = true) => {
+    setOpen(null);
+    if (refocus) anchor.current?.focus();
+  };
 
   return (
     <Field label={label} required={required} error={error} className={fieldClass}>
       {(id) => (
         <>
-          <div className={`picker ${error ? 'invalid' : ''}`} style={disabled ? { background: 'var(--soft)' } : undefined}>
-            <button
-              id={id}
-              type="button"
-              className={`value ${shown ? '' : 'empty'}`}
-              disabled={disabled}
-              onClick={() => setOpen(true)}
-              onKeyDown={(e) => {
-                if (e.key === 'F4' || e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); }
-                if (e.key === 'Delete' || e.key === 'Backspace') onValue('');
-              }}
-              title={`${t('choose')} (F4)`}
-            >
-              {shown || t('notSet')}
-            </button>
-            {!disabled && (
-              <>
-                <button type="button" className="pb" aria-label={t('choose')} title={`${t('choose')} (F4)`} onClick={() => setOpen(true)}><Icon name="search" /></button>
-                <button type="button" className="pb" aria-label={t('clear')} title={t('clear')} style={{ color: 'var(--c-red)' }} disabled={!value} onClick={() => onValue('')}><Icon name="x" /></button>
-              </>
-            )}
-          </div>
-          {open && (
-            <PickerDialog
-              title={label}
+          <button
+            ref={anchor}
+            id={id}
+            type="button"
+            className={`picker ${error ? 'invalid' : ''} ${open ? 'open' : ''}`}
+            disabled={disabled}
+            aria-haspopup="listbox"
+            aria-expanded={open !== null}
+            onClick={() => setOpen(open ? null : { q: '' })}
+            onKeyDown={(e) => {
+              if (e.key === 'F4' || e.key === 'Enter' || e.key === ' ' || (e.key === 'ArrowDown' && !e.ctrlKey)) { e.preventDefault(); setOpen({ q: '' }); return; }
+              if ((e.key === 'Delete' || e.key === 'Backspace') && !required) { e.preventDefault(); onValue(''); return; }
+              if (e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); setOpen({ q: e.key }); }
+            }}
+          >
+            <span className={`value ${shown || emptyLabel ? '' : 'empty'}`}>{shown || emptyLabel || t('notSet')}</span>
+            <Icon name="chevd" size={15} className="caret" />
+          </button>
+          {open && anchor.current && (
+            <PickerDropdown
+              anchor={anchor.current}
               type={type}
               current={value}
+              initialQuery={open.q}
+              optional={!required}
+              emptyLabel={emptyLabel}
               filter={filter}
               parentId={parentId}
-              onPick={(v) => { onValue(v); setOpen(false); }}
-              onClose={() => setOpen(false)}
+              label={typeof label === 'string' ? label : t('choose')}
+              onPick={(v) => { onValue(v); close(); }}
+              onClose={close}
             />
           )}
         </>
@@ -80,34 +90,88 @@ export function LookupPicker({ label, type, value, onValue, required, error, fil
   );
 }
 
-function PickerDialog({ title, type, current, filter, parentId, onPick, onClose }: {
-  title: ReactNode; type: LookupType; current: string; filter?: (e: LookupEntry) => boolean; parentId?: number | null;
-  onPick: (v: string) => void; onClose: () => void;
+const NONE = '__none__';
+
+function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLabel, filter, parentId, label, onPick, onClose }: {
+  anchor: HTMLElement; type: LookupType; current: string; initialQuery: string; optional: boolean; emptyLabel?: string;
+  filter?: (e: LookupEntry) => boolean; parentId?: number | null; label: string;
+  onPick: (v: string) => void; onClose: (refocus?: boolean) => void;
 }) {
   const { t, name } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [q, setQ] = useState('');
-  const [active, setActive] = useState(0);
-  const [adding, setAdding] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const [q, setQ] = useState(initialQuery);
+  const [adding, setAdding] = useState(false);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
+  useEscapeLayer(() => onClose());
 
+  const all = lookups.list(type);
   const entries = useMemo(() => {
     const needle = fold(q);
-    return lookups.list(type)
+    return all
       .filter((e) => (e.is_active || String(e.id) === current) && (filter ? filter(e) : true))
       .filter((e) => needle === '' || fold(e.name_ku).includes(needle) || fold(e.name_en ?? '').includes(needle));
-  }, [lookups, type, filter, q, current]);
+    // filter is usually an inline function: the list only depends on the data, the search and the value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, q, current]);
 
-  useEffect(() => {
-    const i = entries.findIndex((e) => String(e.id) === current);
-    setActive(i >= 0 && q === '' ? i : 0);
-  }, [entries, current, q]);
-  useEffect(() => {
+  /** Rows: "(none)" first for an optional field when not searching, then the entries. */
+  const rows = useMemo(() => [...(optional && q === '' ? [NONE] : []), ...entries.map((e) => String(e.id))], [optional, q, entries]);
+  const startAt = (list: string[]) => Math.max(0, q === '' ? list.indexOf(current || NONE) : 0);
+  const [active, setActive] = useState(() => startAt(rows));
+
+  // Place the list under the field (or above it when there is no room), inside the window.
+  useLayoutEffect(() => {
+    const place = () => {
+      const r = anchor.getBoundingClientRect();
+      const width = Math.max(r.width, 300);
+      const rtl = document.documentElement.dir === 'rtl';
+      let left = rtl ? r.right - width : r.left;
+      left = Math.min(Math.max(8, left), window.innerWidth - width - 8);
+      const below = window.innerHeight - r.bottom - 12;
+      const above = r.top - 12;
+      const maxHeight = Math.min(380, Math.max(below, above));
+      const top = below >= 260 || below >= above ? r.bottom + 4 : r.top - 4 - Math.min(maxHeight, 380);
+      const z = zoomFactor();
+      setPos({ left: left / z, top: top / z, width: width / z, maxHeight: maxHeight / z });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [anchor]);
+
+  // Close on a click outside, or when something behind it scrolls (the field would move away).
+  useLayoutEffect(() => {
+    const down = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) onClose(false);
+    };
+    const scroll = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) onClose(false);
+    };
+    window.addEventListener('mousedown', down, true);
+    window.addEventListener('scroll', scroll, true);
+    return () => {
+      window.removeEventListener('mousedown', down, true);
+      window.removeEventListener('scroll', scroll, true);
+    };
+  }, [anchor, onClose]);
+
+  // Scroll the highlighted row into view: only after keyboard moves, never on hover.
+  const keyMove = useRef(true);
+  useLayoutEffect(() => {
+    if (!keyMove.current) return;
+    keyMove.current = false;
     listRef.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [active]);
+  }, [active, pos]);
+
+  const move = (to: number) => {
+    keyMove.current = true;
+    setActive(Math.max(0, Math.min(rows.length - 1, to)));
+  };
 
   const exact = entries.some((e) => fold(e.name_ku) === fold(q));
   const canAdd = can('lookups.manage') && q.trim() !== '' && !exact;
@@ -126,61 +190,77 @@ function PickerDialog({ title, type, current, filter, parentId, onPick, onClose 
     }
   };
 
-  return (
-    <Dialog
-      title={<>{t('choose')}: {title}</>}
-      width={440}
-      onClose={onClose}
-      footer={
-        <>
-          {canAdd && (
-            <button type="button" className="row" style={{ border: 'none', background: 'none', color: 'var(--accent)', cursor: 'pointer', fontSize: 12.5 }} onClick={add} disabled={adding}>
-              <Icon name="plus" size={15} />
-              {t('addToList')}: «{q.trim()}»
-            </button>
-          )}
-          <span className="grow" />
-          <Button onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" disabled={!entries[active]} onClick={() => entries[active] && onPick(String(entries[active].id))}>{t('choose')}</Button>
-        </>
-      }
-    >
-      <div className="search" style={{ marginBottom: 10 }}>
-        <Icon name="search" />
+  const pick = (row: string | undefined) => {
+    if (row === undefined) return;
+    onPick(row === NONE ? '' : row);
+  };
+
+  if (!pos) return null;
+  return createPortal(
+    <div ref={box} className="dropdown" style={{ left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight }} role="dialog" aria-label={label}>
+      <div className="dropdown-search">
+       <div className="search">
+        <Icon name="search" size={15} />
         <input
           className="input"
+          autoFocus
           value={q}
-          placeholder={t('search')}
+          placeholder={t('typeToSearch')}
           aria-label={t('search')}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            setQ(next);
+            keyMove.current = true;
+            setActive(0);
+          }}
           onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(entries.length - 1, a + 1)); }
-            if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
-            if (e.key === 'Enter') { e.preventDefault(); if (entries[active]) onPick(String(entries[active].id)); else if (canAdd) add(); }
+            if (e.key === 'ArrowDown') { e.preventDefault(); move(active + 1); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); move(active - 1); }
+            else if (e.key === 'PageDown') { e.preventDefault(); move(active + 8); }
+            else if (e.key === 'PageUp') { e.preventDefault(); move(active - 8); }
+            else if (e.key === 'Enter') { e.preventDefault(); if (rows[active] !== undefined) pick(rows[active]); else if (canAdd) void add(); }
+            else if (e.key === 'Tab') { onClose(false); }
           }}
         />
+       </div>
       </div>
-      <div ref={listRef} role="listbox" aria-label={String(title)} style={{ border: '1px solid var(--line)', borderRadius: 8, height: 280, overflow: 'auto', padding: 4 }}>
-        {entries.length === 0 && <div className="empty">{t('noResults')}</div>}
-        {entries.map((e, i) => (
-          <button
-            key={e.id}
-            type="button"
-            role="option"
-            data-i={i}
-            aria-selected={i === active}
-            onMouseEnter={() => setActive(i)}
-            onClick={() => onPick(String(e.id))}
-            className="row"
-            style={{ width: '100%', padding: '7px 10px', border: 'none', borderRadius: 6, cursor: 'pointer', textAlign: 'start', background: i === active ? 'var(--row-selected)' : 'none', fontWeight: String(e.id) === current ? 700 : 400 }}
-          >
-            <span className="grow">{name(e)}</span>
-            {e.name_en && <span className="muted small ltr">{e.name_en}</span>}
-            {!e.is_active && <span className="chip mute">{t('hidden')}</span>}
-          </button>
-        ))}
+      <div ref={listRef} className="dropdown-list" role="listbox" aria-label={label}>
+        {rows.length === 0 && <div className="dropdown-empty">{t('noResults')}</div>}
+        {rows.map((row, i) => {
+          const e = row === NONE ? null : entries.find((x) => String(x.id) === row);
+          const selected = row === (current || NONE);
+          return (
+            <div
+              key={row}
+              role="option"
+              data-i={i}
+              aria-selected={selected}
+              className={`dropdown-item ${i === active ? 'active' : ''} ${selected ? 'selected' : ''}`}
+              onMouseMove={() => i !== active && setActive(i)}
+              onMouseDown={(ev) => ev.preventDefault()}
+              onClick={() => pick(row)}
+            >
+              <span className="check">{selected && <Icon name="check" size={14} />}</span>
+              {e ? (
+                <>
+                  <span className="grow">{name(e)}</span>
+                  {e.name_en && <span className="muted small ltr">{e.name_en}</span>}
+                  {!e.is_active && <span className="chip mute">{t('hidden')}</span>}
+                </>
+              ) : (
+                <span className="grow muted">{emptyLabel ?? t('none')}</span>
+              )}
+            </div>
+          );
+        })}
       </div>
-      <div className="muted small" style={{ marginTop: 8 }}>{t('pickerHelp')}</div>
-    </Dialog>
+      {canAdd && (
+        <button type="button" className="dropdown-add" onMouseDown={(ev) => ev.preventDefault()} onClick={() => void add()} disabled={adding}>
+          <Icon name="plus" size={15} />
+          {t('addToList')}: «{q.trim()}»
+        </button>
+      )}
+    </div>,
+    document.body,
   );
 }
