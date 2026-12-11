@@ -1,12 +1,22 @@
-import { Alert, Title, Stack } from '@mantine/core';
 import { useI18n, type Key } from '../lib/i18n';
+import { useDocument } from '../shell/docs';
+import { Ribbon, RibbonButton, RibbonGroup } from '../shell/ribbon';
+import { Icon, type IconName } from '../ui/Icon';
 
-export function ComingSoon({ title }: { title: Key }) {
+/** A part of the app that comes in a later stage. */
+export function ComingSoon({ title, icon }: { title: Key; icon: IconName }) {
   const { t } = useI18n();
+  useDocument(t(title), icon);
   return (
-    <Stack>
-      <Title order={2}>{t(title)}</Title>
-      <Alert color="gray">{t('comingSoon')}</Alert>
-    </Stack>
+    <div className="grow col" style={{ alignItems: 'center', justifyContent: 'center', gap: 12, color: 'var(--muted)' }}>
+      <Ribbon>
+        <RibbonGroup label={t(title)}>
+          <RibbonButton icon={icon} label={t(title)} disabled />
+        </RibbonGroup>
+      </Ribbon>
+      <Icon name={icon} size={48} />
+      <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>{t(title)}</span>
+      <span>{t('comingSoon')}</span>
+    </div>
   );
 }

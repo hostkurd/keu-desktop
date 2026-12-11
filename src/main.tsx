@@ -1,17 +1,17 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import '@mantine/core/styles.css';
-import '@mantine/notifications/styles.css';
-import '@mantine/dates/styles.css';
 import '@fontsource/vazirmatn/arabic-400.css';
 import '@fontsource/vazirmatn/arabic-500.css';
+import '@fontsource/vazirmatn/arabic-600.css';
 import '@fontsource/vazirmatn/arabic-700.css';
 import '@fontsource/vazirmatn/latin-400.css';
+import '@fontsource/vazirmatn/latin-600.css';
 import '@fontsource/vazirmatn/latin-700.css';
 import './styles.css';
 import { I18nProvider } from './lib/i18n';
 import { AuthProvider } from './lib/auth';
+import { ToastProvider } from './ui/popups';
 import { App } from './App';
 
 const queryClient = new QueryClient({
@@ -20,13 +20,21 @@ const queryClient = new QueryClient({
   },
 });
 
+// The app's own right-click menus replace the browser's, except in text boxes.
+document.addEventListener('contextmenu', (e) => {
+  const el = e.target as HTMLElement;
+  if (!el.closest('input, textarea, [contenteditable="true"]')) e.preventDefault();
+});
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <I18nProvider>
       <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <App />
-        </AuthProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <App />
+          </AuthProvider>
+        </ToastProvider>
       </QueryClientProvider>
     </I18nProvider>
   </React.StrictMode>,
