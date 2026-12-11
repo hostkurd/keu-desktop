@@ -4,48 +4,88 @@ import { Icon, type IconName } from './Icon';
 
 /* ---- Dialog ------------------------------------------------------------ */
 
-export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, onClose, footer, children }: {
+/** Open dialogs, newest last: only the top one answers Esc. */
+const dialogStack: number[] = [];
+let nextDialogId = 1;
+
+export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, height, bare, closeOnOverlay = true, onKeyDown, onClose, footer, children }: {
   title: ReactNode; subtitle?: ReactNode; icon?: IconName; iconTone?: 'blue' | 'green' | 'red' | 'violet' | 'amber';
-  width?: number; onClose: () => void; footer?: ReactNode; children: ReactNode;
+  width?: number;
+  /** A fixed height (kept inside the window); the body scrolls. */
+  height?: number;
+  /** No padding in the body: for dialogs with their own layout (side navigation). */
+  bare?: boolean;
+  /** Close on a click outside the dialog. Off for forms, so a stray click loses nothing. */
+  closeOnOverlay?: boolean;
+  onKeyDown?: (e: React.KeyboardEvent) => void;
+  onClose: () => void; footer?: ReactNode; children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
+    const id = nextDialogId++;
+    dialogStack.push(id);
     const prev = document.activeElement as HTMLElement | null;
-    const first = box.current?.querySelector<HTMLElement>('input, select, textarea, button:not(.iconbtn)');
+    const first = box.current?.querySelector<HTMLElement>('.dialog-body input:not([readonly]):not([disabled]), .dialog-body select, .dialog-body textarea, .dialog-body button:not(.iconbtn), input, button:not(.iconbtn)');
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && dialogStack[dialogStack.length - 1] === id) {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('keydown', onKey, true);
+      dialogStack.splice(dialogStack.indexOf(id), 1);
       prev?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   const tones = { blue: ['#e7f0fb', '#0b5cad'], green: ['#e6f4ea', '#1f7a3a'], red: ['#fdeceb', '#b42318'], violet: ['#f1ecfb', '#6941c6'], amber: ['#fff1e3', '#b54708'] };
   return createPortal(
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} className="dialog" role="dialog" aria-modal="true" style={{ width }}>
+    <div className="overlay" onMouseDown={(e) => closeOnOverlay && e.target === e.currentTarget && onClose()}>
+      <div ref={box} className="dialog" role="dialog" aria-modal="true" style={{ width, height }} onKeyDown={onKeyDown}>
         <div className="dialog-head">
           {icon && (
-            <span style={{ width: 34, height: 34, borderRadius: 8, background: tones[iconTone][0], color: tones[iconTone][1], display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <span style={{ width: 34, height: 34, borderRadius: 8, background: tones[iconTone][0], color: tones[iconTone][1], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <Icon name={icon} />
             </span>
           )}
-          <div className="grow col">
+          <div className="grow col" style={{ minWidth: 0 }}>
             <span className="dialog-title">{title}</span>
             {subtitle && <span className="muted small">{subtitle}</span>}
           </div>
           <button type="button" className="iconbtn" aria-label="✕" onClick={onClose}><Icon name="x" /></button>
         </div>
-        <div className="dialog-body">{children}</div>
+        <div className={`dialog-body ${bare ? 'bare' : ''}`}>{children}</div>
         {footer && <div className="dialog-foot">{footer}</div>}
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** A side navigation and the chosen section, for large dialogs and settings. */
+export function SideLayout({ nav, children, mainRef }: { nav: ReactNode; children: ReactNode; mainRef?: React.Ref<HTMLDivElement> }) {
+  return (
+    <>
+      <nav className="side-nav">{nav}</nav>
+      <div ref={mainRef} className="side-main">{children}</div>
+    </>
+  );
+}
+
+/** The title of a section in a SideLayout. */
+export function SectionTitle({ icon, title, hint }: { icon?: IconName; title: ReactNode; hint?: ReactNode }) {
+  return (
+    <div className="section-title">
+      {icon && <Icon name={icon} size={18} />}
+      <div className="col" style={{ gap: 2 }}>
+        <span>{title}</span>
+        {hint && <span className="muted small" style={{ fontWeight: 400 }}>{hint}</span>}
+      </div>
+    </div>
   );
 }
 

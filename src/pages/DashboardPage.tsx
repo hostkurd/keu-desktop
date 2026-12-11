@@ -6,6 +6,7 @@ import { useLookups } from '../lib/lookups';
 import type { Summary } from '../lib/types';
 import { activityText } from '../lib/activity';
 import { useDocs, useDocument } from '../shell/docs';
+import { useEngineerDialog } from './engineers/EngineerDialog';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../shell/ribbon';
 import { Button, Spinner } from '../ui/controls';
 import { Icon, type IconName } from '../ui/Icon';
@@ -29,6 +30,7 @@ export function DashboardPage() {
   const { t, number, lang } = useI18n();
   const { user, can } = useAuth();
   const { open } = useDocs();
+  const openEngineer = useEngineerDialog();
   const lookups = useLookups();
   useDocument(t('dashboard'), 'home');
   const year = new Date().getFullYear();
@@ -83,7 +85,7 @@ export function DashboardPage() {
     <div style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 16, background: 'var(--soft)' }}>
       <Ribbon>
         <RibbonGroup label={t('new')}>
-          <RibbonButton icon="userplus" label={t('newEngineer2')} onClick={() => open('/engineers/new')} disabled={!can('engineers.create')} />
+          <RibbonButton icon="userplus" label={t('newEngineer2')} onClick={() => openEngineer('new')} disabled={!can('engineers.create')} />
           <RibbonButton icon="building" tone="violet" label={t('newBureau2')} onClick={() => open('/bureaus')} disabled={!can('bureaus.create')} />
           <RibbonButton icon="money" tone="green" label={t('newPayment2')} onClick={() => open('/payments')} />
         </RibbonGroup>
@@ -109,7 +111,7 @@ export function DashboardPage() {
           <span style={{ fontSize: 20, fontWeight: 700 }}>{greet}، {user?.name}</span>
           <span className="muted">{today}</span>
         </div>
-        {can('engineers.create') && <Button icon="userplus" onClick={() => open('/engineers/new')}>{t('addEngineer')}</Button>}
+        {can('engineers.create') && <Button icon="userplus" onClick={() => openEngineer('new')}>{t('addEngineer')}</Button>}
         <Button icon="money" variant="primary" onClick={() => open('/payments')}>{t('newPayment')}</Button>
       </div>
 

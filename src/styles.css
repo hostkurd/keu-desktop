@@ -116,6 +116,19 @@ html[dir=rtl] .titlebar .wctls { order: -1; }
 .dialog-head { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--line-2); }
 .dialog-title { font-weight: 700; font-size: 15px; }
 .dialog-body { padding: 16px 20px; overflow: auto; }
+.dialog-body.bare { padding: 0; display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.side-nav { width: 210px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; background: var(--soft); border-inline-end: 1px solid var(--line-2); overflow: auto; }
+.side-nav .nav-sep { height: 1px; background: var(--line-2); margin: 8px 4px; }
+.side-main { flex: 1; min-width: 0; overflow: auto; padding: 18px 24px 24px; }
+.section-title { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; color: var(--title); padding-bottom: 12px; margin-bottom: 16px; border-bottom: 1px solid var(--line-2); }
+.form-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.form-grid.cols-2 .span-2, .form-grid.cols-2 .span-3 { grid-column: 1 / -1; }
+.settings-row { display: flex; align-items: center; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--line-2); }
+.settings-row:last-child { border-bottom: none; }
+.settings-row .what { flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.settings-row .what b { font-weight: 600; }
+.usermenu-btn { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: none; border-radius: 6px; background: none; color: #fff; cursor: pointer; font-size: 12px; white-space: nowrap; }
+.usermenu-btn:hover, .usermenu-btn[aria-expanded=true] { background: rgba(255,255,255,.14); }
 .dialog-foot { display: flex; align-items: center; gap: 8px; padding: 12px 20px; background: var(--soft); border-top: 1px solid var(--line-2); }
 .iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: none; border-radius: 6px; background: none; color: var(--c-gray); cursor: pointer; }
 .iconbtn:hover { background: var(--mute-bg); color: var(--text); }
@@ -250,3 +263,4 @@ html[dir=rtl] .login-input .input { text-align: left; }
 .login-alert .ico { flex-shrink: 0; margin-top: 2px; }
 .login-server { display: flex; align-items: center; gap: 8px; margin: 0 18px 16px; padding: 8px 12px; border-radius: 7px; background: var(--soft); border: 1px solid var(--line-2); font-size: 12px; }
 .login-server button { border: none; background: none; color: var(--accent); cursor: pointer; font-size: 12px; }
+.side-main .form-grid { padding: 0; gap: 14px 18px; }

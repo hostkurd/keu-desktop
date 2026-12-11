@@ -13,21 +13,27 @@ import { DocContext, DocsProvider, useDocs } from './docs';
 import { MODULES, moduleOf } from './modules';
 import { RibbonHost } from './ribbon';
 import { ServerDialog } from './ServerDialog';
+import { SettingsProvider, useSettings } from '../lib/settings';
+import { EngineerDialogProvider } from '../pages/engineers/EngineerDialog';
 import { APP_VERSION } from '../version';
 
 /** The main window: title bar, ribbon tabs, ribbon, document tabs, the open screens and the status bar. */
 export function Shell({ routes }: { routes: RouteObject[] }) {
   return (
-    <DocsProvider>
-      <Window routes={routes} />
-    </DocsProvider>
+    <SettingsProvider>
+      <DocsProvider>
+        <EngineerDialogProvider>
+          <Window routes={routes} />
+        </EngineerDialogProvider>
+      </DocsProvider>
+    </SettingsProvider>
   );
 }
 
 function Window({ routes }: { routes: RouteObject[] }) {
   const { t } = useI18n();
   const { docs, active, open, close, pendingClose, cancelClose } = useDocs();
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem('keu.ribbon') === 'collapsed');
+  const { ribbonCollapsed: collapsed, update } = useSettings();
   const [palette, setPalette] = useState(false);
 
   useEffect(() => {
@@ -35,6 +41,7 @@ function Window({ routes }: { routes: RouteObject[] }) {
       const ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true); }
       if (ctrl && e.key === 'F1') { e.preventDefault(); toggleRibbon(); }
+      if (ctrl && e.key === ',') { e.preventDefault(); open('/settings'); }
       if (ctrl && e.key.toLowerCase() === 'w' && !document.querySelector('.overlay')) { e.preventDefault(); close(active); }
       if (ctrl && e.key === 'Tab' && docs.length > 1) {
         e.preventDefault();
@@ -46,12 +53,7 @@ function Window({ routes }: { routes: RouteObject[] }) {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const toggleRibbon = () => {
-    setCollapsed((c) => {
-      localStorage.setItem('keu.ribbon', c ? 'open' : 'collapsed');
-      return !c;
-    });
-  };
+  const toggleRibbon = () => update({ ribbonCollapsed: !collapsed });
 
   const activeDoc = docs.find((d) => d.path === active);
   const docTitle = activeDoc?.title || t(moduleOf(active).label);
@@ -136,6 +138,35 @@ function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) 
   const { user } = useAuth();
   const { name } = useI18n();
   const win = inTauri ? getCurrentWindow() : null;
+  const { signOut } = useAuth();
+  const { open } = useDocs();
+  const { lang, setLang } = useI18n();
+  const menu = useMenu();
+  const roleName = name(user?.role ? { name_ku: user.role.name_ku ?? '', name_en: user.role.name_en } : null);
+
+  const userMenu = (e: React.MouseEvent) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu.open({
+      x: document.documentElement.dir === 'rtl' ? r.right : r.left,
+      y: r.bottom + 4,
+      head: (
+        <span className="row" style={{ gap: 10, padding: '4px 0' }}>
+          <Avatar name={user?.name} size={34} />
+          <span className="col" style={{ gap: 2, minWidth: 0 }}>
+            <b style={{ color: 'var(--text)' }}>{user?.name}</b>
+            <span className="muted small ltr" style={{ textAlign: 'start' }}>{user?.email}</span>
+            <span className="muted small">{roleName}</span>
+          </span>
+        </span>
+      ),
+      items: [
+        { label: t('settings'), icon: 'gear', shortcut: 'Ctrl+,', onSelect: () => open('/settings') },
+        { label: lang === 'ku' ? 'English' : 'کوردی', icon: 'globe', onSelect: () => setLang(lang === 'ku' ? 'en' : 'ku') },
+        { separator: true },
+        { label: t('signOut'), icon: 'logout', danger: true, onSelect: () => void signOut() },
+      ],
+    });
+  };
 
   return (
     <header className="titlebar" data-tauri-drag-region>
@@ -150,10 +181,13 @@ function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) 
           <kbd>Ctrl+K</kbd>
         </button>
       </span>
-      <span className="row" style={{ gap: 8, fontSize: 12, whiteSpace: 'nowrap' }} data-tauri-drag-region>
+      <button type="button" className="usermenu-btn" aria-haspopup="menu" aria-expanded={menu.state !== null} onClick={userMenu} title={user?.email}>
         <Avatar name={user?.name} size={24} />
-        {user?.name} · {name(user?.role ? { name_ku: user.role.name_ku ?? '', name_en: user.role.name_en } : null)}
-      </span>
+        <span>{user?.name}</span>
+        <span style={{ opacity: 0.75 }}>· {roleName}</span>
+        <Icon name="chevd" size={13} />
+      </button>
+      <Menu state={menu.state} onClose={menu.close} />
       <span className="wctls ltr">
         <button type="button" className="wctl" aria-label={t('minimize')} onClick={() => win?.minimize()}>&#8212;</button>
         <button type="button" className="wctl" aria-label={t('maximize')} onClick={() => win?.toggleMaximize()}>&#9633;</button>
@@ -185,7 +219,8 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
       y: r.bottom + 4,
       items: [
         { label: lang === 'ku' ? 'English' : 'کوردی', icon: 'globe', onSelect: () => setLang(lang === 'ku' ? 'en' : 'ku') },
-        { label: t('serverSettings'), icon: 'gear', onSelect: () => setServer(true) },
+        { label: t('settings'), icon: 'gear', shortcut: 'Ctrl+,', onSelect: () => open('/settings') },
+        { label: t('serverSettings'), icon: 'link', tone: 'gray', onSelect: () => setServer(true) },
         { label: collapsed ? t('showRibbon') : t('hideRibbon'), icon: 'menu', shortcut: 'Ctrl+F1', onSelect: onToggle },
         { separator: true },
         { label: t('about'), icon: 'alert', tone: 'gray', onSelect: () => setAbout(true) },
