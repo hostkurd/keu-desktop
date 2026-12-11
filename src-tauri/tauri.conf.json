@@ -13,13 +13,13 @@
     "windows": [
       {
         "title": "یەکێتی ئەندازیارانی کوردستان - KEU",
-        "width": 1366,
-        "height": 820,
-        "minWidth": 1100,
-        "minHeight": 680,
+        "width": 880,
+        "height": 540,
         "center": true,
         "decorations": false,
-        "label": "main"
+        "label": "main",
+        "resizable": false,
+        "maximizable": false
       }
     ],
     "security": {

@@ -154,7 +154,7 @@ function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) 
         <Avatar name={user?.name} size={24} />
         {user?.name} · {name(user?.role ? { name_ku: user.role.name_ku ?? '', name_en: user.role.name_en } : null)}
       </span>
-      <span className="row ltr" style={{ gap: 0 }}>
+      <span className="wctls ltr">
         <button type="button" className="wctl" aria-label={t('minimize')} onClick={() => win?.minimize()}>&#8212;</button>
         <button type="button" className="wctl" aria-label={t('maximize')} onClick={() => win?.toggleMaximize()}>&#9633;</button>
         <button type="button" className="wctl close" aria-label={t('closeApp')} onClick={() => win?.close()}>&#10005;</button>

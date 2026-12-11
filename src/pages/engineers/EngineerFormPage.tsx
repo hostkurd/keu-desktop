@@ -215,7 +215,8 @@ export function EngineerFormPage() {
               value={values.keu_id}
               readOnly={ro}
               onChange={(ev) => set('keu_id')(ev.target.value.replace(/\D/g, ''))}
-              style={{ width: 96, height: 28, fontWeight: 700, direction: 'ltr', textAlign: 'center' }}
+              dir="ltr"
+              style={{ width: 96, height: 28, fontWeight: 700, textAlign: 'center' }}
             />
             {err('keu_id') && <span className="small" style={{ color: 'var(--c-red)' }}>{err('keu_id')}</span>}
             {values.deceased ? <Chip>{t('deceased')}</Chip> : values.blacklisted ? <Chip tone="bad">{t('blacklisted')}</Chip> : <Chip tone="ok">{t('active')}</Chip>}
