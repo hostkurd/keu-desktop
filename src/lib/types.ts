@@ -21,6 +21,9 @@ export type LookupEntry = Named & {
   is_head?: boolean;
   /** payment-types: who pays it (a project type needs a project). */
   applies_to?: 'engineer' | 'bureau' | 'project';
+  /** payment-types: amount filled in on a new payment (2-decimal string), and its currency. */
+  default_amount?: string | null;
+  default_currency?: 'IQD' | 'USD' | null;
   /** The id in the old system, for entries copied from it. */
   legacy_id?: number | null;
 };

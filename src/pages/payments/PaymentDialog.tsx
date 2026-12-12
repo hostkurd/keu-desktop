@@ -13,7 +13,9 @@ import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { DayTotalsDialog } from './DayTotalsDialog';
 import { ReceiptDialog } from './ReceiptDialog';
 import { VoidDialog } from './VoidDialog';
+import { formatAmount } from './amount';
 import { today, useMoney } from './common';
+import { PaymentTypesDialog } from './PaymentTypesDialog';
 
 /* ---- Opening the payment dialogs from anywhere -------------------------- */
 
@@ -29,9 +31,10 @@ type Payments = {
   receipt: (payment: Payment) => void;
   voidPayment: (payment: Payment) => void;
   dayTotals: (day?: string) => void;
+  paymentTypes: () => void;
 };
 
-const PaymentsContext = createContext<Payments>({ newPayment: () => {}, receipt: () => {}, voidPayment: () => {}, dayTotals: () => {} });
+const PaymentsContext = createContext<Payments>({ newPayment: () => {}, receipt: () => {}, voidPayment: () => {}, dayTotals: () => {}, paymentTypes: () => {} });
 
 /** Lets any screen record a payment, print a receipt, void a payment or show a day's totals. */
 export function usePayments() {
@@ -51,7 +54,9 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
   const receipt = useCallback((payment: Payment) => setOpen({ kind: 'receipt', payment, n: ++n.current }), []);
   const voidPayment = useCallback((payment: Payment) => setOpen({ kind: 'void', payment, n: ++n.current }), []);
   const dayTotals = useCallback((day: string = today()) => setOpen({ kind: 'day', day, n: ++n.current }), []);
-  const value = useMemo(() => ({ newPayment, receipt, voidPayment, dayTotals }), [newPayment, receipt, voidPayment, dayTotals]);
+  const [types, setTypes] = useState(false);
+  const paymentTypes = useCallback(() => setTypes(true), []);
+  const value = useMemo(() => ({ newPayment, receipt, voidPayment, dayTotals, paymentTypes }), [newPayment, receipt, voidPayment, dayTotals, paymentTypes]);
   const close = () => setOpen(null);
   return (
     <PaymentsContext.Provider value={value}>
@@ -60,6 +65,7 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
       {open?.kind === 'receipt' && <ReceiptDialog key={open.n} payment={open.payment} onClose={close} />}
       {open?.kind === 'void' && <VoidDialog key={open.n} payment={open.payment} onClose={close} />}
       {open?.kind === 'day' && <DayTotalsDialog key={open.n} day={open.day} onClose={close} />}
+      {types && <PaymentTypesDialog onClose={() => setTypes(false)} />}
     </PaymentsContext.Provider>
   );
 }
@@ -87,19 +93,14 @@ type Values = {
 const PRINT_KEY = 'keu.printAfterSave';
 const THIS_YEAR = new Date().getFullYear();
 
-/** Digits and one decimal point, shown with thousands separators. */
-function formatAmount(raw: string): string {
-  const clean = raw.replace(/[^\d.]/g, '');
-  const [int, ...dec] = clean.split('.');
-  const grouped = (int.replace(/^0+(?=\d)/, '') || (dec.length ? '0' : '')).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return dec.length ? `${grouped}.${dec.join('').slice(0, 2)}` : grouped;
-}
 const amountNumber = (v: string) => Number(v.replace(/,/g, ''));
 const plain = (v: string | number | null | undefined) => (v === null || v === undefined ? '' : formatAmount(String(Number(v))));
 
 function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; onClose: () => void; onSaved: (p: Payment, print: boolean) => void }) {
   const { t, number } = useI18n();
   const { can } = useAuth();
+  const { paymentTypes } = usePayments();
+  const canManageTypes = can('lookups.manage');
   const lookups = useLookups();
   const money = useMoney();
   const toast = useToast();
@@ -275,7 +276,12 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
         )}
 
         <LookupPicker label={t('payType')} type="payment-types" required value={v.type_id} filter={typeFilter} error={errors.type_id}
-          onValue={(id) => setV((old) => ({ ...old, type_id: id, subscription_id: '', installment_no: '', project_id: id === old.type_id ? old.project_id : '' }))} />
+          onValue={(id) => setV((old) => {
+            // A type with a default amount fills it in; subscriptions and projects then set their own.
+            const chosen = types.find((e) => String(e.id) === id);
+            const fill = chosen?.default_amount && id !== old.type_id ? { amount: plain(chosen.default_amount), currency: chosen.default_currency ?? old.currency } : {};
+            return { ...old, ...fill, type_id: id, subscription_id: '', installment_no: '', project_id: id === old.type_id ? old.project_id : '' };
+          })} />
         {isProject ? (
           <SelectField label={t('project')} required value={v.project_id} error={errors.project_id} placeholder={t('payChooseProject')} disabled={!v.bureau}
             onValue={(id) => set('project_id', id)}
@@ -288,7 +294,10 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
           <SelectField label={t('forYear')} value={v.for_year} onValue={(y) => set('for_year', y)} options={years.map((y) => ({ value: String(y), label: String(y) }))} />
         )}
 
-        {noEngineerTypes && <div className="span-2">{box(<span className="c-red">{t('payNoEngineerTypes')}</span>)}</div>}
+        {noEngineerTypes && <div className="span-2">{box(<>
+          <span className="c-red grow">{t('payNoEngineerTypes')}</span>
+          {canManageTypes && <Button size="sm" icon="plus" onClick={paymentTypes}>{t('payAddTypes')}</Button>}
+        </>)}</div>}
         {sub && sub.status && (
           <Field label={`${t('subscription')} ${sub.year}`} className="span-2">
             {() => box(<>
