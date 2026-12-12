@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, type Page, type Single } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
+import { usePayments } from './payments/PaymentDialog';
 import { useLookups } from '../lib/lookups';
 import type { Summary } from '../lib/types';
 import { activityText } from '../lib/activity';
@@ -27,6 +28,7 @@ function monthRange() {
 }
 
 export function DashboardPage() {
+  const payments = usePayments();
   const { t, number, lang } = useI18n();
   const { user, can } = useAuth();
   const { open } = useDocs();
@@ -87,12 +89,12 @@ export function DashboardPage() {
         <RibbonGroup label={t('new')}>
           <RibbonButton icon="userplus" label={t('rbEngineer')} onClick={() => openEngineer('new')} disabled={!can('engineers.create')} />
           <RibbonButton icon="building" tone="violet" label={t('rbBureau')} onClick={() => open('/bureaus')} disabled={!can('bureaus.create')} />
-          <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => open('/payments')} />
+          <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => payments.newPayment()} disabled={!can('payments.engineers.create') && !can('payments.bureaus.create')} />
         </RibbonGroup>
         <RibbonGroup label={t('openGroup')}>
           <RibbonButton icon="users" label={t('rbEngineers')} onClick={() => open('/engineers')} disabled={!can('engineers.view')} />
           <RibbonButton icon="list" tone="violet" label={t('rbBureaus')} onClick={() => open('/bureaus')} disabled={!can('bureaus.view')} />
-          <RibbonButton icon="receipt" tone="green" label={t('rbReceipts')} onClick={() => open('/payments')} />
+          <RibbonButton icon="receipt" tone="green" label={t('rbReceipts')} onClick={() => open('/payments')} disabled={!can('payments.engineers.view') && !can('payments.bureaus.view')} />
         </RibbonGroup>
         <RibbonGroup label={t('reports')}>
           <RibbonButton icon="chart" tone="amber" label={t('rbSummary')} onClick={() => open('/reports')} disabled={!can('reports.view')} />
@@ -112,7 +114,7 @@ export function DashboardPage() {
           <span className="muted">{today}</span>
         </div>
         {can('engineers.create') && <Button icon="userplus" onClick={() => openEngineer('new')}>{t('addEngineer')}</Button>}
-        <Button icon="money" variant="primary" onClick={() => open('/payments')}>{t('newPayment')}</Button>
+        <Button icon="money" variant="primary" onClick={() => payments.newPayment()} disabled={!can('payments.engineers.create') && !can('payments.bureaus.create')}>{t('newPayment')}</Button>
       </div>
 
       {summary.isLoading && <Spinner />}

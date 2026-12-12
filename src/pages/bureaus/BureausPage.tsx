@@ -3,10 +3,11 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { ApiError, api, type Page, type Query } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
+import { usePayments } from '../payments/PaymentDialog';
 import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
 import type { BureauRow, SubscriptionBrief } from '../../lib/types';
-import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
+import { useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
 import { Button, Chip, SearchBox, SelectField, Spinner } from '../../ui/controls';
@@ -36,11 +37,11 @@ export function SubscriptionChip({ sub, year }: { sub: SubscriptionBrief | null;
 }
 
 export function BureausPage() {
+  const payments = usePayments();
   const openMembers = useMembersManager();
   const { t, number } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
-  const { open } = useDocs();
   const openBureau = useBureauDialog();
   const searchRef = useRef<HTMLInputElement>(null);
   const { pageSize: PER_PAGE } = useSettings();
@@ -132,7 +133,7 @@ export function BureausPage() {
       { label: t('rbProjects'), icon: 'project', onSelect: () => openRow(b, 'projects') },
       { label: t('documents'), icon: 'folder', disabled: !can('documents.view'), onSelect: () => openRow(b, 'documents') },
       { separator: true },
-      { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => open('/payments'), disabled: !can('payments.bureaus.create') },
+      { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => payments.newPayment({ bureau: { id: b.id, keu_id: b.keu_id, name: b.name } }), disabled: !can('payments.bureaus.create') },
       { separator: true },
       { label: t('copyBureauNo'), icon: 'copy', tone: 'gray', onSelect: () => { void navigator.clipboard.writeText(String(b.keu_id)); toast(t('copied')); } },
       { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void navigator.clipboard.writeText(b.name); toast(t('copied')); } },
@@ -180,7 +181,7 @@ export function BureausPage() {
         </RibbonGroup>
         <RibbonGroup label={t('selectedBureau')}>
           <RibbonButton icon="users" tone="violet" label={t('rbMembers')} onClick={() => chosen && openMembers(chosen.id)} disabled={!chosen} />
-          <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => open('/payments')} disabled={!chosen || !can('payments.bureaus.create')} />
+          <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => chosen && payments.newPayment({ bureau: { id: chosen.id, keu_id: chosen.keu_id, name: chosen.name } })} disabled={!chosen || !can('payments.bureaus.create')} />
           <RibbonColumn>
             <RibbonSmall icon="calendar" label={t('rbSubs')} onClick={() => chosen && openRow(chosen, 'subscriptions')} disabled={!chosen} />
             <RibbonSmall icon="project" label={t('rbProjects')} onClick={() => chosen && openRow(chosen, 'projects')} disabled={!chosen} />
@@ -292,10 +293,10 @@ const SUB_LABEL: Record<string, 'subPaid' | 'subPartly' | 'subUnpaid' | 'subNone
 };
 
 function Preview({ row, year, onOpen }: { row: BureauRow; year: number; onOpen: (section?: BureauSection) => void }) {
+  const payments = usePayments();
   const { t, number } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
-  const { open } = useDocs();
   const sub = row.subscription;
   const money = (v: string, c: string) => <span className="ltr">{number(Number(v))} {c}</span>;
 
@@ -340,7 +341,7 @@ function Preview({ row, year, onOpen }: { row: BureauRow; year: number; onOpen: 
       </div>
       <div style={{ padding: '14px 18px 18px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
         <Button variant="primary" icon="edit" onClick={() => onOpen()}>{t('open')}</Button>
-        <Button icon="money" onClick={() => open('/payments')} disabled={!can('payments.bureaus.create')}>{t('payment')}</Button>
+        <Button icon="money" onClick={() => payments.newPayment({ bureau: { id: row.id, keu_id: row.keu_id, name: row.name } })} disabled={!can('payments.bureaus.create')}>{t('payment')}</Button>
       </div>
     </>
   );

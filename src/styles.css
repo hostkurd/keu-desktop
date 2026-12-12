@@ -364,3 +364,37 @@ html[dir=rtl] .flip-rtl { transform: scaleX(-1); }
 .tl-body { display: flex; flex-direction: column; gap: 3px; padding: 4px 12px 8px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); }
 .ev-green { background: #e6f4ea; color: #1f7a3a; } .ev-red { background: #fdeceb; color: #b42318; }
 .ev-amber { background: #fff1d6; color: #b54708; } .ev-blue { background: #e7f0fb; color: #0b5cad; } .ev-gray { background: #f2f4f7; color: #475467; }
+
+/* ---- Printing (receipts, day totals) ------------------------------------ */
+.print-root { display: none; }
+@media print {
+  body.printing > *:not(.print-root) { display: none !important; }
+  body.printing .print-root { display: block; }
+  html:has(body.printing), body.printing { background: #fff; height: auto !important; min-height: 0 !important; overflow: visible !important; }
+  .print-page { break-after: page; }
+  .print-page:last-child { break-after: auto; }
+}
+
+/* ---- Receipt (Payments) -------------------------------------------------- */
+.receipt { direction: rtl; background: #fff; color: #101828; font-size: 13px; padding: 20px 26px; border: 1px solid #d0d5dd; position: relative; overflow: hidden; }
+.receipt-head { display: flex; align-items: center; gap: 12px; border-bottom: 2px solid #0b5cad; padding-bottom: 10px; }
+.receipt-logo { width: 46px; height: 46px; border-radius: 50%; background: #0b5cad; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; }
+.receipt-no { font-size: 20px; font-weight: 700; color: #b42318; direction: ltr; }
+.receipt-line { display: flex; align-items: baseline; gap: 10px; padding: 7px 0; border-bottom: 1px dashed #d0d5dd; }
+.receipt-line > span:first-child { width: 140px; flex-shrink: 0; color: #475467; font-size: 12px; }
+.receipt-line > span:first-child small { display: block; direction: ltr; text-align: right; font-size: 10.5px; color: #98a2b3; }
+.receipt-line > b { flex: 1; min-width: 0; }
+.receipt-sign { display: flex; justify-content: space-between; margin-top: 28px; font-size: 12px; color: #475467; }
+.receipt-void { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; font-size: 64px; font-weight: 800; color: rgba(180, 35, 24, .16); transform: rotate(-18deg); }
+.print-root .receipt { border: none; padding: 0; }
+.print-root .totals-print { direction: inherit; font-size: 12px; }
+.print-root .totals-print table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+.print-root .totals-print th, .print-root .totals-print td { border: 1px solid #d0d5dd; padding: 5px 8px; text-align: start; }
+
+/* ---- Payments list -------------------------------------------------------- */
+.pay-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line-2); background: var(--soft); }
+.pay-stat { padding: 9px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pay-stat .v { font-size: 19px; font-weight: 700; direction: ltr; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pay-period { font-size: 12.5px; padding: 3px 12px; }
+.pay-box { display: flex; gap: 14px; flex-wrap: wrap; padding: 9px 12px; border-radius: 8px; background: var(--soft); border: 1px solid var(--line-2); font-size: 12.5px; font-weight: 400; color: var(--text); }
+.amount-input { font-weight: 700; font-size: 15px; }
