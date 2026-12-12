@@ -17,6 +17,7 @@ import { formatAmount } from './amount';
 import { today, useMoney } from './common';
 import { PaymentTypesDialog } from './PaymentTypesDialog';
 import { useEngineerFees } from '../fees/feesApi';
+import { useEngineerDialog } from '../engineers/EngineerDialog';
 
 /* ---- Opening the payment dialogs from anywhere -------------------------- */
 
@@ -104,6 +105,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const { t, number } = useI18n();
   const { can } = useAuth();
   const { paymentTypes } = usePayments();
+  const openEngineer = useEngineerDialog();
   const canManageTypes = can('lookups.manage');
   const lookups = useLookups();
   const money = useMoney();
@@ -172,8 +174,9 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     if (!isYearly || !feesReady) return;
     setV((old) => {
       const open = new Map(openYears.map((y) => [y.year, y]));
-      let years = old.years.filter((y) => open.has(y));
-      if (years.length === 0) years = feesReady.unpaid_years.filter((y) => open.has(y));
+      const payable = (y: number) => !!open.get(y)?.fee;
+      let years = old.years.filter(payable);
+      if (years.length === 0) years = feesReady.unpaid_years.filter(payable);
       const sum = years.reduce((total, y) => total + Number(open.get(y)?.fee ?? 0), 0);
       return { ...old, years, currency: 'IQD', amount: sum > 0 ? plain(sum) : '' };
     });
@@ -339,6 +342,11 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
               <div className="col" style={{ gap: 6 }}>
                 {fees.isLoading && <span className="muted small">…</span>}
                 {fees.data && openYears.length === 0 && box(<span>{t('feeNoOpenYears')}</span>)}
+                {fees.data && openYears.some((y) => !y.rank_id) && box(<>
+                  <span className="c-red grow">{t('feeNoRank')}</span>
+                  {can('engineers.edit') && v.engineer && <Button size="sm" icon="edit" onClick={() => openEngineer(v.engineer!.id, 'education')}>{t('feeEditEngineer')}</Button>}
+                </>)}
+                {fees.data && openYears.some((y) => y.rank_id && !y.fee) && box(<span className="c-red grow">{t('feeNoRankPrice')}</span>)}
                 {openYears.map((y) => {
                   const on = v.years.includes(y.year);
                   return (

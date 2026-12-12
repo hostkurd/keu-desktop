@@ -8,6 +8,7 @@ import type { Summary } from '../lib/types';
 import { activityText } from '../lib/activity';
 import { useDocs, useDocument } from '../shell/docs';
 import { useEngineerDialog } from './engineers/EngineerDialog';
+import { useBureauDialog } from './bureaus/BureauDialog';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../shell/ribbon';
 import { Button, Spinner } from '../ui/controls';
 import { Icon, type IconName } from '../ui/Icon';
@@ -33,6 +34,7 @@ export function DashboardPage() {
   const { user, can } = useAuth();
   const { open } = useDocs();
   const openEngineer = useEngineerDialog();
+  const openBureau = useBureauDialog();
   const lookups = useLookups();
   useDocument(t('dashboard'), 'home');
   const year = new Date().getFullYear();
@@ -88,7 +90,7 @@ export function DashboardPage() {
       <Ribbon>
         <RibbonGroup label={t('new')}>
           <RibbonButton icon="userplus" label={t('rbEngineer')} onClick={() => openEngineer('new')} disabled={!can('engineers.create')} />
-          <RibbonButton icon="building" tone="violet" label={t('rbBureau')} onClick={() => open('/bureaus')} disabled={!can('bureaus.create')} />
+          <RibbonButton icon="building" tone="violet" label={t('rbBureau')} onClick={() => openBureau('new')} disabled={!can('bureaus.create')} />
           <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => payments.newPayment()} disabled={!can('payments.engineers.create') && !can('payments.bureaus.create')} />
         </RibbonGroup>
         <RibbonGroup label={t('openGroup')}>
