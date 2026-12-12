@@ -18,6 +18,7 @@ import { ScreenCrashGuard } from '../ui/CrashGuard';
 import { EngineerDialogProvider } from '../pages/engineers/EngineerDialog';
 import { BureauDialogProvider } from '../pages/bureaus/BureauDialog';
 import { ProjectDialogProvider } from '../pages/projects/ProjectDialog';
+import { FieldsDialogProvider } from '../pages/FieldsDialog';
 import { SettingsDialogProvider, useSettingsDialog } from '../pages/SettingsDialog';
 import { APP_VERSION } from '../version';
 
@@ -27,6 +28,7 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
     <>
       <DocsProvider>
         <SettingsDialogProvider>
+          <FieldsDialogProvider>
           <EngineerDialogProvider>
           <ProjectDialogProvider>
           <BureauDialogProvider>
@@ -34,6 +36,7 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
           </BureauDialogProvider>
           </ProjectDialogProvider>
           </EngineerDialogProvider>
+          </FieldsDialogProvider>
         </SettingsDialogProvider>
       </DocsProvider>
     </>

@@ -13,6 +13,7 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
 import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../../ui/popups';
+import { HeadChip } from './members';
 import { BureauDocuments, BureauMembers, BureauPayments, BureauProjects, BureauSubscriptions } from './BureauParts';
 
 /* ---- Opening the dialog from anywhere ----------------------------------- */
@@ -248,6 +249,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
     >
       <SideLayout
         mainRef={mainRef}
+        fill={!!recordSection && !loading}
         nav={
           <>
             {FORM_SECTIONS.map((s) => {
@@ -277,7 +279,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
         ) : recordSection ? (
           <>
             <SectionTitle icon={recordSection.icon} title={t(recordSection.label)} hint={t(recordSection.hint)} />
-            {section === 'members' && <BureauMembers bureauId={bureauId} />}
+            {section === 'members' && <BureauMembers bureauId={bureauId} bureau={b ? { id: b.id, keu_id: b.keu_id, name: b.name } : null} />}
             {section === 'subscriptions' && <BureauSubscriptions bureauId={bureauId} />}
             {section === 'projects' && <BureauProjects bureauId={bureauId} />}
             {section === 'payments' && <BureauPayments bureauId={bureauId} />}
@@ -326,13 +328,15 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
             )}
             {section === 'fields' && (
               <div className="col" style={{ gap: 10 }}>
+                <p className="muted small" style={{ margin: 0 }}><Icon name="crown" size={12} /> {t('headSetInMembers')}</p>
                 {err('fields') && <div className="small" style={{ color: 'var(--c-red)' }}>{err('fields')}</div>}
                 {values.fields.length === 0 && <div className="empty" style={{ padding: 18 }}>{t('noFieldsYet')}</div>}
                 {values.fields.map((row) => (
                   <div key={row.field_id} className="field-row on">
                     <span className="field-name"><Icon name="grad" size={16} className="c-blue" />{lookups.label('fields', row.field_id)}</span>
-                    <EngineerSearch label={t('headEngineer')} value={row.head_engineer_id} shown={row.head} disabled={ro}
-                      onValue={(eid, ref) => set('fields')(values.fields.map((x) => (x.field_id === row.field_id ? { ...x, head_engineer_id: eid, head: ref } : x)))} />
+                    <span className="field-head grow">
+                      {row.head ? <><HeadChip /><b>{row.head.full_name}</b><span className="muted ltr small">KEU {row.head.keu_id}</span></> : <span className="muted">{t('noHead')}</span>}
+                    </span>
                     {!ro && (
                       <button type="button" className="iconbtn" aria-label={t('removeField')} title={t('removeField')}
                         onClick={() => set('fields')(values.fields.filter((x) => x.field_id !== row.field_id))}>

@@ -9,19 +9,18 @@ import { priceFor, usePrices } from '../../lib/prices';
 import { useDocs } from '../../shell/docs';
 import { useProjectDialog } from '../projects/ProjectDialog';
 import { TaxChip } from '../projects/ProjectsPage';
-import type { Bureau, BureauMember, DocumentRow, EngineerRef, Payment, ProjectRow, Subscription } from '../../lib/types';
-import { Button, Chip, DateField, Empty, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
+import type { Bureau, BureauMember, BureauRef, DocumentRow, Payment, ProjectRow, Subscription } from '../../lib/types';
+import { RoleCell, WorkTimeCell, useMemberActions } from './members';
+import { Button, Chip, Empty, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
-import { EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
-import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
 
-const today = () => new Date().toISOString().slice(0, 10);
 
 /** A table inside a dialog section, with a frame. */
-export function Framed({ children, minHeight = 200 }: { children: ReactNode; minHeight?: number }) {
-  return <div style={{ display: 'flex', minHeight, maxHeight: 380, border: '1px solid var(--line-2)', borderRadius: 8, overflow: 'hidden' }}>{children}</div>;
+/** In a dialog section with `fill`, it takes the height left and the table scrolls inside it. */
+export function Framed({ children, minHeight = 160 }: { children: ReactNode; minHeight?: number }) {
+  return <div style={{ display: 'flex', flex: '1 1 auto', minHeight, border: '1px solid var(--line-2)', borderRadius: 8, overflow: 'hidden' }}>{children}</div>;
 }
 
 export function Bar({ children }: { children: ReactNode }) {
@@ -30,13 +29,13 @@ export function Bar({ children }: { children: ReactNode }) {
 
 /* ---- Members ------------------------------------------------------------- */
 
-export function BureauMembers({ bureauId }: { bureauId: number }) {
-  const { t } = useI18n();
-  const { can } = useAuth();
+export function BureauMembers({ bureauId, bureau }: { bureauId: number; bureau?: BureauRef | null }) {
+  const { t, number } = useI18n();
   const lookups = useLookups();
   const menu = useMenu();
+  const actions = useMemberActions();
   const [showFormer, setShowFormer] = useState(false);
-  const [editing, setEditing] = useState<BureauMember | 'new' | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
   const data = useQuery({
     queryKey: ['bureau', bureauId, 'members'],
     queryFn: () => api.get<Single<BureauMember[]>>(`/bureaus/${bureauId}/members`).then((r) => r.data),
@@ -45,22 +44,30 @@ export function BureauMembers({ bureauId }: { bureauId: number }) {
   const current = all.filter((m) => m.current);
   const former = all.filter((m) => !m.current);
   const rows = showFormer ? all : current;
-  const manage = can('bureaus.members');
+  const heads = current.filter((m) => m.is_head).length;
+  const chosen = rows.find((m) => m.id === selected) ?? null;
 
   const columns: Column<BureauMember>[] = [
-    { key: 'keu', label: 'KEU', width: '11%', bold: true, ltr: true, render: (m) => m.engineer?.keu_id },
-    { key: 'name', label: t('fullName'), width: '31%', render: (m) => m.engineer?.full_name },
-    { key: 'role', label: t('role'), width: '20%', render: (m) => lookups.label('bureau-member-roles', m.role_id) },
-    { key: 'work', label: t('workType'), width: '14%', render: (m) => lookups.label('work-types', m.work_type_id) },
-    { key: 'from', label: t('joinedOn'), width: '12%', ltr: true, render: (m) => m.joined_on },
-    { key: 'to', label: t('leftOn'), width: '12%', render: (m) => (m.current ? <Chip tone="ok">{t('currentMember')}</Chip> : <span className="ltr">{m.left_on}</span>) },
+    { key: 'keu', label: 'KEU', width: '9%', bold: true, ltr: true, render: (m) => m.engineer?.keu_id },
+    { key: 'name', label: t('fullName'), width: '27%', render: (m) => <span className="row" style={{ gap: 6 }}>{m.engineer?.full_name}{m.other_bureaus > 0 && <span className="chip mute" title={`+${m.other_bureaus} ${t('otherBureausN')}`}>+{m.other_bureaus}</span>}</span> },
+    { key: 'role', label: t('role'), width: '20%', render: (m) => <RoleCell m={m} /> },
+    { key: 'field', label: t('field'), width: '13%', render: (m) => lookups.label('fields', m.engineer?.field_id) },
+    { key: 'work', label: t('workTime'), width: '11%', render: (m) => <WorkTimeCell id={m.work_time_id} /> },
+    { key: 'from', label: t('joinedOn'), width: '11%', ltr: true, render: (m) => m.joined_on },
+    { key: 'to', label: t('leftOn'), width: '9%', render: (m) => (m.current ? <Chip tone="ok">{t('currentMember')}</Chip> : <span className="ltr">{m.left_on}</span>) },
   ];
 
   return (
     <>
       <Bar>
-        <Button icon="userplus" variant="primary" onClick={() => setEditing('new')} disabled={!manage}>{t('addMember')}</Button>
+        <Button icon="userplus" variant="primary" onClick={() => actions.edit(null, bureau ?? { id: bureauId, keu_id: 0, name: '' })} disabled={!actions.manage}>{t('addMember')}</Button>
+        <Button icon={chosen?.is_head ? 'demote' : 'crown'} disabled={!actions.manage || !chosen?.current}
+          onClick={() => chosen && (chosen.is_head ? actions.demote(chosen) : actions.promote(chosen))}>
+          {chosen?.is_head ? t('demoteHeadShort') : t('promoteHeadShort')}
+        </Button>
+        <Button icon="leave" disabled={!actions.manage || !chosen?.current} onClick={() => chosen && actions.end(chosen)}>{t('endMembership')}</Button>
         <span className="grow" />
+        <span className="muted small">{number(current.length)} {t('currentMembers')} · {number(heads)} {t('headsOnly')}</span>
         {former.length > 0 && (
           <label className="row small muted" style={{ gap: 6, cursor: 'pointer' }}>
             <input type="checkbox" checked={showFormer} onChange={(e) => setShowFormer(e.target.checked)} />
@@ -71,99 +78,14 @@ export function BureauMembers({ bureauId }: { bureauId: number }) {
       {data.isLoading ? <Spinner /> : rows.length === 0 ? <Empty>{t('noMembers')}</Empty> : (
         <Framed>
           <DataTable columns={columns} rows={rows} rowKey={(m) => m.id} label={t('members')} dim={(m) => !m.current}
-            onOpen={(m) => manage && setEditing(m)}
-            onContextMenu={(m, x, y) => menu.open({
-              x, y, head: m.engineer?.full_name,
-              items: [
-                { label: t('openEdit'), icon: 'edit', disabled: !manage, onSelect: () => setEditing(m) },
-              ],
-            })} />
+            selected={selected} onSelect={(m) => setSelected(m.id)}
+            onOpen={(m) => actions.edit(m)}
+            onContextMenu={(m, x, y) => { setSelected(m.id); menu.open({ x, y, head: m.engineer?.full_name, items: actions.items(m) }); }} />
         </Framed>
       )}
       <Menu state={menu.state} onClose={menu.close} />
-      {editing && <MemberDialog bureauId={bureauId} member={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {actions.dialogs}
     </>
-  );
-}
-
-function MemberDialog({ bureauId, member, onClose }: { bureauId: number; member: BureauMember | null; onClose: () => void }) {
-  const { t } = useI18n();
-  const toast = useToast();
-  const queryClient = useQueryClient();
-  const [engineerId, setEngineerId] = useState<number | null>(member?.engineer_id ?? null);
-  const [engineer, setEngineer] = useState<EngineerRef | null>(member?.engineer ?? null);
-  const [role, setRole] = useState(member ? String(member.role_id) : '');
-  const [work, setWork] = useState(member?.work_type_id ? String(member.work_type_id) : '');
-  const [joined, setJoined] = useState(member?.joined_on ?? today());
-  const [left, setLeft] = useState(member?.left_on ?? '');
-  const [note, setNote] = useState(member?.note ?? '');
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-
-  const done = async (msg: string) => {
-    await queryClient.invalidateQueries({ queryKey: ['bureau', bureauId] });
-    toast(msg);
-    onClose();
-  };
-  const save = async () => {
-    setBusy(true);
-    try {
-      const body = { engineer_id: engineerId, role_id: role ? Number(role) : null, work_type_id: work ? Number(work) : null, joined_on: joined || null, left_on: left || null, note: note || null };
-      if (member) await api.put(`/bureaus/${bureauId}/members/${member.id}`, body);
-      else await api.post(`/bureaus/${bureauId}/members`, body);
-      await done(t('saved'));
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 422) {
-        const found: Record<string, string> = {};
-        for (const key of Object.keys(e.errors)) found[key] = fieldError(e.field(key) ?? '', t);
-        setErrors(found);
-      } else toast(e instanceof ApiError ? e.message : t('error'), 'bad');
-    } finally {
-      setBusy(false);
-    }
-  };
-  const remove = async () => {
-    try {
-      await api.delete(`/bureaus/${bureauId}/members/${member!.id}`);
-      await done(t('deleted'));
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
-    }
-  };
-
-  return (
-    <Dialog
-      title={member ? t('editMember') : t('addMember')}
-      icon={member ? 'user' : 'userplus'}
-      width={560}
-      closeOnOverlay={false}
-      onClose={onClose}
-      footer={
-        <>
-          {member && <Button variant="danger" icon="trash" onClick={() => setConfirmRemove(true)}>{t('removeEntry')}</Button>}
-          <span className="grow" />
-          <Button onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" icon="check" busy={busy} onClick={() => void save()}>{t('save')}</Button>
-        </>
-      }
-    >
-      <div className="form-grid cols-2">
-        <EngineerSearch label={t('engineer')} required value={engineerId} shown={engineer} onValue={(id, ref) => { setEngineerId(id); setEngineer(ref); }} error={errors.engineer_id} fieldClass="span-2" disabled={!!member} />
-        <LookupPicker label={t('role')} required type="bureau-member-roles" value={role} onValue={setRole} error={errors.role_id} />
-        <LookupPicker label={t('workType')} type="work-types" value={work} onValue={setWork} error={errors.work_type_id} />
-        <DateField label={t('joinedOn')} value={joined} onValue={setJoined} error={errors.joined_on} />
-        <DateField label={t('leftOn')} value={left} onValue={setLeft} error={errors.left_on} />
-        <TextArea label={t('note')} value={note} onValue={setNote} fieldClass="span-2" />
-      </div>
-      {member && <p className="muted small" style={{ margin: '10px 0 0' }}>{t('leftOnHelp')}</p>}
-      {confirmRemove && (
-        <Dialog title={t('removeEntry')} icon="trash" iconTone="red" width={420} onClose={() => setConfirmRemove(false)}
-          footer={<><span className="grow" /><Button onClick={() => setConfirmRemove(false)}>{t('cancel')}</Button><Button variant="danger" onClick={() => void remove()}>{t('delete')}</Button></>}>
-          {t('removeMemberText')}
-        </Dialog>
-      )}
-    </Dialog>
   );
 }
 

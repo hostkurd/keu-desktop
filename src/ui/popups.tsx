@@ -85,11 +85,12 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
 }
 
 /** A side navigation and the chosen section, for large dialogs and settings. */
-export function SideLayout({ nav, children, mainRef }: { nav: ReactNode; children: ReactNode; mainRef?: React.Ref<HTMLDivElement> }) {
+/** fill: the section fills the dialog height and its table scrolls inside (one scrollbar). */
+export function SideLayout({ nav, children, mainRef, fill }: { nav: ReactNode; children: ReactNode; mainRef?: React.Ref<HTMLDivElement>; fill?: boolean }) {
   return (
     <>
       <nav className="side-nav">{nav}</nav>
-      <div ref={mainRef} className="side-main">{children}</div>
+      <div ref={mainRef} className={`side-main ${fill ? 'fill' : ''}`}>{children}</div>
     </>
   );
 }

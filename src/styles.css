@@ -211,6 +211,10 @@ html[dir=rtl] .search .input { padding-right: 34px; padding-left: 10px; }
 .chip.ok { background: var(--ok-bg); color: var(--ok); } .chip.warn { background: var(--warn-bg); color: var(--warn); }
 .chip.bad { background: var(--bad-bg); color: var(--bad); } .chip.info { background: var(--info-bg); color: var(--info); }
 .chip.mute { background: var(--mute-bg); color: var(--mute); }
+.chip.head { background: linear-gradient(180deg, #fff6dc, #fdeab3); color: #8a5a00; box-shadow: inset 0 0 0 1px #f1d27a; font-weight: 600; padding: 1px 8px 1px 7px; }
+.chip.head svg { color: #c48a00; }
+.side-main.fill { display: flex; flex-direction: column; overflow: hidden; }
+.side-main.fill > .section-title { flex-shrink: 0; }
 button.chip { border: none; cursor: pointer; padding: 4px 10px; }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
@@ -330,3 +334,10 @@ html[dir=rtl] .login-input .input { text-align: left; }
 .project-ico.lg { width: 72px; height: 72px; border-radius: 18px; }
 .linkish { border: none; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-align: start; }
 .linkish:hover { text-decoration: underline; }
+
+/* Bureau members */
+.info-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 12px; background: var(--soft); border: 1px solid var(--line-2); border-radius: 8px; font-size: 12.5px; }
+.side-main.fill > .doc-grid { flex: 1 1 auto; min-height: 0; overflow: auto; align-content: start; }
+.field-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.field-row .field-head { height: 34px; }
+.avatar.head { box-shadow: 0 0 0 3px #f1d27a; }

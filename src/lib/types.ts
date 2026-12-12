@@ -17,6 +17,8 @@ export type LookupEntry = Named & {
   is_active: boolean;
   parent_id?: number | null;
   branch_id?: number | null;
+  /** bureau-member-roles: the Head of Department role. */
+  is_head?: boolean;
 };
 
 /** GET /lookups: every list by its URL name. */
@@ -24,7 +26,7 @@ export type Lookups = Record<LookupType, LookupEntry[]>;
 
 export type LookupType =
   | 'branches' | 'cities' | 'nationalities' | 'universities' | 'fields' | 'engineer-ranks'
-  | 'work-types' | 'id-types' | 'languages' | 'organizations' | 'bureau-types' | 'bureau-statuses'
+  | 'work-types' | 'work-times' | 'id-types' | 'languages' | 'organizations' | 'bureau-types' | 'bureau-statuses'
   | 'bureau-member-roles' | 'subscription-plans' | 'project-types' | 'project-statuses'
   | 'project-staff-roles' | 'payment-types' | 'document-categories';
 
@@ -80,7 +82,8 @@ export type Membership = {
   bureau_id: number;
   engineer_id: number;
   role_id: number;
-  work_type_id: number | null;
+  work_time_id: number | null;
+  is_head?: boolean;
   joined_on: string | null;
   left_on: string | null;
   current?: boolean;
@@ -160,17 +163,33 @@ export type Bureau = Omit<BureauRow, 'fields' | 'subscription'> & {
   members_count: number;
 };
 
+/** The engineer of a bureau membership: work type (public / private sector) and field are the engineer's own. */
+export type MemberEngineer = EngineerRef & {
+  id: number;
+  field_id: number | null;
+  sub_field_id: number | null;
+  work_type_id: number | null;
+  phone: string | null;
+  deceased: boolean;
+};
+
 export type BureauMember = {
   id: number;
   bureau_id: number;
   engineer_id: number;
   role_id: number;
-  work_type_id: number | null;
+  /** Part time / full time in this bureau. */
+  work_time_id: number | null;
   joined_on: string | null;
   left_on: string | null;
   note: string | null;
-  engineer: EngineerRef | null;
+  engineer: MemberEngineer | null;
   current: boolean;
+  is_head: boolean;
+  /** How many other bureaus the engineer currently works in. */
+  other_bureaus: number;
+  /** GET /bureau-members only. */
+  bureau?: BureauRef | null;
 };
 
 export type Subscription = {

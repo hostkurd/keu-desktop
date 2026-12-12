@@ -217,6 +217,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
     >
       <SideLayout
         mainRef={mainRef}
+        fill={!!recordSection && !loading}
         nav={
           <>
             {FORM_SECTIONS.map((s) => {

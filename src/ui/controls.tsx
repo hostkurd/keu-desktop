@@ -156,7 +156,7 @@ export function SearchBox({ value, onValue, placeholder, width, autoFocus, input
   );
 }
 
-export function Chip({ tone = 'mute', children, title }: { tone?: 'ok' | 'warn' | 'bad' | 'info' | 'mute'; children: ReactNode; title?: string }) {
+export function Chip({ tone = 'mute', children, title }: { tone?: 'ok' | 'warn' | 'bad' | 'info' | 'mute' | 'head'; children: ReactNode; title?: string }) {
   return <span className={`chip ${tone}`} title={title}>{children}</span>;
 }
 

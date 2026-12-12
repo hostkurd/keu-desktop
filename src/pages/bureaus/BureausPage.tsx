@@ -176,6 +176,9 @@ export function BureausPage() {
             <RibbonSmall icon="folder" label={t('documents')} onClick={() => chosen && openRow(chosen, 'documents')} disabled={!chosen || !can('documents.view')} />
           </RibbonColumn>
         </RibbonGroup>
+        <RibbonGroup label={t('bureauEngineersShort')}>
+          <RibbonButton icon="idcard" tone="violet" label={t('bureauEngineers')} onClick={() => open('/bureau-engineers')} />
+        </RibbonGroup>
         <RibbonGroup label={t('yearlySubscription')}>
           <RibbonButton icon="calendar" tone="green" label={t('openNewYear')} onClick={() => setRenewing(true)} disabled={!can('bureaus.edit')} />
           <RibbonButton icon="money" tone="green" label={t('priceTableShort')} onClick={() => setPricing(true)} />

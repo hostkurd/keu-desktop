@@ -238,6 +238,7 @@ function EngineerDialog({ id, onOpen, onClose }: { id: number | 'new'; onOpen: (
 
   const ro = !editable;
   const fieldId = Number(values.field_id) || null;
+  const hasSpecs = fieldId !== null && lookups.list('fields').some((f) => f.parent_id === fieldId);
   const loading = !isNew && engineer.isLoading;
   const e = engineer.data;
   const current = SECTIONS.find((s) => s.key === section);
@@ -357,7 +358,8 @@ function EngineerDialog({ id, onOpen, onClose }: { id: number | 'new'; onOpen: (
                   <LookupPicker label={t('field')} required type="fields" value={values.field_id} error={err('field_id')} disabled={ro}
                     filter={(f) => !f.parent_id} onValue={(v) => setValues((x) => ({ ...x, field_id: v, sub_field_id: '' }))} />
                   <LookupPicker label={t('subField')} type="fields" value={values.sub_field_id} onValue={set('sub_field_id')} error={err('sub_field_id')}
-                    disabled={ro || fieldId === null} filter={(f) => fieldId !== null && f.parent_id === fieldId} parentId={fieldId} />
+                    disabled={ro || fieldId === null || !hasSpecs} filter={(f) => fieldId !== null && f.parent_id === fieldId} parentId={fieldId}
+                    emptyLabel={fieldId === null ? t('chooseFieldFirst') : !hasSpecs ? t('noSpecsForField') : undefined} />
                   <LookupPicker label={t('university')} type="universities" value={values.university_id} onValue={set('university_id')} error={err('university_id')} disabled={ro} />
                   <TextField label={t('graduationYear')} value={values.graduation_year} onValue={(v) => set('graduation_year')(v.replace(/\D/g, '').slice(0, 4))} error={err('graduation_year')} ltr readOnly={ro} />
                   <LookupPicker label={t('rank')} type="engineer-ranks" value={values.rank_id} onValue={set('rank_id')} error={err('rank_id')} disabled={ro} />

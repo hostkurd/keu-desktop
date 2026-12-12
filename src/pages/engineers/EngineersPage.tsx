@@ -6,6 +6,7 @@ import { openSavedFile, saveCsv, showSavedFile } from '../../lib/csv';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import type { Engineer, EngineerRow, Membership, Payment } from '../../lib/types';
+import { useFieldsDialog } from '../FieldsDialog';
 import { useEngineerDialog } from './EngineerDialog';
 import { useSettings } from '../../lib/settings';
 import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
@@ -23,6 +24,7 @@ type Filters = { branch: string; field: string; rank: string; gender: string };
 const NO_FILTERS: Filters = { branch: '', field: '', rank: '', gender: '' };
 
 export function EngineersPage() {
+  const openFields = useFieldsDialog();
   const { t, number } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
@@ -192,6 +194,9 @@ export function EngineersPage() {
             <RibbonSmall icon="filter" tone="blue" label={t('filterPane')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
             <RibbonSmall icon="eye" tone="blue" label={t('previewPane')} pressed={showPreview} onClick={() => setShowPreview(!showPreview)} />
           </RibbonColumn>
+        </RibbonGroup>
+        <RibbonGroup label={t('lookups')}>
+          <RibbonButton icon="grad" tone="violet" label={t('fieldsAndSpecsShort')} onClick={() => openFields()} />
         </RibbonGroup>
         <RibbonGroup label={t('reports')}>
           <RibbonButton icon="chart" tone="amber" label={t('engineersReport2')} onClick={() => open('/reports')} disabled={!can('reports.view')} />
