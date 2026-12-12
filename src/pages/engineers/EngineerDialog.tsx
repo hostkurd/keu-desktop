@@ -17,8 +17,8 @@ import { Dialog, SectionTitle, SideLayout, useToast } from '../../ui/popups';
 
 /* ---- Opening the dialog from anywhere ----------------------------------- */
 
-type Target = { id: number | 'new'; n: number };
-const EngineerDialogContext = createContext<(id: number | 'new') => void>(() => {});
+type Target = { id: number | 'new'; n: number; section?: Section };
+const EngineerDialogContext = createContext<(id: number | 'new', section?: Section) => void>(() => {});
 
 /** Lets any screen open the add / edit engineer dialog: `useEngineerDialog()(id)` or `('new')`. */
 export function useEngineerDialog() {
@@ -27,11 +27,11 @@ export function useEngineerDialog() {
 
 export function EngineerDialogProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<Target | null>(null);
-  const open = useCallback((id: number | 'new') => setTarget((t) => ({ id, n: (t?.n ?? 0) + 1 })), []);
+  const open = useCallback((id: number | 'new', section?: Section) => setTarget((t) => ({ id, section, n: (t?.n ?? 0) + 1 })), []);
   return (
     <EngineerDialogContext.Provider value={open}>
       {children}
-      {target && <EngineerDialog key={target.n} id={target.id} onOpen={open} onClose={() => setTarget(null)} />}
+      {target && <EngineerDialog key={target.n} id={target.id} section={target.section} onOpen={open} onClose={() => setTarget(null)} />}
     </EngineerDialogContext.Provider>
   );
 }
@@ -87,7 +87,7 @@ function toPayload(v: Values): Record<string, unknown> {
 
 /* ---- Sections ----------------------------------------------------------- */
 
-type Section = 'general' | 'personal' | 'education' | 'contact' | 'membership' | 'payments';
+export type Section = 'general' | 'personal' | 'education' | 'contact' | 'membership' | 'payments';
 
 const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key; fields: (keyof Values)[] }[] = [
   { key: 'general', label: 'general', icon: 'idcard', hint: 'generalHint', fields: ['keu_id', 'first_name', 'second_name', 'third_name', 'last_name', 'gender', 'branch_id'] },
@@ -103,7 +103,7 @@ function sectionOf(field: string): Section {
 
 /* ---- The dialog --------------------------------------------------------- */
 
-function EngineerDialog({ id, onOpen, onClose }: { id: number | 'new'; onOpen: (id: number | 'new') => void; onClose: () => void }) {
+function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: number | 'new'; section?: Section; onOpen: (id: number | 'new') => void; onClose: () => void }) {
   const isNew = id === 'new';
   const engineerId = isNew ? 0 : id;
   const { t, number } = useI18n();
@@ -119,7 +119,7 @@ function EngineerDialog({ id, onOpen, onClose }: { id: number | 'new'; onOpen: (
   const [initial, setInitial] = useState<Values>(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [section, setSection] = useState<Section>('general');
+  const [section, setSection] = useState<Section>(firstSection ?? 'general');
   const [confirm, setConfirm] = useState<'close' | 'delete' | null>(null);
 
   const engineer = useQuery({
@@ -198,6 +198,8 @@ function EngineerDialog({ id, onOpen, onClose }: { id: number | 'new'; onOpen: (
         : await api.put<Single<Engineer>>(`/engineers/${engineerId}`, payload);
       await queryClient.invalidateQueries({ queryKey: ['engineers'] });
       queryClient.setQueryData(['engineer', saved.data.id], saved.data);
+      // The rank prices the yearly fees: refresh them (an open payment form too).
+      await queryClient.invalidateQueries({ queryKey: ['engineer', saved.data.id, 'fees'] });
       toast(`${t('saved')}: ${saved.data.keu_id} · ${saved.data.full_name}`);
       if (thenNew) onOpen('new');
       else onClose();
