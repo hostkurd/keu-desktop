@@ -18,6 +18,7 @@ import { ScreenCrashGuard } from '../ui/CrashGuard';
 import { EngineerDialogProvider } from '../pages/engineers/EngineerDialog';
 import { BureauDialogProvider } from '../pages/bureaus/BureauDialog';
 import { ProjectDialogProvider } from '../pages/projects/ProjectDialog';
+import { PaymentsProvider } from '../pages/payments/PaymentDialog';
 import { MembersManagerProvider } from '../pages/bureaus/MembersManager';
 import { FieldsDialogProvider } from '../pages/FieldsDialog';
 import { SettingsDialogProvider, useSettingsDialog } from '../pages/SettingsDialog';
@@ -34,7 +35,9 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
           <ProjectDialogProvider>
           <MembersManagerProvider>
           <BureauDialogProvider>
+          <PaymentsProvider>
             <Window routes={routes} />
+          </PaymentsProvider>
           </BureauDialogProvider>
           </MembersManagerProvider>
           </ProjectDialogProvider>

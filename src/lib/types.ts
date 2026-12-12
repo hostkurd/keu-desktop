@@ -19,6 +19,10 @@ export type LookupEntry = Named & {
   branch_id?: number | null;
   /** bureau-member-roles: the Head of Department role. */
   is_head?: boolean;
+  /** payment-types: who pays it (a project type needs a project). */
+  applies_to?: 'engineer' | 'bureau' | 'project';
+  /** The id in the old system, for entries copied from it. */
+  legacy_id?: number | null;
 };
 
 /** GET /lookups: every list by its URL name. */
@@ -107,6 +111,30 @@ export type Payment = {
   note: string | null;
   voided: boolean;
   void_reason: string | null;
+  voided_at: string | null;
+  voided_by: number | null;
+  created_at: string;
+  created_by: number | null;
+  /** Added by the API for lists and receipts. */
+  payer: 'engineer' | 'bureau';
+  payer_no: number | null;
+  payer_name: string | null;
+  project_name: string | null;
+  created_by_name: string | null;
+  voided_by_name: string | null;
+};
+
+type CurrencySum = { currency: 'IQD' | 'USD'; total: string; count: number };
+
+/** GET /payments/totals */
+export type PaymentTotals = {
+  payer: 'engineer' | 'bureau' | null;
+  from: string | null;
+  to: string | null;
+  currencies: (CurrencySum & { by_type: { type_id: number; total: string; count: number }[] })[];
+  by_user: { user_id: number | null; name: string | null; count: number; currencies: CurrencySum[] }[];
+  by_payer: { engineer: number; bureau: number };
+  voided: { count: number; currencies: CurrencySum[] };
 };
 
 export type Summary = {

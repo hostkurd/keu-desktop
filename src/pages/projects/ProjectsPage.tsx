@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { ApiError, api, type Page, type Query } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
+import { usePayments } from '../payments/PaymentDialog';
 import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
 import type { BureauRef, ProjectRow } from '../../lib/types';
@@ -34,6 +35,7 @@ export function TaxChip({ p }: { p: { tax: string | null; paid: string; remainin
 }
 
 export function ProjectsPage() {
+  const payments = usePayments();
   const { t, number } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
@@ -102,6 +104,7 @@ export function ProjectsPage() {
       { label: can('supervision.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(p) },
       { label: t('rbStaff'), icon: 'users', onSelect: () => openRow(p, 'staff') },
       { label: t('payments'), icon: 'money', disabled: !can('payments.bureaus.view'), onSelect: () => openRow(p, 'payments') },
+      { label: t('payNew'), icon: 'money', tone: 'green', disabled: !can('payments.bureaus.create') || !p.bureau, onSelect: () => p.bureau && payments.newPayment({ bureau: p.bureau, projectId: p.id }) },
       { label: t('documents'), icon: 'folder', disabled: !can('documents.view'), onSelect: () => openRow(p, 'documents') },
       { separator: true },
       { label: t('rbBureau'), icon: 'building', disabled: !p.bureau, onSelect: () => openBureau(p.bureau_id) },

@@ -4,6 +4,7 @@ import { ApiError, api, type Page, type Query, type Single } from '../../lib/api
 import { useAuth } from '../../lib/auth';
 import { openSavedFile, saveCsv, showSavedFile } from '../../lib/csv';
 import { useI18n } from '../../lib/i18n';
+import { usePayments } from '../payments/PaymentDialog';
 import { useLookups } from '../../lib/lookups';
 import type { Engineer, EngineerRow, Membership, Payment } from '../../lib/types';
 import { useFieldsDialog } from '../FieldsDialog';
@@ -25,6 +26,7 @@ type Filters = { branch: string; field: string; rank: string; gender: string };
 const NO_FILTERS: Filters = { branch: '', field: '', rank: '', gender: '' };
 
 export function EngineersPage() {
+  const payments = usePayments();
   const openFields = useFieldsDialog();
   const [history, setHistory] = useState<EngineerRow | null>(null);
   const { t, number } = useI18n();
@@ -145,7 +147,7 @@ export function EngineersPage() {
     x, y, head: `${e.keu_id} · ${e.full_name}`,
     items: [
       { label: can('engineers.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(e) },
-      { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => open('/payments'), disabled: !can('payments.engineers.create') },
+      { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => payments.newPayment({ engineer: { id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } } }), disabled: !can('payments.engineers.create') },
       { label: t('bureauHistory'), icon: 'clock', tone: 'violet', onSelect: () => setHistory(e), disabled: !can('bureaus.view') },
       { separator: true },
       { label: t('copyKeu'), icon: 'copy', tone: 'gray', shortcut: 'Ctrl+C', onSelect: () => { void navigator.clipboard.writeText(String(e.keu_id)); toast(t('copied')); } },
@@ -181,7 +183,7 @@ export function EngineersPage() {
           <RibbonButton icon="trash" tone="red" label={t('rbDelete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('engineers.delete')} shortcut="Del" />
         </RibbonGroup>
         <RibbonGroup label={t('selectedEngineer')}>
-          <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => open('/payments')} disabled={!chosen || !can('payments.engineers.create')} />
+          <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => chosen && payments.newPayment({ engineer: { id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } } })} disabled={!chosen || !can('payments.engineers.create')} />
           <RibbonColumn>
             <RibbonSmall icon="copy" label={t('copyKeu')} onClick={() => chosen && navigator.clipboard.writeText(String(chosen.keu_id))} disabled={!chosen} />
             <RibbonSmall icon="copy" label={t('copyName')} onClick={() => chosen && navigator.clipboard.writeText(chosen.full_name)} disabled={!chosen} />
@@ -314,6 +316,7 @@ export function EngineersPage() {
 }
 
 function Preview({ row, onOpen }: { row: EngineerRow; onOpen: () => void }) {
+  const paymentDialogs = usePayments();
   const { t } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
@@ -366,7 +369,7 @@ function Preview({ row, onOpen }: { row: EngineerRow; onOpen: () => void }) {
       </dl>
       <div style={{ padding: '6px 18px 18px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
         <Button variant="primary" icon="edit" onClick={onOpen}>{t('open')}</Button>
-        <Button icon="money" onClick={() => open('/payments')} disabled={!can('payments.engineers.create')}>{t('payment')}</Button>
+        <Button icon="money" onClick={() => paymentDialogs.newPayment({ engineer: { id: row.id, ref: { keu_id: row.keu_id, full_name: row.full_name } } })} disabled={!can('payments.engineers.create')}>{t('payment')}</Button>
       </div>
     </>
   );

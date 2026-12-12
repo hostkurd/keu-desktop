@@ -8,6 +8,7 @@ import { EngineersPage } from './pages/engineers/EngineersPage';
 import { BureausPage } from './pages/bureaus/BureausPage';
 import { ProjectsPage } from './pages/projects/ProjectsPage';
 import { ComingSoon } from './pages/ComingSoon';
+import { PaymentsPage } from './pages/payments/PaymentsPage';
 import { Spinner } from './ui/controls';
 
 /** Every screen. Each open tab is routed by its own path, so these are matched per tab. */
@@ -16,7 +17,7 @@ const routes: RouteObject[] = [
   { path: '/engineers', element: <EngineersPage /> },
   { path: '/bureaus', element: <BureausPage /> },
   { path: '/projects', element: <ProjectsPage /> },
-  { path: '/payments/*', element: <ComingSoon title="payments" icon="money" /> },
+  { path: '/payments', element: <PaymentsPage /> },
   { path: '/reports/*', element: <ComingSoon title="reports" icon="chart" /> },
   { path: '/admin/*', element: <ComingSoon title="admin" icon="shield" /> },
   { path: '*', element: <Navigate to="/" replace /> },
