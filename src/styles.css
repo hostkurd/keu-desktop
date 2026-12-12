@@ -305,7 +305,8 @@ html[dir=rtl] .login-input .input { text-align: left; }
 .bureau-ico { width: 26px; height: 26px; border-radius: 7px; background: #f1ecfb; color: var(--c-violet); display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .bureau-ico.lg { width: 72px; height: 72px; border-radius: 18px; }
 .owner-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
-.field-row { display: grid; grid-template-columns: 200px minmax(0, 1fr) 32px; align-items: end; gap: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.field-row { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; }
+.field-row .field-name { width: 170px; flex-shrink: 0; }
 .field-row .field-name { display: flex; align-items: center; gap: 8px; font-weight: 600; height: 34px; }
 .field-row.on { border-color: #b7d0ee; background: #f5f9fe; }
 .doc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
