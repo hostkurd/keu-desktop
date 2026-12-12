@@ -254,3 +254,24 @@ export type DocumentRow = {
   note: string | null;
   created_at: string;
 };
+
+/** GET /engineers/{id}/bureau-history */
+export type BureauEvent = {
+  id: number;
+  member_id: number;
+  bureau_id: number;
+  event: 'joined' | 'left' | 'rejoined' | 'role' | 'work_time' | 'dates';
+  from_id: number | null;
+  to_id: number | null;
+  happened_on: string | null;
+  note: string | null;
+  created_at: string;
+  by: string | null;
+  bureau: BureauRef | null;
+};
+
+export type BureauHistory = {
+  summary: { current: BureauRef[]; bureaus_count: number; total_days: number };
+  memberships: (BureauMember & { days: number | null })[];
+  events: BureauEvent[];
+};

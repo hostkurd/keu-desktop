@@ -7,6 +7,7 @@ import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import type { Engineer, EngineerRow, Membership, Payment } from '../../lib/types';
 import { useFieldsDialog } from '../FieldsDialog';
+import { BureauHistoryDialog } from '../bureaus/BureauHistory';
 import { useEngineerDialog } from './EngineerDialog';
 import { useSettings } from '../../lib/settings';
 import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
@@ -25,6 +26,7 @@ const NO_FILTERS: Filters = { branch: '', field: '', rank: '', gender: '' };
 
 export function EngineersPage() {
   const openFields = useFieldsDialog();
+  const [history, setHistory] = useState<EngineerRow | null>(null);
   const { t, number } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
@@ -144,6 +146,7 @@ export function EngineersPage() {
     items: [
       { label: can('engineers.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(e) },
       { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => open('/payments'), disabled: !can('payments.engineers.create') },
+      { label: t('bureauHistory'), icon: 'clock', tone: 'violet', onSelect: () => setHistory(e), disabled: !can('bureaus.view') },
       { separator: true },
       { label: t('copyKeu'), icon: 'copy', tone: 'gray', shortcut: 'Ctrl+C', onSelect: () => { void navigator.clipboard.writeText(String(e.keu_id)); toast(t('copied')); } },
       { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void navigator.clipboard.writeText(e.full_name); toast(t('copied')); } },
@@ -265,6 +268,7 @@ export function EngineersPage() {
         </Pane>
       )}
 
+      {history && <BureauHistoryDialog engineerId={history.id} engineer={history} onClose={() => setHistory(null)} />}
       <Menu state={menu.state} onClose={menu.close} />
       {confirmExport && (
         <Dialog

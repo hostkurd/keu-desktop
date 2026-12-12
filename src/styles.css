@@ -348,3 +348,14 @@ html[dir=rtl] .login-input .input { text-align: left; }
 .tb-sep { width: 1px; align-self: stretch; background: var(--line-2); margin: 2px 2px; }
 .seg button:disabled { opacity: .5; cursor: default; }
 .seg button { white-space: nowrap; }
+html[dir=rtl] .flip-rtl { transform: scaleX(-1); }
+/* Bureau history timeline */
+.timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.timeline li { display: grid; grid-template-columns: 92px 28px minmax(0, 1fr); gap: 10px; align-items: start; position: relative; padding-bottom: 14px; }
+.timeline li::before { content: ''; position: absolute; inset-inline-start: 115px; top: 26px; bottom: 0; width: 2px; background: var(--line-2); }
+.timeline li:last-child::before { display: none; }
+.tl-date { font-size: 12.5px; color: var(--muted, #667085); padding-top: 5px; text-align: end; }
+.tl-dot { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
+.tl-body { display: flex; flex-direction: column; gap: 3px; padding: 4px 12px 8px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); }
+.ev-green { background: #e6f4ea; color: #1f7a3a; } .ev-red { background: #fdeceb; color: #b42318; }
+.ev-amber { background: #fff1d6; color: #b54708; } .ev-blue { background: #e7f0fb; color: #0b5cad; } .ev-gray { background: #f2f4f7; color: #475467; }

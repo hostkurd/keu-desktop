@@ -10,6 +10,7 @@ import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Dialog, Menu, useMenu } from '../../ui/popups';
 import { useEngineerDialog } from '../engineers/EngineerDialog';
+import { BureauHistoryDialog } from './BureauHistory';
 import { HeadChip, RoleCell, WorkTimeCell, useMemberActions } from './members';
 
 /**
@@ -53,6 +54,7 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<number | null>(firstMember ?? null);
   const [choosingHead, setChoosingHead] = useState<number | null>(null);
+  const [history, setHistory] = useState<BureauMember | null>(null);
 
   const bureau = useQuery({
     queryKey: ['bureau', bureauId],
@@ -231,17 +233,18 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
                     onContextMenu={(m, x, y) => {
                       setSelected(m.id);
                       const items = actions.items(m);
-                      menu.open({ x, y, head: m.engineer?.full_name, items: [...items.slice(0, 1), { label: t('openEngineer'), icon: 'user', disabled: !can('engineers.view'), onSelect: () => openEngineer(m.engineer_id) }, ...items.slice(1)] });
+                      menu.open({ x, y, head: m.engineer?.full_name, items: [...items.slice(0, 1), { label: t('bureauHistory'), icon: 'clock', onSelect: () => setHistory(m) }, { label: t('openEngineer'), icon: 'user', disabled: !can('engineers.view'), onSelect: () => openEngineer(m.engineer_id) }, ...items.slice(1)] });
                     }} />
                 </div>
               </div>
-              {chosen && <Details m={chosen} warnings={warnings(chosen)} onEngineer={() => openEngineer(chosen.engineer_id)} />}
+              {chosen && <Details m={chosen} warnings={warnings(chosen)} onEngineer={() => openEngineer(chosen.engineer_id)} onHistory={() => setHistory(chosen)} />}
             </div>
           </>
         )}
       </div>
       <Menu state={menu.state} onClose={menu.close} />
       {actions.dialogs}
+      {history && <BureauHistoryDialog engineerId={history.engineer_id} engineer={history.engineer} onClose={() => setHistory(null)} />}
       {choosingHead !== null && (
         <ChooseHead fieldId={choosingHead} members={current.filter((m) => m.engineer?.field_id === choosingHead && !m.is_head)}
           onPick={(m) => { setChoosingHead(null); setSelected(m.id); actions.promote(m); }} onClose={() => setChoosingHead(null)} />
@@ -262,7 +265,7 @@ function MiniStat({ icon, label, value, tone }: { icon: IconName; label: ReactNo
   );
 }
 
-function Details({ m, warnings, onEngineer }: { m: BureauMember; warnings: Warning[]; onEngineer: () => void }) {
+function Details({ m, warnings, onEngineer, onHistory }: { m: BureauMember; warnings: Warning[]; onEngineer: () => void; onHistory: () => void }) {
   const { t } = useI18n();
   const lookups = useLookups();
   const e = m.engineer;
@@ -298,7 +301,10 @@ function Details({ m, warnings, onEngineer }: { m: BureauMember; warnings: Warni
       )}
       {m.note && <p className="small muted" style={{ margin: '10px 0 0', whiteSpace: 'pre-wrap' }}>{m.note}</p>}
       <span className="grow" />
-      <Button icon="user" onClick={onEngineer}>{t('openEngineer')}</Button>
+      <div className="col" style={{ gap: 6, marginTop: 10 }}>
+        <Button icon="clock" onClick={onHistory}>{t('bureauHistory')}</Button>
+        <Button icon="user" onClick={onEngineer}>{t('openEngineer')}</Button>
+      </div>
     </aside>
   );
 }
