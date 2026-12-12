@@ -66,6 +66,205 @@ fn open_url(app: tauri::AppHandle, url: String) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// Download a signed document link (https) to a place the person picks in a
+/// "Save as" dialog. Returns the saved path, or None when they cancel.
+#[tauri::command]
+async fn save_url(app: tauri::AppHandle, saved: State<'_, Saved>, url: String, file_name: String) -> Result<Option<String>, String> {
+    if !url.starts_with("https://") {
+        return Err("only https links".into());
+    }
+    let Some(picked) = app.dialog().file().set_file_name(&file_name).blocking_save_file() else {
+        return Ok(None);
+    };
+    let path: PathBuf = picked.into_path().map_err(|e| e.to_string())?;
+    download_to(&url, &path).await?;
+    let path = path.to_string_lossy().into_owned();
+    saved.0.lock().map_err(|e| e.to_string())?.insert(path.clone());
+    Ok(Some(path))
+}
+
+/// Download several documents into one folder the person picks. A name that
+/// is already there gets " (2)", " (3)"... Returns the folder, or None.
+#[tauri::command]
+async fn save_urls(app: tauri::AppHandle, saved: State<'_, Saved>, files: Vec<(String, String)>) -> Result<Option<String>, String> {
+    if files.iter().any(|(url, _)| !url.starts_with("https://")) {
+        return Err("only https links".into());
+    }
+    let Some(picked) = app.dialog().file().blocking_pick_folder() else {
+        return Ok(None);
+    };
+    let folder: PathBuf = picked.into_path().map_err(|e| e.to_string())?;
+    let mut last = None;
+    for (url, name) in files {
+        let clean: String = name.chars().map(|c| if r#"\/:*?"<>|"#.contains(c) || c.is_control() { '_' } else { c }).collect();
+        let mut path = folder.join(&clean);
+        let mut n = 2;
+        while path.exists() {
+            let stem = std::path::Path::new(&clean).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            let ext = std::path::Path::new(&clean).extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+            path = folder.join(format!("{stem} ({n}){ext}"));
+            n += 1;
+        }
+        download_to(&url, &path).await?;
+        last = Some(path.to_string_lossy().into_owned());
+    }
+    if let Some(p) = last {
+        saved.0.lock().map_err(|e| e.to_string())?.insert(p);
+    }
+    Ok(Some(folder.to_string_lossy().into_owned()))
+}
+
+async fn download_to(url: &str, path: &std::path::Path) -> Result<(), String> {
+    let response = tauri_plugin_http::reqwest::get(url).await.map_err(|e| e.to_string())?;
+    if !response.status().is_success() {
+        return Err(format!("download failed ({})", response.status()));
+    }
+    let bytes = response.bytes().await.map_err(|e| e.to_string())?;
+    std::fs::write(path, &bytes).map_err(|e| e.to_string())
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Scanner {
+    id: String,
+    name: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ScanOptions {
+    scanner_id: String,
+    /// "feeder" or "glass".
+    source: String,
+    /// "color", "gray" or "bw".
+    color: String,
+    dpi: u32,
+    both_sides: bool,
+}
+
+/// Windows Image Acquisition (WIA), the scanner interface built into Windows:
+/// works with the drivers office scanners install. Runs PowerShell; the
+/// options reach the script as environment variables, never as script text.
+#[cfg(windows)]
+fn powershell(script: &str, env: &[(&str, String)]) -> Result<String, String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script]).creation_flags(CREATE_NO_WINDOW);
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let out = cmd.output().map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        return Err(if err.is_empty() { "the scanner did not answer".into() } else { err });
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+#[cfg(not(windows))]
+fn powershell(_script: &str, _env: &[(&str, String)]) -> Result<String, String> {
+    Err("scanning works on Windows only".into())
+}
+
+const LIST_SCANNERS: &str = r#"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$dm = New-Object -ComObject WIA.DeviceManager
+$list = @()
+for ($i = 1; $i -le $dm.DeviceInfos.Count; $i++) {
+  $d = $dm.DeviceInfos.Item($i)
+  if ($d.Type -eq 1) { $list += [pscustomobject]@{ id = $d.DeviceID; name = $d.Properties.Item('Name').Value } }
+}
+ConvertTo-Json -InputObject @($list) -Compress
+"#;
+
+/// Scans every page in the feeder (or one page from the glass) as JPEG files
+/// in a new temp folder and prints their paths as JSON.
+const SCAN: &str = r#"
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+function Set-Prop($props, [int]$id, $value) { foreach ($p in $props) { if ($p.PropertyID -eq $id) { $p.Value = $value; return } } }
+$dm = New-Object -ComObject WIA.DeviceManager
+$info = $null
+for ($i = 1; $i -le $dm.DeviceInfos.Count; $i++) { if ($dm.DeviceInfos.Item($i).DeviceID -eq $env:KEU_SCANNER) { $info = $dm.DeviceInfos.Item($i) } }
+if ($null -eq $info) { throw 'The scanner was not found. Is it switched on?' }
+$dev = $info.Connect()
+$feeder = $env:KEU_SOURCE -eq 'feeder'
+# 3088 = document handling select: 1 feeder, 2 glass, 4 both sides.
+if ($feeder) { $handling = 1; if ($env:KEU_DUPLEX -eq '1') { $handling = 5 } } else { $handling = 2 }
+try { Set-Prop $dev.Properties 3088 $handling } catch {}
+try { Set-Prop $dev.Properties 3096 1 } catch {}
+$item = $dev.Items.Item(1)
+# 6146 = colour: 1 colour, 2 grey, 4 black and white. 6147/6148 = dpi.
+$intent = @{ color = 1; gray = 2; bw = 4 }[$env:KEU_COLOR]
+Set-Prop $item.Properties 6146 $intent
+Set-Prop $item.Properties 6147 ([int]$env:KEU_DPI)
+Set-Prop $item.Properties 6148 ([int]$env:KEU_DPI)
+$dir = Join-Path $env:TEMP ('keu-scan-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $dir | Out-Null
+$jpeg = '{B96B3CAE-0728-11D3-9D7B-0000F81EF32E}'
+$files = @()
+while ($true) {
+  try { $img = $item.Transfer($jpeg) }
+  catch {
+    # 0x80210003: the feeder is empty (after the last page).
+    if ($files.Count -gt 0 -and $_.Exception.HResult -eq -2145320957) { break }
+    if ($_.Exception.HResult -eq -2145320957) { throw 'The feeder is empty. Put the pages in and try again.' }
+    throw
+  }
+  $path = Join-Path $dir ('page-' + ($files.Count + 1) + '.jpg')
+  $img.SaveFile($path)
+  $files += $path
+  if (-not $feeder) { break }
+}
+ConvertTo-Json -InputObject @($files) -Compress
+"#;
+
+/// The scanners on this computer (WIA).
+#[tauri::command]
+async fn list_scanners() -> Result<Vec<Scanner>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let out = powershell(LIST_SCANNERS, &[])?;
+        if out.is_empty() {
+            return Ok(vec![]);
+        }
+        serde_json::from_str::<Vec<Scanner>>(&out).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Scan pages and return them as JPEG bytes (base64), in order. The temp
+/// files are removed afterwards.
+#[tauri::command]
+async fn scan_pages(options: ScanOptions) -> Result<Vec<String>, String> {
+    use base64::Engine;
+    if !matches!(options.source.as_str(), "feeder" | "glass") || !matches!(options.color.as_str(), "color" | "gray" | "bw") || !(75..=600).contains(&options.dpi) {
+        return Err("bad scan options".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let env = [
+            ("KEU_SCANNER", options.scanner_id.clone()),
+            ("KEU_SOURCE", options.source.clone()),
+            ("KEU_COLOR", options.color.clone()),
+            ("KEU_DPI", options.dpi.to_string()),
+            ("KEU_DUPLEX", if options.both_sides { "1".into() } else { "0".into() }),
+        ];
+        let out = powershell(SCAN, &env)?;
+        let paths: Vec<String> = serde_json::from_str(&out).map_err(|e| e.to_string())?;
+        let mut pages = Vec::new();
+        for path in &paths {
+            let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+            pages.push(base64::engine::general_purpose::STANDARD.encode(bytes));
+        }
+        if let Some(dir) = paths.first().and_then(|p| std::path::Path::new(p).parent()) {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+        Ok(pages)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -73,7 +272,7 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![save_export, show_in_folder, open_file, open_url])
+        .invoke_handler(tauri::generate_handler![save_export, show_in_folder, open_file, open_url, save_url, save_urls, list_scanners, scan_pages])
         .run(tauri::generate_context!())
         .expect("error while running the KEU app");
 }

@@ -19,11 +19,13 @@ export type LookupEntry = Named & {
   branch_id?: number | null;
   /** bureau-member-roles: the Head of Department role. */
   is_head?: boolean;
-  /** payment-types: who pays it (a project type needs a project). */
-  applies_to?: 'engineer' | 'bureau' | 'project';
+  /** payment-types: who pays it (a project type needs a project). document-categories: whose files (null = all). */
+  applies_to?: 'engineer' | 'bureau' | 'project' | null;
   /** payment-types: amount filled in on a new payment (2-decimal string), and its currency. */
   default_amount?: string | null;
   default_currency?: 'IQD' | 'USD' | null;
+  /** document-categories: words that sort old documents into this type (comma separated). */
+  keywords?: string | null;
   /** payment-types kept by the app: engineer_yearly, engineer_promotion. */
   system_key?: string | null;
   /** The id in the old system, for entries copied from it. */
@@ -283,15 +285,25 @@ export type Project = Omit<ProjectRow, 'staff_count' | 'bureau'> & {
 
 export type DocumentRow = {
   id: number;
+  engineer_id: number | null;
   bureau_id: number | null;
   project_id: number | null;
   category_id: number | null;
   title: string | null;
   original_name: string;
+  s3_key: string;
   mime_type: string | null;
   size_bytes: number | null;
+  /** Clockwise turn applied when shown: 0, 90, 180 or 270. */
+  rotation: number;
+  /** Pages of a PDF made in the app (scan or camera); null when not known. */
+  page_count: number | null;
   note: string | null;
   created_at: string;
+  created_by: number | null;
+  created_by_name: string | null;
+  /** Signed link for thumbnails and the preview (30 minutes); images and PDFs only. */
+  view_url: string | null;
 };
 
 /** GET /engineers/{id}/bureau-history */

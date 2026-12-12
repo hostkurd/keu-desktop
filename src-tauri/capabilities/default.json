@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window: core features and HTTPS calls to the KEU API only.",
+  "description": "The main window: core features, HTTPS calls to the KEU API, and signed S3 links for documents.",
   "windows": [
     "main"
   ],
@@ -19,6 +19,9 @@
         },
         {
           "url": "https://*.keu92.org/*"
+        },
+        {
+          "url": "https://*.amazonaws.com/*"
         },
         {
           "url": "http://localhost:*/*"

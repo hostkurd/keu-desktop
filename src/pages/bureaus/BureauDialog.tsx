@@ -14,7 +14,8 @@ import { NavItem } from '../../ui/layout';
 import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../../ui/popups';
 import { ChooseHead, FieldHeads, useMemberActions } from './members';
-import { BureauDocuments, BureauMembers, BureauPayments, BureauProjects, BureauSubscriptions } from './BureauParts';
+import { DocumentsSection } from '../documents/FileManager';
+import { BureauMembers, BureauPayments, BureauProjects, BureauSubscriptions } from './BureauParts';
 
 /* ---- Opening the dialog from anywhere ----------------------------------- */
 
@@ -300,7 +301,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
             {section === 'subscriptions' && <BureauSubscriptions bureauId={bureauId} />}
             {section === 'projects' && <BureauProjects bureauId={bureauId} />}
             {section === 'payments' && <BureauPayments bureauId={bureauId} />}
-            {section === 'documents' && <BureauDocuments bureauId={bureauId} />}
+            {section === 'documents' && b && <DocumentsSection owner={{ owner: 'bureau', id: bureauId, name: b.name, no: b.keu_id }} />}
           </>
         ) : (
           <>
