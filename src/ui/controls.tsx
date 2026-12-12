@@ -145,13 +145,24 @@ export function DateField({ label, value, onValue, error, required, fieldClass, 
   );
 }
 
-export function SearchBox({ value, onValue, placeholder, width, autoFocus, inputRef }: {
+export function SearchBox({ value, onValue, placeholder, width, autoFocus, inputRef, onEnter, scope }: {
   value: string; onValue: (v: string) => void; placeholder?: string; width?: number | string; autoFocus?: boolean; inputRef?: React.Ref<HTMLInputElement>;
+  /** Enter in the box. */
+  onEnter?: () => void;
+  /** A small button at the end of the box that says where the search looks (opens a menu). */
+  scope?: { label: string; title?: string; onOpen: (button: HTMLButtonElement) => void };
 }) {
   return (
-    <div className="search" style={{ width }}>
+    <div className={`search ${scope ? 'with-scope' : ''}`} style={{ width }}>
       <Icon name="search" />
-      <input ref={inputRef} className="input" value={value} placeholder={placeholder} aria-label={placeholder} autoFocus={autoFocus} onChange={(e) => onValue(e.target.value)} />
+      <input ref={inputRef} className="input" value={value} placeholder={placeholder} aria-label={placeholder} autoFocus={autoFocus}
+        onChange={(e) => onValue(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter' && onEnter) { e.preventDefault(); onEnter(); } }} />
+      {scope && (
+        <button type="button" className="search-scope" title={scope.title} aria-haspopup="menu" onClick={(e) => scope.onOpen(e.currentTarget)}>
+          {scope.label}<Icon name="chevd" size={12} />
+        </button>
+      )}
     </div>
   );
 }

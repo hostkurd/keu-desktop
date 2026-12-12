@@ -33,7 +33,7 @@ export type RecordSearchProps<T extends Found> = {
   /** Asks the server for at most 20 matches. */
   search: (q: string) => Promise<T[]>;
   /** One row of the list. */
-  item: (row: T) => ReactNode;
+  item: (row: T, q: string) => ReactNode;
   width?: number;
 };
 
@@ -168,7 +168,7 @@ function SearchDropdown<T extends Found>({ anchor, value: current, initialQuery,
             onClick={() => onPick(e)}
           >
             <span className="check">{e && e.id === current && <Icon name="check" size={14} />}</span>
-            {e ? item(e) : (
+            {e ? item(e, debounced) : (
               <span className="grow muted">{t('removeLink')}</span>
             )}
           </div>

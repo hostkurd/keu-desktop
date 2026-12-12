@@ -185,6 +185,14 @@ html[dir=rtl] .input[dir=ltr]::placeholder { text-align: right; }
 .search .input { padding-left: 34px; padding-right: 10px; }
 html[dir=rtl] .search .ico { left: auto; right: 9px; }
 html[dir=rtl] .search .input { padding-right: 34px; padding-left: 10px; }
+.search.with-scope .input { padding-right: 104px; }
+html[dir=rtl] .search.with-scope .input { padding-left: 104px; padding-right: 34px; }
+.search-scope { position: absolute; top: 3px; bottom: 3px; right: 3px; display: inline-flex; align-items: center; gap: 4px; max-width: 98px; padding: 0 8px; border: none; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.search-scope:hover { background: var(--accent-ring); }
+html[dir=rtl] .search-scope { right: auto; left: 3px; }
+mark.hl { background: #fff1b8; color: inherit; border-radius: 2px; padding: 0; }
+tr.exact td { background: #eef6ff; }
+.exact-tag { display: inline-block; margin-inline-start: 6px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 10.5px; font-weight: 600; vertical-align: middle; }
 .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 400; color: var(--text); }
 .check input { width: 15px; height: 15px; accent-color: var(--accent); margin: 0; }
 .seg { display: flex; border: 1px solid var(--input-line); border-radius: 6px; overflow: hidden; height: 32px; background: var(--surface); }

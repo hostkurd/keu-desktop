@@ -109,7 +109,13 @@ export function useShortcut(match: (e: KeyboardEvent) => boolean, run: () => voi
   }, [active, enabled, match]);
 }
 
+const typing = (e: KeyboardEvent) => {
+  const el = e.target as HTMLElement | null;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+};
+
 export const keys = {
   ctrl: (k: string) => (e: KeyboardEvent) => (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === k,
-  plain: (k: string) => (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && e.key === k,
+  /** A key without Ctrl/Alt. Ignored while typing in a text box (Delete there deletes text), except F1-F12. */
+  plain: (k: string) => (e: KeyboardEvent) => !e.ctrlKey && !e.metaKey && !e.altKey && e.key === k && (/^F\d+$/.test(k) || !typing(e)),
 };
