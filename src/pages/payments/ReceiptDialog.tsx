@@ -20,7 +20,7 @@ export function Receipt({ p }: { p: Payment }) {
   const type = lookups.list('payment-types').find((e) => e.id === p.type_id)?.name_ku ?? '';
   const forText = [
     type,
-    p.project_name ? `«${p.project_name}»` : p.for_year ? `ساڵی ${p.for_year}` : '',
+    p.project_name ? `«${p.project_name}»` : p.years && p.years.length > 1 ? `ساڵانی ${p.years.join('، ')}` : p.for_year ? `ساڵی ${p.for_year}` : '',
     p.installment_no ? `قیستی ${p.installment_no}` : '',
   ].filter(Boolean).join(' · ');
   const payer = p.payer === 'bureau' ? `نووسینگەی ${p.payer_name ?? ''}` : `ئەندازیار ${p.payer_name ?? ''}`;

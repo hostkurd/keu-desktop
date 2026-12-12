@@ -46,7 +46,7 @@ export function PaymentsPage() {
   const canCreate = can('payments.engineers.create') || can('payments.bureaus.create');
   const canVoid = can('payments.void');
 
-  const [period, setPeriod] = useState<Period>(() => periodAt('day'));
+  const [period, setPeriod] = useState<Period>(() => periodAt('month'));
   const [payer, setPayer] = useState<Payer>('all');
   const [voidOnly, setVoidOnly] = useState(false);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -67,17 +67,19 @@ export function PaymentsPage() {
   useEffect(() => setPage(1), [debouncedQ, period, payer, voidOnly, filters, sort]);
 
   const side = payer === 'all' ? undefined : payer;
+  // A search (receipt, name, KEU or bureau number) looks across every date.
+  const allDates = debouncedQ !== '';
   const query: Query = useMemo(() => ({
     payer: side,
     q: debouncedQ,
     sort,
     voided: voidOnly ? true : undefined,
-    'filter[paid_on][gte]': period.from,
-    'filter[paid_on][lte]': period.to,
+    'filter[paid_on][gte]': allDates ? undefined : period.from,
+    'filter[paid_on][lte]': allDates ? undefined : period.to,
     'filter[type_id]': filters.type || undefined,
     'filter[created_by]': filters.user || undefined,
     'filter[currency]': filters.currency || undefined,
-  }), [side, debouncedQ, sort, voidOnly, period, filters]);
+  }), [side, debouncedQ, allDates, sort, voidOnly, period, filters]);
 
   const list = useQuery({
     queryKey: ['payments', query, page],
@@ -119,7 +121,7 @@ export function PaymentsPage() {
     return <div style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis' }} title={d ? `${typeName(p)} · ${d}` : undefined}>{typeName(p)}{d && <span className="muted"> · <bdi dir={p.project_name ? 'rtl' : 'auto'}>{d}</bdi></span>}</div>;
   };
   const columns: Column<Payment>[] = [
-    { key: 'receipt', label: t('payColReceipt'), width: '12%', render: (p) => <span className="row" style={{ gap: 6 }}><b className="ltr">{p.receipt_no ?? '—'}</b>{p.voided && <Chip tone="bad">{t('payVoided')}</Chip>}</span> },
+    { key: 'receipt', label: t('payColReceipt'), width: '12%', render: (p) => <span className="row" style={{ gap: 6 }}><b className="ltr">{p.receipt_no ?? '—'}</b>{p.voided && <span className="c-red row" title={t('payVoided')}><Icon name="void" size={14} /></span>}</span> },
     { key: 'time', label: period.kind === 'day' ? t('payColTime') : t('paidOn'), width: period.kind === 'day' ? '7%' : '11%', ltr: true, sort: 'paid_on', render: (p) => (period.kind === 'day' ? timeOf(p) : p.paid_on) },
     { key: 'payer', label: t('payPayer'), width: period.kind === 'day' ? '27%' : '24%', render: payerCell },
     { key: 'type', label: t('type'), width: period.kind === 'day' ? '25%' : '24%', render: typeCell },
@@ -202,6 +204,7 @@ export function PaymentsPage() {
           <RibbonButton icon="money" tone="green" label={t('payRbNew')} onClick={() => payments.newPayment()} disabled={!canCreate} shortcut="Ctrl+N" />
           <RibbonButton icon="receipt" label={t('payRbReceipt')} onClick={() => chosen && payments.receipt(chosen)} disabled={!chosen} shortcut="Ctrl+P" />
           <RibbonButton icon="void" tone="red" label={t('payRbVoid')} onClick={() => chosen && payments.voidPayment(chosen)} disabled={!chosen || chosen.voided || !canVoid} />
+          <RibbonButton icon="tag" label={t('payRbTypes')} onClick={() => payments.paymentTypes()} />
         </RibbonGroup>
         <RibbonGroup label={t('payPeriod')}>
           <RibbonColumn>
@@ -228,7 +231,7 @@ export function PaymentsPage() {
           </RibbonColumn>
         </RibbonGroup>
       </Ribbon>
-      <StatusText>{number(total)} {t('payStatusCount')}{chosen ? ` · ${t('selected')}: ${t('payColReceipt')} ${chosen.receipt_no ?? '—'}` : ''}</StatusText>
+      <StatusText>{number(total)} {allDates ? t('results') : t('payStatusCount')}{chosen ? ` · ${t('selected')}: ${t('payColReceipt')} ${chosen.receipt_no ?? '—'}` : ''}</StatusText>
 
       {showFilters && (
         <Pane width={220}>
@@ -259,22 +262,23 @@ export function PaymentsPage() {
       <div className="col grow" style={{ minWidth: 0 }}>
         <Toolbar>
           <div className="row" style={{ gap: 4 }}>
-            <Button size="sm" aria-label="‹" onClick={() => setPeriod(shiftPeriod(period, -1))}><Icon name={prev} size={16} /></Button>
-            <span className="chip info pay-period">{periodLabel}</span>
-            <Button size="sm" aria-label="›" disabled={period.to >= today()} onClick={() => setPeriod(shiftPeriod(period, 1))}><Icon name={next} size={16} /></Button>
+            <Button size="sm" aria-label="‹" disabled={allDates} onClick={() => setPeriod(shiftPeriod(period, -1))}><Icon name={prev} size={16} /></Button>
+            <span className="chip info pay-period">{allDates ? t('payAllDates') : periodLabel}</span>
+            <Button size="sm" aria-label="›" disabled={allDates || period.to >= today()} onClick={() => setPeriod(shiftPeriod(period, 1))}><Icon name={next} size={16} /></Button>
           </div>
           <SearchBox value={q} onValue={setQ} placeholder={`${t('paySearch')}  (Ctrl+F)`} width={300} inputRef={searchRef} />
           <span className="grow" />
           {(list.isFetching || exporting) && <Spinner size={16} />}
           <span className="muted small">{number(total)} {t('results')}</span>
         </Toolbar>
-        <div className="pay-stats">
+        {!allDates && <div className="pay-stats">
           {stat(t('payIqdTotal'), money(cur('IQD')?.total ?? 0, 'IQD'), `${number(cur('IQD')?.count ?? 0)} ${word(cur('IQD')?.count ?? 0)}`, 'var(--c-green)')}
           {stat(t('payUsdTotal'), money(cur('USD')?.total ?? 0, 'USD'), `${number(cur('USD')?.count ?? 0)} ${word(cur('USD')?.count ?? 0)}`, 'var(--accent)')}
           {stat(t('payReceipts'), number(receiptsCount), `${number(tot?.by_payer.engineer ?? 0)} ${t('payEngineersWord')} · ${number(tot?.by_payer.bureau ?? 0)} ${t('payBureausWord')}`, 'var(--text)')}
           {stat(t('payVoided'), number(tot?.voided.count ?? 0), t('payNotCounted'), 'var(--c-red)')}
-        </div>
+        </div>}
         <DataTable
+          fixed
           label={t('payments')}
           columns={columns}
           rows={rows}
@@ -323,7 +327,7 @@ function Preview({ p, canVoid, onReceipt, onVoid, onPayer }: { p: Payment; canVo
     [t('payPayer'), <button type="button" className="linkish" onClick={onPayer}><span className="ltr">{p.payer_no}</span> · {p.payer_name}</button>],
     [t('type'), typeName(p)],
     ...(p.project_name ? [[t('project'), p.project_name] as [string, ReactNode]] : []),
-    ...(p.for_year && !p.project_name ? [[t('forYear'), `${p.for_year}${p.installment_no ? ` · ${t('payInst')} ${p.installment_no}` : ''}`] as [string, ReactNode]] : []),
+    ...(p.for_year && !p.project_name ? [[t('forYear'), `${p.years && p.years.length > 1 ? p.years.join(', ') : p.for_year}${p.installment_no ? ` · ${t('payInst')} ${p.installment_no}` : ''}`] as [string, ReactNode]] : []),
     [t('paidOn'), <span className="ltr">{p.paid_on}</span>],
     [t('payRecordedAt'), <span className="ltr">{p.created_at?.slice(0, 16)}</span>],
     [t('payRecordedBy'), p.created_by_name ?? t('payUnknownUser')],

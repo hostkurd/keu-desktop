@@ -29,6 +29,8 @@ type Props<T> = {
   empty?: ReactNode;
   dim?: (row: T) => boolean;
   label?: string;
+  /** Keep the given column widths: long cells are cut with … instead of widening the table. */
+  fixed?: boolean;
 };
 
 /**
@@ -36,7 +38,7 @@ type Props<T> = {
  * to move, Enter or double click to open, the context-menu key or a right
  * click for the row's menu, click a header to sort.
  */
-export function DataTable<T>({ columns, rows, rowKey, selected, onSelect, onOpen, onContextMenu, sort, onSort, loading, empty, dim, label }: Props<T>) {
+export function DataTable<T>({ columns, rows, rowKey, selected, onSelect, onOpen, onContextMenu, sort, onSort, loading, empty, dim, label, fixed }: Props<T>) {
   const tableRef = useRef<HTMLTableElement>(null);
   const index = rows.findIndex((r) => rowKey(r) === selected);
 
@@ -77,7 +79,7 @@ export function DataTable<T>({ columns, rows, rowKey, selected, onSelect, onOpen
 
   return (
     <div className="grid-wrap">
-      <table ref={tableRef} className="grid" tabIndex={0} aria-label={label} onKeyDown={onKeyDown}>
+      <table ref={tableRef} className={fixed ? 'grid fixed' : 'grid'} tabIndex={0} aria-label={label} onKeyDown={onKeyDown}>
         <thead>
           <tr>
             {columns.map((c) => (
