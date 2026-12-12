@@ -20,6 +20,8 @@ type Props<T> = {
   selected?: number | string | null;
   onSelect?: (row: T) => void;
   /** Double click or Enter. */
+  /** Extra class names for a row (e.g. 'exact'). */
+  rowClass?: (row: T) => string | undefined;
   onOpen?: (row: T) => void;
   onContextMenu?: (row: T, x: number, y: number) => void;
   /** Current sort, e.g. '-keu_id'. */
@@ -38,7 +40,7 @@ type Props<T> = {
  * to move, Enter or double click to open, the context-menu key or a right
  * click for the row's menu, click a header to sort.
  */
-export function DataTable<T>({ columns, rows, rowKey, selected, onSelect, onOpen, onContextMenu, sort, onSort, loading, empty, dim, label, fixed }: Props<T>) {
+export function DataTable<T>({ columns, rows, rowKey, selected, onSelect, onOpen, onContextMenu, sort, onSort, loading, empty, dim, rowClass, label, fixed }: Props<T>) {
   const tableRef = useRef<HTMLTableElement>(null);
   const index = rows.findIndex((r) => rowKey(r) === selected);
 
@@ -99,7 +101,7 @@ export function DataTable<T>({ columns, rows, rowKey, selected, onSelect, onOpen
         <tbody>
           {rows.map((row) => {
             const key = rowKey(row);
-            const cls = [key === selected ? 'sel' : '', dim?.(row) ? 'dim' : ''].filter(Boolean).join(' ');
+            const cls = [key === selected ? 'sel' : '', dim?.(row) ? 'dim' : '', rowClass?.(row) ?? ''].filter(Boolean).join(' ');
             return (
               <tr
                 key={key}

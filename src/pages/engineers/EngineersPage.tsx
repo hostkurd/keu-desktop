@@ -21,10 +21,16 @@ import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon } from '../../ui/Icon';
 import { Avatar, NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
 import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
+import { Highlight } from '../../ui/Highlight';
+import { SEARCH_SCOPES, exactKeu, searchParams, type SearchScope } from '../../lib/search';
 
 type View = 'all' | 'living' | 'deceased' | 'blacklisted';
 type Filters = { branch: string; field: string; rank: string; gender: string };
 const NO_FILTERS: Filters = { branch: '', field: '', rank: '', gender: '' };
+const SCOPE_KEY = 'keu.engineerSearchScope';
+const SCOPE_LABEL = { all: 'searchInAll', keu: 'searchInKeu', name: 'searchInName', phone: 'searchInPhone', id: 'searchInId' } as const;
+const SCOPE_PLACEHOLDER = { all: 'searchEngineers', keu: 'searchPhKeu', name: 'searchPhName', phone: 'searchPhPhone', id: 'searchPhId' } as const;
+const SCOPE_ICON = { all: 'search', keu: 'idcard', name: 'user', phone: 'phone', id: 'shield' } as const;
 
 export function EngineersPage() {
   const payments = usePayments();
@@ -45,6 +51,8 @@ export function EngineersPage() {
 
   const [q, setQ] = useState('');
   const [debouncedQ, setDebouncedQ] = useState('');
+  const [scope, setScopeState] = useState<SearchScope>(() => (SEARCH_SCOPES as string[]).includes(localStorage.getItem(SCOPE_KEY) ?? '') ? localStorage.getItem(SCOPE_KEY) as SearchScope : 'all');
+  const setScope = (s: SearchScope) => { setScopeState(s); localStorage.setItem(SCOPE_KEY, s); searchRef.current?.focus(); };
   const [view, setView] = useState<View>('living');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [sort, setSort] = useState('-keu_id');
@@ -59,10 +67,10 @@ export function EngineersPage() {
     const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
     return () => clearTimeout(id);
   }, [q]);
-  useEffect(() => setPage(1), [debouncedQ, view, filters, sort]);
+  useEffect(() => setPage(1), [debouncedQ, scope, view, filters, sort]);
 
   const query: Query = useMemo(() => ({
-    q: debouncedQ,
+    ...searchParams(debouncedQ, scope),
     sort,
     deceased: view === 'living' ? false : view === 'deceased' ? true : undefined,
     'filter[blacklisted]': view === 'blacklisted' ? 1 : undefined,
@@ -70,7 +78,7 @@ export function EngineersPage() {
     'filter[field_id]': filters.field,
     'filter[rank_id]': filters.rank,
     'filter[gender]': filters.gender,
-  }), [debouncedQ, sort, view, filters]);
+  }), [debouncedQ, scope, sort, view, filters]);
 
   const list = useQuery({
     queryKey: ['engineers', query, page],
@@ -81,6 +89,13 @@ export function EngineersPage() {
   const total = list.data?.meta.total ?? 0;
   const current = rows.find((r) => r.id === selected) ?? null;
 
+  // An exact KEU number comes first (the server puts it there): mark it and select it.
+  const exact = exactKeu(debouncedQ, scope);
+  const exactRow = exact !== null && rows[0]?.keu_id === exact && page === 1 ? rows[0] : null;
+  useEffect(() => {
+    if (exactRow) setSelected(exactRow.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exactRow?.id]);
   useEffect(() => {
     if (rows.length > 0 && !rows.some((r) => r.id === selected)) setSelected(rows[0].id);
   }, [rows, selected]);
@@ -90,11 +105,11 @@ export function EngineersPage() {
 
   const columns: Column<EngineerRow>[] = [
     { key: 'keu', label: t('keuId'), width: '9%', sort: 'keu_id', bold: true, render: (e) => e.keu_id },
-    { key: 'name', label: t('fullName'), width: '27%', sort: 'full_name', render: (e) => <span className="row"><Avatar name={e.full_name} size={26} />{e.full_name}</span> },
+    { key: 'name', label: t('fullName'), width: '27%', sort: 'full_name', render: (e) => <span className="row"><Avatar name={e.full_name} size={26} /><span><Highlight text={e.full_name} q={scope === 'all' || scope === 'name' ? debouncedQ : ''} />{e === exactRow && <span className="exact-tag">{t('searchExactKeu')}</span>}</span></span> },
     { key: 'rank', label: t('rank'), width: '14%', render: (e) => lookups.label('engineer-ranks', e.rank_id) },
     { key: 'branch', label: t('branch'), width: '11%', render: (e) => lookups.label('branches', e.branch_id) },
     { key: 'field', label: t('field'), width: '14%', render: (e) => lookups.label('fields', e.field_id) },
-    { key: 'phone', label: t('phone'), width: '13%', ltr: true, render: (e) => e.phone },
+    { key: 'phone', label: t('phone'), width: '13%', ltr: true, render: (e) => <Highlight text={e.phone} q={scope === 'all' || scope === 'phone' ? debouncedQ.replace(/\s+/g, '') : ''} /> },
     { key: 'status', label: t('status'), width: '12%', render: status },
   ];
 
@@ -243,7 +258,16 @@ export function EngineersPage() {
 
       <div className="col grow">
         <Toolbar>
-          <SearchBox value={q} onValue={setQ} placeholder={`${t('searchEngineers')}  (Ctrl+F)`} width={340} inputRef={searchRef} />
+          <SearchBox value={q} onValue={setQ} placeholder={`${t(SCOPE_PLACEHOLDER[scope])}  (Ctrl+F)`} width={380} inputRef={searchRef}
+            onEnter={() => { if (exactRow) openRow(exactRow); }}
+            scope={{ label: t(SCOPE_LABEL[scope]), title: t('searchScopeTip'), onOpen: (b) => {
+              const r = b.getBoundingClientRect();
+              const rtl = document.documentElement.dir === 'rtl';
+              menu.open({ x: rtl ? r.right : r.left, y: r.bottom + 4, head: t('searchIn'), items: SEARCH_SCOPES.map((s) => ({
+                label: <span className="row" style={{ gap: 8 }}>{t(SCOPE_LABEL[s])}{s === scope && <Icon name="check" size={13} />}</span>,
+                icon: SCOPE_ICON[s], tone: 'blue' as const, onSelect: () => setScope(s),
+              })) });
+            } }} />
           {chips.map((c) => (
             <button key={c.key} type="button" className="chip info" onClick={() => setFilters({ ...filters, [c.key]: '' })} aria-label={`${t('clear')} ${c.text}`}>
               {c.text} <Icon name="x" size={11} />
@@ -262,6 +286,7 @@ export function EngineersPage() {
           selected={selected}
           onSelect={(e) => setSelected(e.id)}
           onOpen={openRow}
+          rowClass={(e) => (e === exactRow ? 'exact' : undefined)}
           onContextMenu={rowMenu}
           sort={sort}
           onSort={setSort}

@@ -1,3 +1,4 @@
+import { searchParams } from '../lib/search';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, type Page } from '../lib/api';
@@ -44,7 +45,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
 
   const engineers = useQuery({
     queryKey: ['palette', debounced],
-    queryFn: () => api.get<Page<EngineerRow>>('/engineers', { q: debounced, per_page: 8 }),
+    queryFn: () => api.get<Page<EngineerRow>>('/engineers', { ...searchParams(debounced, 'all'), per_page: 8 }),
     enabled: debounced.length >= 2 && can('engineers.view'),
   });
 
