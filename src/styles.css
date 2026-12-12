@@ -341,3 +341,10 @@ html[dir=rtl] .login-input .input { text-align: left; }
 .field-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .field-row .field-head { height: 34px; }
 .avatar.head { box-shadow: 0 0 0 3px #f1d27a; }
+.mm-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; flex-shrink: 0; }
+.mm-stat { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface); }
+.mm-head { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border: 1px solid #f1d27a; background: #fffaf0; border-radius: 8px; flex-shrink: 0; }
+.mm-details { width: 250px; flex-shrink: 0; display: flex; flex-direction: column; padding: 14px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--soft); overflow: auto; }
+.tb-sep { width: 1px; align-self: stretch; background: var(--line-2); margin: 2px 2px; }
+.seg button:disabled { opacity: .5; cursor: default; }
+.seg button { white-space: nowrap; }

@@ -279,7 +279,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
         ) : recordSection ? (
           <>
             <SectionTitle icon={recordSection.icon} title={t(recordSection.label)} hint={t(recordSection.hint)} />
-            {section === 'members' && <BureauMembers bureauId={bureauId} bureau={b ? { id: b.id, keu_id: b.keu_id, name: b.name } : null} />}
+            {section === 'members' && <BureauMembers bureauId={bureauId} />}
             {section === 'subscriptions' && <BureauSubscriptions bureauId={bureauId} />}
             {section === 'projects' && <BureauProjects bureauId={bureauId} />}
             {section === 'payments' && <BureauPayments bureauId={bureauId} />}

@@ -15,6 +15,7 @@ import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon } from '../../ui/Icon';
 import { NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
 import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
+import { useMembersManager } from './MembersManager';
 import { useBureauDialog, type BureauSection } from './BureauDialog';
 import { RenewDialog } from './RenewDialog';
 import { PriceTableDialog } from './PriceTableDialog';
@@ -35,6 +36,7 @@ export function SubscriptionChip({ sub, year }: { sub: SubscriptionBrief | null;
 }
 
 export function BureausPage() {
+  const openMembers = useMembersManager();
   const { t, number } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
@@ -116,7 +118,7 @@ export function BureausPage() {
     x, y, head: `${b.keu_id} · ${b.name}`,
     items: [
       { label: can('bureaus.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(b) },
-      { label: t('members'), icon: 'users', onSelect: () => openRow(b, 'members') },
+      { label: t('manageMembers'), icon: 'users', onSelect: () => openMembers(b.id) },
       { label: t('subscriptions'), icon: 'calendar', onSelect: () => openRow(b, 'subscriptions') },
       { label: t('supervisionProjects'), icon: 'project', onSelect: () => openRow(b, 'projects') },
       { label: t('documents'), icon: 'folder', disabled: !can('documents.view'), onSelect: () => openRow(b, 'documents') },
@@ -168,16 +170,13 @@ export function BureausPage() {
           <RibbonButton icon="trash" tone="red" label={t('delete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('bureaus.delete')} shortcut="Del" />
         </RibbonGroup>
         <RibbonGroup label={t('selectedBureau')}>
-          <RibbonButton icon="users" label={t('members')} onClick={() => chosen && openRow(chosen, 'members')} disabled={!chosen} />
+          <RibbonButton icon="users" tone="violet" label={t('manageMembers')} onClick={() => chosen && openMembers(chosen.id)} disabled={!chosen} />
           <RibbonButton icon="money" tone="green" label={t('newPayment2')} onClick={() => open('/payments')} disabled={!chosen || !can('payments.bureaus.create')} />
           <RibbonColumn>
             <RibbonSmall icon="calendar" label={t('subscriptions')} onClick={() => chosen && openRow(chosen, 'subscriptions')} disabled={!chosen} />
             <RibbonSmall icon="project" label={t('supervisionProjects')} onClick={() => chosen && openRow(chosen, 'projects')} disabled={!chosen} />
             <RibbonSmall icon="folder" label={t('documents')} onClick={() => chosen && openRow(chosen, 'documents')} disabled={!chosen || !can('documents.view')} />
           </RibbonColumn>
-        </RibbonGroup>
-        <RibbonGroup label={t('bureauEngineersShort')}>
-          <RibbonButton icon="idcard" tone="violet" label={t('bureauEngineers')} onClick={() => open('/bureau-engineers')} />
         </RibbonGroup>
         <RibbonGroup label={t('yearlySubscription')}>
           <RibbonButton icon="calendar" tone="green" label={t('openNewYear')} onClick={() => setRenewing(true)} disabled={!can('bureaus.edit')} />

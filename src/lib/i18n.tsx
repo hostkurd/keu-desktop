@@ -502,6 +502,19 @@ const ku = {
   workTimeTitle: 'کاتی کار: پارت تایم یان فول تایم',
   engineerField: 'بواری ئەندازیار',
   sortOrder: 'ڕیزبەندی',
+  manageMembers: 'بەڕێوەبردنی ئەندامان',
+  needsAttention: 'پێویستی بە سەرنجە',
+  otherFields: 'بواری دەرەوەی نووسینگە',
+  otherFieldsHint: 'بوارەکەیان لە بوارەکانی نووسینگەدا نییە',
+  chooseHead: 'دیاریکردنی سەرۆک',
+  changeHead: 'گۆڕینی سەرۆک',
+  warnField: 'بواری ئەندازیار لە بوارەکانی نووسینگەدا نییە',
+  warnHeadField: 'سەرۆکی پسپۆرییە بەڵام بوارەکەی لە نووسینگەدا نییە',
+  warnPublicFull: 'کەرتی گشتییە و فول تایمە',
+  warnOtherBureaus: 'لە نووسینگەی تریش کار دەکات',
+  warnTwoHeads: 'ئەم بوارە دوو سەرۆکی هەیە',
+  noMembersInField: 'هیچ ئەندامێکی تر لەم بوارەدا نییە',
+  membersViewOnly: 'ئەم لیستە تەنها بۆ بینینە؛ بۆ گۆڕانکاری بەڕێوەبردنی ئەندامان بکەرەوە.',
 } as const;
 
 export type Key = keyof typeof ku;
@@ -1002,6 +1015,19 @@ const en: Record<Key, string> = {
   workTimeTitle: 'Work time: part time or full time',
   engineerField: 'Engineer field',
   sortOrder: 'Sort order',
+  manageMembers: 'Manage members',
+  needsAttention: 'Needs attention',
+  otherFields: 'Outside the bureau fields',
+  otherFieldsHint: 'Their field is not a bureau field',
+  chooseHead: 'Choose head',
+  changeHead: 'Change head',
+  warnField: "Engineer's field is not one of the bureau's fields",
+  warnHeadField: "Head of Department, but the field is not one of the bureau's",
+  warnPublicFull: 'Public sector and full time',
+  warnOtherBureaus: 'Also works in other bureaus',
+  warnTwoHeads: 'This field has two heads',
+  noMembersInField: 'No other member works in this field',
+  membersViewOnly: 'This list is view only; open Manage members to make changes.',
 };
 
 const dictionaries: Record<Lang, Record<Key, string>> = { ku, en };

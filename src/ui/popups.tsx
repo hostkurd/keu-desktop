@@ -19,10 +19,11 @@ const layerStack: number[] = [];
 let nextLayerId = 1;
 
 /** Esc closes this layer only when it is the top one (a dropdown over a dialog over a dialog). */
-export function useEscapeLayer(onEscape: () => void) {
+export function useEscapeLayer(onEscape: () => void, enabled = true) {
   const ref = useRef(onEscape);
   ref.current = onEscape;
   useEffect(() => {
+    if (!enabled) return;
     const id = nextLayerId++;
     layerStack.push(id);
     const onKey = (e: KeyboardEvent) => {
@@ -37,7 +38,7 @@ export function useEscapeLayer(onEscape: () => void) {
       window.removeEventListener('keydown', onKey, true);
       layerStack.splice(layerStack.indexOf(id), 1);
     };
-  }, []);
+  }, [enabled]);
 }
 
 export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, height, bare, closeOnOverlay = true, onKeyDown, onClose, footer, children }: {
@@ -133,13 +134,15 @@ export function Menu({ state, onClose }: { state: MenuState; onClose: () => void
     ref.current.querySelector<HTMLButtonElement>('.mi:not(:disabled)')?.focus();
   }, [state]);
 
+  // Esc closes the menu only, not the dialog under it.
+  useEscapeLayer(onClose, !!state);
+
   useEffect(() => {
     if (!state) return;
     const close = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.stopPropagation(); onClose(); return; }
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
       e.preventDefault();
       const items = Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('.mi:not(:disabled)') ?? []);

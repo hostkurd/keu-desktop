@@ -9,12 +9,13 @@ import { priceFor, usePrices } from '../../lib/prices';
 import { useDocs } from '../../shell/docs';
 import { useProjectDialog } from '../projects/ProjectDialog';
 import { TaxChip } from '../projects/ProjectsPage';
-import type { Bureau, BureauMember, BureauRef, DocumentRow, Payment, ProjectRow, Subscription } from '../../lib/types';
-import { RoleCell, WorkTimeCell, useMemberActions } from './members';
+import type { Bureau, BureauMember, DocumentRow, Payment, ProjectRow, Subscription } from '../../lib/types';
+import { RoleCell, WorkTimeCell } from './members';
+import { useMembersManager } from './MembersManager';
 import { Button, Chip, Empty, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon, type IconName } from '../../ui/Icon';
-import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
+import { Dialog, useToast } from '../../ui/popups';
 
 
 /** A table inside a dialog section, with a frame. */
@@ -29,13 +30,11 @@ export function Bar({ children }: { children: ReactNode }) {
 
 /* ---- Members ------------------------------------------------------------- */
 
-export function BureauMembers({ bureauId, bureau }: { bureauId: number; bureau?: BureauRef | null }) {
+export function BureauMembers({ bureauId }: { bureauId: number }) {
   const { t, number } = useI18n();
   const lookups = useLookups();
-  const menu = useMenu();
-  const actions = useMemberActions();
+  const openManager = useMembersManager();
   const [showFormer, setShowFormer] = useState(false);
-  const [selected, setSelected] = useState<number | null>(null);
   const data = useQuery({
     queryKey: ['bureau', bureauId, 'members'],
     queryFn: () => api.get<Single<BureauMember[]>>(`/bureaus/${bureauId}/members`).then((r) => r.data),
@@ -45,29 +44,22 @@ export function BureauMembers({ bureauId, bureau }: { bureauId: number; bureau?:
   const former = all.filter((m) => !m.current);
   const rows = showFormer ? all : current;
   const heads = current.filter((m) => m.is_head).length;
-  const chosen = rows.find((m) => m.id === selected) ?? null;
 
   const columns: Column<BureauMember>[] = [
-    { key: 'keu', label: 'KEU', width: '9%', bold: true, ltr: true, render: (m) => m.engineer?.keu_id },
-    { key: 'name', label: t('fullName'), width: '27%', render: (m) => <span className="row" style={{ gap: 6 }}>{m.engineer?.full_name}{m.other_bureaus > 0 && <span className="chip mute" title={`+${m.other_bureaus} ${t('otherBureausN')}`}>+{m.other_bureaus}</span>}</span> },
-    { key: 'role', label: t('role'), width: '20%', render: (m) => <RoleCell m={m} /> },
-    { key: 'field', label: t('field'), width: '13%', render: (m) => lookups.label('fields', m.engineer?.field_id) },
-    { key: 'work', label: t('workTime'), width: '11%', render: (m) => <WorkTimeCell id={m.work_time_id} /> },
-    { key: 'from', label: t('joinedOn'), width: '11%', ltr: true, render: (m) => m.joined_on },
-    { key: 'to', label: t('leftOn'), width: '9%', render: (m) => (m.current ? <Chip tone="ok">{t('currentMember')}</Chip> : <span className="ltr">{m.left_on}</span>) },
+    { key: 'keu', label: 'KEU', width: '10%', bold: true, ltr: true, render: (m) => m.engineer?.keu_id },
+    { key: 'name', label: t('fullName'), width: '30%', render: (m) => m.engineer?.full_name },
+    { key: 'role', label: t('role'), width: '21%', render: (m) => <RoleCell m={m} /> },
+    { key: 'field', label: t('field'), width: '14%', render: (m) => lookups.label('fields', m.engineer?.field_id) },
+    { key: 'work', label: t('workTime'), width: '12%', render: (m) => <WorkTimeCell id={m.work_time_id} /> },
+    { key: 'from', label: t('joinedOn'), width: '13%', ltr: true, render: (m) => (m.current ? m.joined_on : <span title={t('leftOn')}>{m.left_on}</span>) },
   ];
 
   return (
     <>
       <Bar>
-        <Button icon="userplus" variant="primary" onClick={() => actions.edit(null, bureau ?? { id: bureauId, keu_id: 0, name: '' })} disabled={!actions.manage}>{t('addMember')}</Button>
-        <Button icon={chosen?.is_head ? 'demote' : 'crown'} disabled={!actions.manage || !chosen?.current}
-          onClick={() => chosen && (chosen.is_head ? actions.demote(chosen) : actions.promote(chosen))}>
-          {chosen?.is_head ? t('demoteHeadShort') : t('promoteHeadShort')}
-        </Button>
-        <Button icon="leave" disabled={!actions.manage || !chosen?.current} onClick={() => chosen && actions.end(chosen)}>{t('endMembership')}</Button>
-        <span className="grow" />
+        <Button icon="users" variant="primary" onClick={() => openManager(bureauId)}>{t('manageMembers')}</Button>
         <span className="muted small">{number(current.length)} {t('currentMembers')} · {number(heads)} {t('headsOnly')}</span>
+        <span className="grow" />
         {former.length > 0 && (
           <label className="row small muted" style={{ gap: 6, cursor: 'pointer' }}>
             <input type="checkbox" checked={showFormer} onChange={(e) => setShowFormer(e.target.checked)} />
@@ -78,13 +70,10 @@ export function BureauMembers({ bureauId, bureau }: { bureauId: number; bureau?:
       {data.isLoading ? <Spinner /> : rows.length === 0 ? <Empty>{t('noMembers')}</Empty> : (
         <Framed>
           <DataTable columns={columns} rows={rows} rowKey={(m) => m.id} label={t('members')} dim={(m) => !m.current}
-            selected={selected} onSelect={(m) => setSelected(m.id)}
-            onOpen={(m) => actions.edit(m)}
-            onContextMenu={(m, x, y) => { setSelected(m.id); menu.open({ x, y, head: m.engineer?.full_name, items: actions.items(m) }); }} />
+            onOpen={(m) => openManager(bureauId, m.id)} />
         </Framed>
       )}
-      <Menu state={menu.state} onClose={menu.close} />
-      {actions.dialogs}
+      <p className="muted small" style={{ margin: '8px 0 0', flexShrink: 0 }}>{t('membersViewOnly')}</p>
     </>
   );
 }
