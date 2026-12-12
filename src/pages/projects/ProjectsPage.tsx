@@ -100,11 +100,11 @@ export function ProjectsPage() {
     x, y, head: p.name,
     items: [
       { label: can('supervision.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(p) },
-      { label: t('projectStaff'), icon: 'users', onSelect: () => openRow(p, 'staff') },
+      { label: t('rbStaff'), icon: 'users', onSelect: () => openRow(p, 'staff') },
       { label: t('payments'), icon: 'money', disabled: !can('payments.bureaus.view'), onSelect: () => openRow(p, 'payments') },
       { label: t('documents'), icon: 'folder', disabled: !can('documents.view'), onSelect: () => openRow(p, 'documents') },
       { separator: true },
-      { label: t('openBureau'), icon: 'building', disabled: !p.bureau, onSelect: () => openBureau(p.bureau_id) },
+      { label: t('rbBureau'), icon: 'building', disabled: !p.bureau, onSelect: () => openBureau(p.bureau_id) },
       { label: t('newProjectSameBureau'), icon: 'plus', disabled: !can('supervision.edit') || !p.bureau, onSelect: () => openProject('new', undefined, p.bureau ?? undefined) },
       { separator: true },
       { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void navigator.clipboard.writeText(p.name); toast(t('copied')); } },
@@ -144,30 +144,28 @@ export function ProjectsPage() {
     <>
       <Ribbon>
         <RibbonGroup label={t('record')}>
-          <RibbonButton icon="project" label={t('newProject')} onClick={() => openProject('new')} disabled={!can('supervision.edit')} shortcut="Ctrl+N" />
-          <RibbonButton icon="edit" label={t('openEdit2')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
-          <RibbonButton icon="trash" tone="red" label={t('delete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('supervision.edit')} shortcut="Del" />
+          <RibbonButton icon="project" label={t('rbAdd')} onClick={() => openProject('new')} disabled={!can('supervision.edit')} shortcut="Ctrl+N" />
+          <RibbonButton icon="edit" label={t('rbEdit')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
+          <RibbonButton icon="trash" tone="red" label={t('rbDelete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('supervision.edit')} shortcut="Del" />
         </RibbonGroup>
         <RibbonGroup label={t('selectedProject')}>
-          <RibbonButton icon="users" label={t('projectStaff')} onClick={() => chosen && openRow(chosen, 'staff')} disabled={!chosen} />
-          <RibbonButton icon="money" tone="green" label={t('newPayment2')} onClick={() => toast(t('comingNext'))} disabled={!chosen || !can('payments.bureaus.create')} />
+          <RibbonButton icon="users" label={t('rbStaff')} onClick={() => chosen && openRow(chosen, 'staff')} disabled={!chosen} />
           <RibbonColumn>
-            <RibbonSmall icon="building" label={t('openBureau')} onClick={() => chosen && openBureau(chosen.bureau_id)} disabled={!chosen} />
-            <RibbonSmall icon="money" label={t('payments')} onClick={() => chosen && openRow(chosen, 'payments')} disabled={!chosen || !can('payments.bureaus.view')} />
-            <RibbonSmall icon="folder" label={t('documents')} onClick={() => chosen && openRow(chosen, 'documents')} disabled={!chosen || !can('documents.view')} />
+            <RibbonSmall icon="building" label={t('rbBureau')} onClick={() => chosen && openBureau(chosen.bureau_id)} disabled={!chosen} />
+            <RibbonSmall icon="money" label={t('rbPayments')} onClick={() => chosen && openRow(chosen, 'payments')} disabled={!chosen || !can('payments.bureaus.view')} />
+            <RibbonSmall icon="folder" label={t('rbDocs')} onClick={() => chosen && openRow(chosen, 'documents')} disabled={!chosen || !can('documents.view')} />
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('supervisionTax')}>
-          <RibbonButton icon="alert" tone="red" label={t('taxUnpaid')} onClick={() => setView('unpaid')} />
+          <RibbonButton icon="alert" tone="red" label={t('rbTaxUnpaid')} onClick={() => setView('unpaid')} />
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
-          <RibbonButton icon="refresh" label={t('refresh')} onClick={() => void list.refetch()} shortcut="F5" />
-          <RibbonButton icon="excel" tone="green" label={t('exportExcel2')} onClick={() => toast(t('comingNext'))} />
+          <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => void list.refetch()} shortcut="F5" />
         </RibbonGroup>
         <RibbonGroup label={t('view')}>
           <RibbonColumn>
-            <RibbonSmall icon="filter" tone="blue" label={t('filterPane')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
-            <RibbonSmall icon="eye" tone="blue" label={t('previewPane')} pressed={showPreview} onClick={() => setShowPreview(!showPreview)} />
+            <RibbonSmall icon="filter" tone="blue" label={t('rbFilters')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
+            <RibbonSmall icon="eye" tone="blue" label={t('rbPreview')} pressed={showPreview} onClick={() => setShowPreview(!showPreview)} />
           </RibbonColumn>
         </RibbonGroup>
       </Ribbon>
@@ -178,7 +176,7 @@ export function ProjectsPage() {
           <PaneTitle>{t('views')}</PaneTitle>
           <div style={{ padding: '0 6px' }} className="col">
             <NavItem icon="list" label={t('allProjects')} active={view === 'all'} onClick={() => setView('all')} />
-            <NavItem icon="alert" label={t('taxUnpaid')} active={view === 'unpaid'} onClick={() => setView('unpaid')} />
+            <NavItem icon="alert" label={t('rbTaxUnpaid')} active={view === 'unpaid'} onClick={() => setView('unpaid')} />
             <NavItem icon="clock" label={t('taxPartly')} active={view === 'partly_paid'} onClick={() => setView('partly_paid')} />
             <NavItem icon="check" label={t('taxPaid')} active={view === 'paid'} onClick={() => setView('paid')} />
             <NavItem icon="x" label={t('noTax')} active={view === 'none'} onClick={() => setView('none')} />

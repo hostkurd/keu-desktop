@@ -84,6 +84,8 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
     return w;
   };
   const attention = current.filter((m) => warnings(m).length > 0);
+  const headless = (b?.fields ?? []).filter((f) => f.heads.length === 0);
+  const attentionCount = attention.length + headless.length;
   const others = current.filter((m) => m.engineer?.field_id == null || !fieldIds.includes(m.engineer.field_id));
 
   const inView = (m: BureauMember) => {
@@ -172,7 +174,7 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
         {nav('all', 'users', t('currentMembers'), current.length, view.kind === 'all', () => setView({ kind: 'all' }))}
         {nav('heads', 'crown', t('headsOnly'), current.filter((m) => m.is_head).length, view.kind === 'heads', () => setView({ kind: 'heads' }), undefined, 'c-amber')}
         {nav('part', 'clock', t('partTimeView'), current.filter((m) => m.work_time_id === partId).length, view.kind === 'part', () => setView({ kind: 'part' }))}
-        {nav('att', 'alert', t('needsAttention'), attention.length, view.kind === 'attention', () => setView({ kind: 'attention' }), undefined, attention.length ? 'c-amber' : undefined)}
+        {nav('att', 'alert', t('needsAttention'), attentionCount, view.kind === 'attention', () => setView({ kind: 'attention' }), undefined, attentionCount ? 'c-amber' : undefined)}
         {nav('former', 'leave', t('formerMembers'), all.length - current.length, view.kind === 'former', () => setView({ kind: 'former' }))}
         <div className="nav-sep" />
         <div className="pane-title" style={{ padding: '2px 6px 4px' }}><span className="grow">{t('fields')}</span></div>
@@ -181,7 +183,8 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
           current.filter((m) => m.engineer?.field_id === f.field_id).length,
           view.kind === 'field' && view.id === f.field_id, () => setView({ kind: 'field', id: f.field_id }),
           f.heads.length === 1 ? <><Icon name="crown" size={11} className="c-amber" /> {f.heads[0].full_name}</>
-            : f.heads.length > 1 ? <span className="c-amber">{t('warnTwoHeads')}</span> : t('noHead'),
+            : <span className="c-amber">{f.heads.length > 1 ? t('warnTwoHeads') : t('noHead')}</span>,
+          f.heads.length === 1 ? undefined : 'c-amber',
         ))}
         {others.length > 0 && nav('other', 'alert', t('otherFields'), others.length, view.kind === 'other', () => setView({ kind: 'other' }), t('otherFieldsHint'), 'c-amber')}
       </nav>
@@ -193,9 +196,19 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
               <MiniStat icon="users" label={t('currentMembers')} value={number(current.length)} />
               <MiniStat icon="crown" tone="c-amber" label={t('headsOnly')} value={`${number(b?.fields.filter((f) => f.heads.length > 0).length ?? 0)} / ${number(b?.fields.length ?? 0)}`} />
               <MiniStat icon="clock" label={workTimes.map((w) => name(w)).join(' / ')} value={workTimes.map((w) => number(current.filter((m) => m.work_time_id === w.id).length)).join(' / ')} />
-              <MiniStat icon="alert" tone={attention.length ? 'c-amber' : undefined} label={t('needsAttention')} value={number(attention.length)} />
+              <MiniStat icon="alert" tone={attentionCount ? 'c-amber' : undefined} label={t('needsAttention')} value={number(attentionCount)} />
             </div>
 
+            {view.kind === 'attention' && headless.length > 0 && (
+              <div className="mm-head" style={{ flexWrap: 'wrap' }}>
+                <Icon name="crown" size={18} className="c-amber" />
+                <b>{t('fieldsNoHeadText')}</b>
+                <span className="grow" />
+                {headless.map((f) => (
+                  <Button key={f.field_id} icon="crown" disabled={!manage} onClick={() => setChoosingHead(f.field_id)}>{lookups.label('fields', f.field_id)}</Button>
+                ))}
+              </div>
+            )}
             {fieldRow && (
               <div className="mm-head">
                 <Icon name="grad" size={18} className="c-blue" />
@@ -210,8 +223,8 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
               <Button icon="userplus" variant="primary" disabled={!manage} onClick={() => actions.edit(null, b ? { id: b.id, keu_id: b.keu_id, name: b.name } : null)}>{t('addMember')}</Button>
               <Button icon="leave" disabled={!live} onClick={() => chosen && actions.end(chosen)}>{t('endMembership')}</Button>
               <span className="grow" />
-              <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{viewTitle} · {number(rows.length)}</span>
-              <div className="search" style={{ width: 210 }}><Icon name="search" size={15} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} /></div>
+              <span className="muted small" style={{ whiteSpace: 'nowrap', marginInlineEnd: 6 }}>{viewTitle} · {number(rows.length)}</span>
+              <div className="search" style={{ width: 250, flexShrink: 0 }}><Icon name="search" size={15} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} /></div>
             </div>
 
             <div className="row grow" style={{ gap: 14, minHeight: 0, alignItems: 'stretch' }}>
@@ -279,7 +292,7 @@ function Details({ m, warnings, onEngineer, onHistory }: { m: BureauMember; warn
           <span className="muted small ltr" style={{ alignSelf: 'flex-start' }}>KEU {e?.keu_id}</span>
         </div>
       </div>
-      <dl style={{ margin: 0, padding: '8px 0', display: 'grid', gridTemplateColumns: '82px minmax(0, 1fr)', gap: '6px 8px', fontSize: 12.5 }}>
+      <dl style={{ margin: 0, padding: '8px 0', display: 'grid', gridTemplateColumns: '100px minmax(0, 1fr)', gap: '6px 8px', fontSize: 12.5 }}>
         {facts.map(([k, v]) => (
           <div key={k} style={{ display: 'contents' }}>
             <dt className="muted">{k}</dt>

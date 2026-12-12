@@ -41,7 +41,7 @@ export function RibbonColumn({ children }: { children: ReactNode }) {
 
 type ButtonProps = { icon: IconName; label: string; tone?: Tone; onClick?: () => void; disabled?: boolean; shortcut?: string; pressed?: boolean };
 
-/** A big ribbon button. A line break in the label ("\n") wraps it. */
+/** A big ribbon button. Keep the label short: one or two words. */
 export function RibbonButton({ icon, label, tone = 'blue', onClick, disabled, shortcut, pressed }: ButtonProps) {
   return (
     <button
@@ -50,7 +50,7 @@ export function RibbonButton({ icon, label, tone = 'blue', onClick, disabled, sh
       onClick={onClick}
       disabled={disabled}
       aria-pressed={pressed}
-      title={shortcut ? `${label.replace('\n', ' ')} (${shortcut})` : undefined}
+      title={shortcut ? `${label} (${shortcut})` : undefined}
     >
       <Icon name={icon} className={`c-${tone}`} />
       <span>{label}</span>

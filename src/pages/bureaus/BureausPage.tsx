@@ -101,7 +101,16 @@ export function BureausPage() {
         <Icon name="link" size={14} className="c-amber" />
       </span>
     );
-  const fieldNames = (b: BureauRow) => b.fields.map((f) => lookups.label('fields', f)).join('، ');
+  const fieldNames = (b: BureauRow): ReactNode => {
+    const missing = b.fields_without_head ?? [];
+    const text = b.fields.map((f) => lookups.label('fields', f)).join('، ');
+    return missing.length === 0 ? text : (
+      <span className="row" style={{ gap: 6 }} title={`${t('fieldsNoHead')}: ${missing.map((f) => lookups.label('fields', f)).join('، ')}`}>
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</span>
+        <Icon name="crown" size={14} className="c-amber" />
+      </span>
+    );
+  };
 
   const columns: Column<BureauRow>[] = [
     { key: 'keu', label: t('bureauNo'), width: '9%', sort: 'keu_id', bold: true, render: (b) => b.keu_id },
@@ -118,9 +127,9 @@ export function BureausPage() {
     x, y, head: `${b.keu_id} · ${b.name}`,
     items: [
       { label: can('bureaus.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(b) },
-      { label: t('manageMembers'), icon: 'users', onSelect: () => openMembers(b.id) },
-      { label: t('subscriptions'), icon: 'calendar', onSelect: () => openRow(b, 'subscriptions') },
-      { label: t('supervisionProjects'), icon: 'project', onSelect: () => openRow(b, 'projects') },
+      { label: t('rbMembers'), icon: 'users', onSelect: () => openMembers(b.id) },
+      { label: t('rbSubs'), icon: 'calendar', onSelect: () => openRow(b, 'subscriptions') },
+      { label: t('rbProjects'), icon: 'project', onSelect: () => openRow(b, 'projects') },
       { label: t('documents'), icon: 'folder', disabled: !can('documents.view'), onSelect: () => openRow(b, 'documents') },
       { separator: true },
       { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => open('/payments'), disabled: !can('payments.bureaus.create') },
@@ -165,32 +174,31 @@ export function BureausPage() {
     <>
       <Ribbon>
         <RibbonGroup label={t('record')}>
-          <RibbonButton icon="building" label={t('newBureau')} onClick={() => openBureau('new')} disabled={!can('bureaus.create')} shortcut="Ctrl+N" />
-          <RibbonButton icon="edit" label={t('openEdit2')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
-          <RibbonButton icon="trash" tone="red" label={t('delete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('bureaus.delete')} shortcut="Del" />
+          <RibbonButton icon="building" label={t('rbAdd')} onClick={() => openBureau('new')} disabled={!can('bureaus.create')} shortcut="Ctrl+N" />
+          <RibbonButton icon="edit" label={t('rbEdit')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
+          <RibbonButton icon="trash" tone="red" label={t('rbDelete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('bureaus.delete')} shortcut="Del" />
         </RibbonGroup>
         <RibbonGroup label={t('selectedBureau')}>
-          <RibbonButton icon="users" tone="violet" label={t('manageMembers')} onClick={() => chosen && openMembers(chosen.id)} disabled={!chosen} />
-          <RibbonButton icon="money" tone="green" label={t('newPayment2')} onClick={() => open('/payments')} disabled={!chosen || !can('payments.bureaus.create')} />
+          <RibbonButton icon="users" tone="violet" label={t('rbMembers')} onClick={() => chosen && openMembers(chosen.id)} disabled={!chosen} />
+          <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => open('/payments')} disabled={!chosen || !can('payments.bureaus.create')} />
           <RibbonColumn>
-            <RibbonSmall icon="calendar" label={t('subscriptions')} onClick={() => chosen && openRow(chosen, 'subscriptions')} disabled={!chosen} />
-            <RibbonSmall icon="project" label={t('supervisionProjects')} onClick={() => chosen && openRow(chosen, 'projects')} disabled={!chosen} />
-            <RibbonSmall icon="folder" label={t('documents')} onClick={() => chosen && openRow(chosen, 'documents')} disabled={!chosen || !can('documents.view')} />
+            <RibbonSmall icon="calendar" label={t('rbSubs')} onClick={() => chosen && openRow(chosen, 'subscriptions')} disabled={!chosen} />
+            <RibbonSmall icon="project" label={t('rbProjects')} onClick={() => chosen && openRow(chosen, 'projects')} disabled={!chosen} />
+            <RibbonSmall icon="folder" label={t('rbDocs')} onClick={() => chosen && openRow(chosen, 'documents')} disabled={!chosen || !can('documents.view')} />
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('yearlySubscription')}>
-          <RibbonButton icon="calendar" tone="green" label={t('openNewYear')} onClick={() => setRenewing(true)} disabled={!can('bureaus.edit')} />
-          <RibbonButton icon="money" tone="green" label={t('priceTableShort')} onClick={() => setPricing(true)} />
-          <RibbonButton icon="alert" tone="red" label={t('unpaidBureaus')} onClick={() => setView('unpaid')} />
+          <RibbonButton icon="calendar" tone="green" label={t('rbNewYear')} onClick={() => setRenewing(true)} disabled={!can('bureaus.edit')} />
+          <RibbonButton icon="money" tone="green" label={t('rbPrices')} onClick={() => setPricing(true)} />
+          <RibbonButton icon="alert" tone="red" label={t('rbUnpaid')} onClick={() => setView('unpaid')} />
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
-          <RibbonButton icon="refresh" label={t('refresh')} onClick={() => void list.refetch()} shortcut="F5" />
-          <RibbonButton icon="excel" tone="green" label={t('exportExcel2')} onClick={() => toast(t('comingNext'))} />
+          <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => void list.refetch()} shortcut="F5" />
         </RibbonGroup>
         <RibbonGroup label={t('view')}>
           <RibbonColumn>
-            <RibbonSmall icon="filter" tone="blue" label={t('filterPane')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
-            <RibbonSmall icon="eye" tone="blue" label={t('previewPane')} pressed={showPreview} onClick={() => setShowPreview(!showPreview)} />
+            <RibbonSmall icon="filter" tone="blue" label={t('rbFilters')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
+            <RibbonSmall icon="eye" tone="blue" label={t('rbPreview')} pressed={showPreview} onClick={() => setShowPreview(!showPreview)} />
           </RibbonColumn>
         </RibbonGroup>
       </Ribbon>
@@ -295,6 +303,9 @@ function Preview({ row, year, onOpen }: { row: BureauRow; year: number; onOpen: 
     [t('owner'), row.owner ? <span>{row.owner.full_name} <span className="muted ltr">({row.owner.keu_id})</span></span> : <span className="c-amber">{row.owner_name || '—'} · {t('notLinked')}</span>],
     [t('type'), lookups.label('bureau-types', row.type_id)],
     [t('fields'), row.fields.map((f) => lookups.label('fields', f)).join('، ')],
+    ...((row.fields_without_head ?? []).length > 0
+      ? [[t('noHeadShort'), <span className="c-amber">{(row.fields_without_head ?? []).map((f) => lookups.label('fields', f)).join('، ')}</span>] as [string, ReactNode]]
+      : []),
     [t('branch'), lookups.label('branches', row.branch_id)],
     [t('phone'), <span className="ltr">{row.phone}</span>],
   ];

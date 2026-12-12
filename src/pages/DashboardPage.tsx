@@ -85,24 +85,24 @@ export function DashboardPage() {
     <div style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '20px 22px', display: 'flex', flexDirection: 'column', gap: 16, background: 'var(--soft)' }}>
       <Ribbon>
         <RibbonGroup label={t('new')}>
-          <RibbonButton icon="userplus" label={t('newEngineer2')} onClick={() => openEngineer('new')} disabled={!can('engineers.create')} />
-          <RibbonButton icon="building" tone="violet" label={t('newBureau2')} onClick={() => open('/bureaus')} disabled={!can('bureaus.create')} />
-          <RibbonButton icon="money" tone="green" label={t('newPayment2')} onClick={() => open('/payments')} />
+          <RibbonButton icon="userplus" label={t('rbEngineer')} onClick={() => openEngineer('new')} disabled={!can('engineers.create')} />
+          <RibbonButton icon="building" tone="violet" label={t('rbBureau')} onClick={() => open('/bureaus')} disabled={!can('bureaus.create')} />
+          <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => open('/payments')} />
         </RibbonGroup>
         <RibbonGroup label={t('openGroup')}>
-          <RibbonButton icon="users" label={t('engineersList2')} onClick={() => open('/engineers')} disabled={!can('engineers.view')} />
-          <RibbonButton icon="list" tone="violet" label={t('bureausList2')} onClick={() => open('/bureaus')} disabled={!can('bureaus.view')} />
-          <RibbonButton icon="receipt" tone="green" label={t('todayReceipts2')} onClick={() => open('/payments')} />
+          <RibbonButton icon="users" label={t('rbEngineers')} onClick={() => open('/engineers')} disabled={!can('engineers.view')} />
+          <RibbonButton icon="list" tone="violet" label={t('rbBureaus')} onClick={() => open('/bureaus')} disabled={!can('bureaus.view')} />
+          <RibbonButton icon="receipt" tone="green" label={t('rbReceipts')} onClick={() => open('/payments')} />
         </RibbonGroup>
         <RibbonGroup label={t('reports')}>
-          <RibbonButton icon="chart" tone="amber" label={t('reportsSummary2')} onClick={() => open('/reports')} disabled={!can('reports.view')} />
+          <RibbonButton icon="chart" tone="amber" label={t('rbSummary')} onClick={() => open('/reports')} disabled={!can('reports.view')} />
           <RibbonColumn>
-            <RibbonSmall icon="calendar" tone="red" label={`${t('unpaidSubscriptions')} ${year}`} onClick={() => open('/reports')} />
-            <RibbonSmall icon="clock" label={t('activity')} onClick={() => open('/admin')} disabled={!can('activity.view')} />
+            <RibbonSmall icon="calendar" tone="red" label={`${t('rbUnpaidYear')} ${year}`} onClick={() => open('/reports')} />
+            <RibbonSmall icon="clock" label={t('rbActivity')} onClick={() => open('/admin')} disabled={!can('activity.view')} />
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('general')}>
-          <RibbonButton icon="refresh" label={t('refresh')} onClick={() => { summary.refetch(); income.refetch(); subs.refetch(); activity.refetch(); }} />
+          <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => { summary.refetch(); income.refetch(); subs.refetch(); activity.refetch(); }} />
         </RibbonGroup>
       </Ribbon>
 
