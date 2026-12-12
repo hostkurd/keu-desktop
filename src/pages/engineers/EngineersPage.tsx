@@ -176,12 +176,12 @@ export function EngineersPage() {
     <>
       <Ribbon>
         <RibbonGroup label={t('record')}>
-          <RibbonButton icon="userplus" label={t('new')} onClick={() => openEngineer('new')} disabled={!can('engineers.create')} shortcut="Ctrl+N" />
-          <RibbonButton icon="edit" label={t('openEdit2')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
-          <RibbonButton icon="trash" tone="red" label={t('delete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('engineers.delete')} shortcut="Del" />
+          <RibbonButton icon="userplus" label={t('rbAdd')} onClick={() => openEngineer('new')} disabled={!can('engineers.create')} shortcut="Ctrl+N" />
+          <RibbonButton icon="edit" label={t('rbEdit')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
+          <RibbonButton icon="trash" tone="red" label={t('rbDelete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('engineers.delete')} shortcut="Del" />
         </RibbonGroup>
         <RibbonGroup label={t('selectedEngineer')}>
-          <RibbonButton icon="money" tone="green" label={t('newPayment2')} onClick={() => open('/payments')} disabled={!chosen || !can('payments.engineers.create')} />
+          <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => open('/payments')} disabled={!chosen || !can('payments.engineers.create')} />
           <RibbonColumn>
             <RibbonSmall icon="copy" label={t('copyKeu')} onClick={() => chosen && navigator.clipboard.writeText(String(chosen.keu_id))} disabled={!chosen} />
             <RibbonSmall icon="copy" label={t('copyName')} onClick={() => chosen && navigator.clipboard.writeText(chosen.full_name)} disabled={!chosen} />
@@ -189,20 +189,20 @@ export function EngineersPage() {
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
-          <RibbonButton icon="refresh" label={t('refresh')} onClick={() => void list.refetch()} shortcut="F5" />
-          <RibbonButton icon="excel" tone="green" label={exporting ? t('loading') : t('exportExcel2')} onClick={askExport} disabled={exporting} />
+          <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => void list.refetch()} shortcut="F5" />
+          <RibbonButton icon="excel" tone="green" label={exporting ? t('loading') : t('rbExport')} onClick={askExport} disabled={exporting} />
         </RibbonGroup>
         <RibbonGroup label={t('view')}>
           <RibbonColumn>
-            <RibbonSmall icon="filter" tone="blue" label={t('filterPane')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
-            <RibbonSmall icon="eye" tone="blue" label={t('previewPane')} pressed={showPreview} onClick={() => setShowPreview(!showPreview)} />
+            <RibbonSmall icon="filter" tone="blue" label={t('rbFilters')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
+            <RibbonSmall icon="eye" tone="blue" label={t('rbPreview')} pressed={showPreview} onClick={() => setShowPreview(!showPreview)} />
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('lookups')}>
-          <RibbonButton icon="grad" tone="violet" label={t('fieldsAndSpecsShort')} onClick={() => openFields()} />
+          <RibbonButton icon="grad" tone="violet" label={t('rbFields')} onClick={() => openFields()} />
         </RibbonGroup>
         <RibbonGroup label={t('reports')}>
-          <RibbonButton icon="chart" tone="amber" label={t('engineersReport2')} onClick={() => open('/reports')} disabled={!can('reports.view')} />
+          <RibbonButton icon="chart" tone="amber" label={t('rbReport')} onClick={() => open('/reports')} disabled={!can('reports.view')} />
         </RibbonGroup>
       </Ribbon>
       <StatusText>{number(total)} {t('engineers')}{chosen ? ` · ${t('selected')}: ${chosen.keu_id}` : ''}</StatusText>

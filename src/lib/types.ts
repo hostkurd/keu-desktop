@@ -148,6 +148,8 @@ export type BureauRow = {
   phone: string | null;
   owner: EngineerRef | null;
   fields: number[];
+  /** Bureau fields with no current Head of Department. */
+  fields_without_head?: number[];
   subscription: SubscriptionBrief | null;
 };
 

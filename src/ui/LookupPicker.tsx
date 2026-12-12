@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Single } from '../lib/api';
@@ -123,7 +123,9 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
   const startAt = (list: string[]) => Math.max(0, q === '' ? list.indexOf(current || NONE) : 0);
   const [active, setActive] = useState(() => startAt(rows));
 
-  const pos = useDropdownPlacement(anchor, box, onClose);
+  // As wide as the field; a short list needs no search box.
+  const pos = useDropdownPlacement(anchor, box, onClose, 180);
+  const searchable = all.filter((e) => e.is_active).length > 8 || initialQuery !== '';
 
   // Scroll the highlighted row into view: only after keyboard moves, never on hover.
   const keyMove = useRef(true);
@@ -160,10 +162,22 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
     onPick(row === NONE ? '' : row);
   };
 
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); move(active + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); move(active - 1); }
+    else if (e.key === 'PageDown') { e.preventDefault(); move(active + 8); }
+    else if (e.key === 'PageUp') { e.preventDefault(); move(active - 8); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (rows[active] !== undefined) pick(rows[active]); else if (canAdd) void add(); }
+    else if (e.key === 'Tab') { onClose(false); }
+  };
+  // Without a search box the list takes the keys.
+  const placed = pos !== null;
+  useEffect(() => { if (placed && !searchable) listRef.current?.focus(); }, [placed, searchable]);
+
   if (!pos) return null;
   return createPortal(
     <div ref={box} className="dropdown" style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width, maxHeight: pos.maxHeight }} role="dialog" aria-label={label}>
-      <div className="dropdown-search">
+      {searchable && <div className="dropdown-search">
        <div className="search">
         <Icon name="search" size={15} />
         <input
@@ -178,18 +192,11 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
             keyMove.current = true;
             setActive(0);
           }}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowDown') { e.preventDefault(); move(active + 1); }
-            else if (e.key === 'ArrowUp') { e.preventDefault(); move(active - 1); }
-            else if (e.key === 'PageDown') { e.preventDefault(); move(active + 8); }
-            else if (e.key === 'PageUp') { e.preventDefault(); move(active - 8); }
-            else if (e.key === 'Enter') { e.preventDefault(); if (rows[active] !== undefined) pick(rows[active]); else if (canAdd) void add(); }
-            else if (e.key === 'Tab') { onClose(false); }
-          }}
+          onKeyDown={onKey}
         />
        </div>
-      </div>
-      <div ref={listRef} className="dropdown-list" role="listbox" aria-label={label}>
+      </div>}
+      <div ref={listRef} className="dropdown-list" role="listbox" aria-label={label} tabIndex={searchable ? undefined : -1} onKeyDown={searchable ? undefined : onKey}>
         {rows.length === 0 && <div className="dropdown-empty">{t('noResults')}</div>}
         {rows.map((row, i) => {
           const e = row === NONE ? null : entries.find((x) => String(x.id) === row);
@@ -209,7 +216,6 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
               {e ? (
                 <>
                   <span className="grow">{name(e)}</span>
-                  {e.name_en && <span className="muted small ltr">{e.name_en}</span>}
                   {!e.is_active && <span className="chip mute">{t('hidden')}</span>}
                 </>
               ) : (

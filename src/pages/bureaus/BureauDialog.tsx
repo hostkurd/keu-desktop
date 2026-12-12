@@ -271,7 +271,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
           <>
             {FORM_SECTIONS.map((s) => {
               const n = errorsIn(s.key);
-              const warn = s.key === 'owner' && ownerMissing;
+              const warn = (s.key === 'owner' && ownerMissing) || (s.key === 'fields' && !!b?.fields.some((f) => f.heads.length === 0));
               return (
                 <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)}
                   count={n > 0 ? <Chip tone="bad">{n}</Chip> : warn ? <Icon name="alert" size={14} className="c-amber" /> : s.key === 'fields' && values.fields.length > 0 ? <span className="muted small">{values.fields.length}</span> : undefined} />

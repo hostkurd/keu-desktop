@@ -36,7 +36,7 @@ export function HeadChip({ label }: { label?: string }) {
 export function FieldHeads({ field }: { field: BureauField }) {
   const { t } = useI18n();
   const heads = field.heads ?? [];
-  if (heads.length === 0) return <span className="muted">{t('noHead')}</span>;
+  if (heads.length === 0) return <span className="row c-amber" style={{ gap: 6 }}><Icon name="alert" size={14} />{t('noHead')}</span>;
   if (heads.length === 1) return <><HeadChip /><b>{heads[0].full_name}</b><span className="muted ltr small">KEU {heads[0].keu_id}</span></>;
   return (
     <span className="row c-amber" style={{ gap: 6, minWidth: 0 }} title={heads.map((h) => `${h.keu_id} · ${h.full_name}`).join('\n')}>
