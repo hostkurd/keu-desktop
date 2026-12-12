@@ -22,6 +22,7 @@ import { Icon } from '../../ui/Icon';
 import { Avatar, NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
 import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
 import { Highlight } from '../../ui/Highlight';
+import { FileManagerDialog } from '../documents/FileManager';
 import { SEARCH_SCOPES, exactKeu, searchParams, type SearchScope } from '../../lib/search';
 
 type View = 'all' | 'living' | 'deceased' | 'blacklisted';
@@ -37,6 +38,7 @@ export function EngineersPage() {
   const openFields = useFieldsDialog();
   const fees = useFees();
   const [history, setHistory] = useState<EngineerRow | null>(null);
+  const [docsFor, setDocsFor] = useState<EngineerRow | null>(null);
   const { t, number } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
@@ -167,6 +169,7 @@ export function EngineersPage() {
       { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => payments.newPayment({ engineer: { id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } } }), disabled: !can('payments.engineers.create') },
       { label: t('feeTitle'), icon: 'calendar', tone: 'blue', onSelect: () => fees.engineer({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('payments.engineers.view') },
       { label: t('feePromoteDots'), icon: 'promote', tone: 'green', onSelect: () => fees.promote({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('engineers.edit') || !can('payments.engineers.create') || e.deceased },
+      { label: t('documents'), icon: 'folder', tone: 'amber', onSelect: () => setDocsFor(e), disabled: !can('documents.view') },
       { label: t('bureauHistory'), icon: 'clock', tone: 'violet', onSelect: () => setHistory(e), disabled: !can('bureaus.view') },
       { separator: true },
       { label: t('copyKeu'), icon: 'copy', tone: 'gray', shortcut: 'Ctrl+C', onSelect: () => { void navigator.clipboard.writeText(String(e.keu_id)); toast(t('copied')); } },
@@ -303,6 +306,7 @@ export function EngineersPage() {
         </Pane>
       )}
 
+      {docsFor && <FileManagerDialog owner={{ owner: 'engineer', id: docsFor.id, name: docsFor.full_name, no: docsFor.keu_id }} onClose={() => setDocsFor(null)} />}
       {history && <BureauHistoryDialog engineerId={history.id} engineer={history} onClose={() => setHistory(null)} />}
       <Menu state={menu.state} onClose={menu.close} />
       {confirmExport && (

@@ -1,17 +1,19 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { ApiError, DEFAULT_SERVER, inTauri, request, serverUrl, setServerUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n, type Key } from '../lib/i18n';
-import { IDLE_LOCKS, PAGE_SIZES, TEXT_SIZES, useSettings } from '../lib/settings';
+import { IDLE_LOCKS, PAGE_SIZES, PHOTO_SIDES, SCAN_DPIS, TEXT_SIZES, useSettings } from '../lib/settings';
+import { canScan, listScanners, type Scanner } from './documents/docs';
 import { Button, Checkbox, Chip, Segmented, SelectField, TextField } from '../ui/controls';
 import { type IconName } from '../ui/Icon';
 import { Avatar, NavItem } from '../ui/layout';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
 import { APP_VERSION } from '../version';
 
-export type Section = 'general' | 'connection' | 'account' | 'about';
+export type Section = 'general' | 'files' | 'connection' | 'account' | 'about';
 const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key }[] = [
   { key: 'general', label: 'general', icon: 'gear', hint: 'settingsGeneralHint' },
+  { key: 'files', label: 'dmFilesSettings', icon: 'scanner', hint: 'dmFilesSettingsHint' },
   { key: 'connection', label: 'connection', icon: 'link', hint: 'settingsConnectionHint' },
   { key: 'account', label: 'myAccount', icon: 'user', hint: 'settingsAccountHint' },
   { key: 'about', label: 'about', icon: 'alert', hint: 'settingsAboutHint' },
@@ -55,6 +57,7 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
       <SideLayout nav={SECTIONS.map((s) => <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} />)}>
         <SectionTitle icon={current.icon} title={t(current.label)} hint={t(current.hint)} />
         {section === 'general' && <General />}
+        {section === 'files' && <FilesSettings />}
         {section === 'connection' && <Connection />}
         {section === 'account' && <Account />}
         {section === 'about' && <About />}
@@ -110,6 +113,54 @@ function General() {
       </Row>
       <Row title={t('resetSettings')} hint={t('resetSettingsHint')}>
         <Button icon="undo" onClick={() => { s.reset(); toast(t('saved')); }}>{t('reset')}</Button>
+      </Row>
+    </>
+  );
+}
+
+/** Scanner, camera and upload options of this computer. */
+function FilesSettings() {
+  const { t } = useI18n();
+  const s = useSettings();
+  const [scanners, setScanners] = useState<Scanner[] | null>(null);
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+  useEffect(() => {
+    if (canScan) listScanners().then(setScanners).catch(() => setScanners([]));
+    else setScanners([]);
+    // Camera names show once the app has had camera access (the camera dialog asks for it).
+    navigator.mediaDevices?.enumerateDevices().then((d) => setCameras(d.filter((x) => x.kind === 'videoinput'))).catch(() => {});
+  }, []);
+  return (
+    <>
+      <Row title={t('dmOnePdf')} hint={t('dmOnePdfHint')}>
+        <Checkbox label={t('on')} checked={s.onePdf} onValue={(v) => s.update({ onePdf: v })} />
+      </Row>
+      <Row title={t('dmDefaultScanner')} hint={canScan ? t('dmDefaultScannerHint') : t('dmScanDesktopOnly')}>
+        <div style={{ width: 260 }}>
+          <SelectField aria-label={t('dmDefaultScanner')} value={s.scannerId} onValue={(v) => s.update({ scannerId: v })} disabled={!scanners?.length}
+            options={scanners === null ? [{ value: s.scannerId, label: t('dmFindingScanners') }] : scanners.length ? [{ value: '', label: t('dmFirstScanner') }, ...scanners.map((x) => ({ value: x.id, label: x.name }))] : [{ value: '', label: t('dmNoScanner') }]} />
+        </div>
+      </Row>
+      <Row title={t('dmScanResolution')} hint={t('dmScanResolutionHint')}>
+        <div style={{ width: 140 }}>
+          <SelectField aria-label={t('dmScanResolution')} value={String(s.scanDpi)} onValue={(v) => s.update({ scanDpi: Number(v) })} options={SCAN_DPIS.map((d) => ({ value: String(d), label: `${d} dpi` }))} />
+        </div>
+      </Row>
+      <Row title={t('dmScanColour')}>
+        <div style={{ width: 280 }}>
+          <Segmented label={t('dmScanColour')} value={s.scanColor} onValue={(v) => s.update({ scanColor: v })} options={[{ value: 'color', label: t('dmColourColour') }, { value: 'gray', label: t('dmColourGrey') }, { value: 'bw', label: t('dmColourBw') }]} />
+        </div>
+      </Row>
+      <Row title={t('dmPhotoSize')} hint={t('dmPhotoSizeHint')}>
+        <div style={{ width: 200 }}>
+          <SelectField aria-label={t('dmPhotoSize')} value={String(s.photoMaxSide)} onValue={(v) => s.update({ photoMaxSide: Number(v) })} options={PHOTO_SIDES.map((n) => ({ value: String(n), label: n ? `${n} px` : t('dmOriginalSize') }))} />
+        </div>
+      </Row>
+      <Row title={t('dmCamera')} hint={t('dmCameraHint')}>
+        <div style={{ width: 260 }}>
+          <SelectField aria-label={t('dmCamera')} value={s.cameraId} onValue={(v) => s.update({ cameraId: v })}
+            options={[{ value: '', label: t('dmDefaultCamera') }, ...cameras.filter((c) => c.deviceId).map((c, i) => ({ value: c.deviceId, label: c.label || `${t('dmCamera')} ${i + 1}` }))]} />
+        </div>
       </Row>
     </>
   );

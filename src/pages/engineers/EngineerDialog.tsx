@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { DocumentsSection } from '../documents/FileManager';
 import { useI18n, type Key } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
@@ -87,7 +88,7 @@ function toPayload(v: Values): Record<string, unknown> {
 
 /* ---- Sections ----------------------------------------------------------- */
 
-export type Section = 'general' | 'personal' | 'education' | 'contact' | 'membership' | 'payments';
+export type Section = 'general' | 'personal' | 'education' | 'contact' | 'membership' | 'payments' | 'documents';
 
 const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key; fields: (keyof Values)[] }[] = [
   { key: 'general', label: 'general', icon: 'idcard', hint: 'generalHint', fields: ['keu_id', 'first_name', 'second_name', 'third_name', 'last_name', 'gender', 'branch_id'] },
@@ -286,18 +287,16 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
     >
       <SideLayout
         mainRef={mainRef}
+        fill={section === 'documents' && !!e}
         nav={
           <>
             {SECTIONS.map((s) => {
               const n = errorsIn(s.key);
               return <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} count={n > 0 ? <Chip tone="bad">{n}</Chip> : undefined} />;
             })}
-            {!isNew && can('payments.engineers.view') && (
-              <>
-                <div className="nav-sep" />
-                <NavItem icon="money" label={t('payments')} active={section === 'payments'} onClick={() => setSection('payments')} />
-              </>
-            )}
+            {!isNew && (can('payments.engineers.view') || can('documents.view')) && <div className="nav-sep" />}
+            {!isNew && can('payments.engineers.view') && <NavItem icon="money" label={t('payments')} active={section === 'payments'} onClick={() => setSection('payments')} />}
+            {!isNew && can('documents.view') && <NavItem icon="folder" label={t('documents')} active={section === 'documents'} onClick={() => setSection('documents')} />}
           </>
         }
       >
@@ -305,6 +304,11 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
           <div className="empty"><Spinner size={24} /></div>
         ) : engineer.error ? (
           <div className="empty">{engineer.error.message}</div>
+        ) : section === 'documents' && e ? (
+          <>
+            <SectionTitle icon="folder" title={t('documents')} hint={t('dmEngineerDocsHint')} />
+            <DocumentsSection owner={{ owner: 'engineer', id: e.id, name: e.full_name, no: e.keu_id }} />
+          </>
         ) : section === 'payments' ? (
           <>
             <SectionTitle icon="money" title={t('payments')} hint={t('paymentsHint')} />

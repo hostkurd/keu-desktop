@@ -14,7 +14,8 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
 import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, Menu, SectionTitle, SideLayout, useMenu, useToast } from '../../ui/popups';
-import { Bar, DocumentsGrid, Framed, PaymentsList, Stat } from '../bureaus/BureauParts';
+import { Bar, Framed, PaymentsList, Stat } from '../bureaus/BureauParts';
+import { DocumentsSection } from '../documents/FileManager';
 
 /* ---- Opening the dialog from anywhere ----------------------------------- */
 
@@ -244,7 +245,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
               <PaymentsList queryKey={['project', projectId, 'payments']} showYear={false}
                 load={() => api.get<Page<Payment>>('/payments', { payer: 'bureau', 'filter[project_id]': projectId, per_page: 200, sort: '-paid_on' })} />
             )}
-            {section === 'documents' && <DocumentsGrid owner="project" id={projectId} />}
+            {section === 'documents' && p && <DocumentsSection owner={{ owner: 'project', id: projectId, name: p.name, no: projectId }} />}
           </>
         ) : (
           <>

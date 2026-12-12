@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, api, inTauri, type Page, type Single } from '../../lib/api';
+import { ApiError, api, type Page, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
@@ -9,12 +9,12 @@ import { priceFor, usePrices } from '../../lib/prices';
 import { useDocs } from '../../shell/docs';
 import { useProjectDialog } from '../projects/ProjectDialog';
 import { TaxChip } from '../projects/ProjectsPage';
-import type { Bureau, BureauMember, DocumentRow, Payment, ProjectRow, Subscription } from '../../lib/types';
+import type { Bureau, BureauMember, Payment, ProjectRow, Subscription } from '../../lib/types';
 import { RoleCell, WorkTimeCell } from './members';
 import { useMembersManager } from './MembersManager';
 import { Button, Chip, Empty, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
-import { Icon, type IconName } from '../../ui/Icon';
+import { Icon } from '../../ui/Icon';
 import { Dialog, useToast } from '../../ui/popups';
 
 
@@ -275,65 +275,4 @@ export function PaymentsList({ queryKey, load, showYear = true }: { queryKey: un
   const rows = data.data?.data ?? [];
   if (rows.length === 0) return <Empty>{t('noPayments')}</Empty>;
   return <Framed><DataTable columns={columns} rows={rows} rowKey={(p) => p.id} dim={(p) => p.voided} label={t('payments')} /></Framed>;
-}
-
-function docIcon(d: DocumentRow): { icon: IconName; tone: string } {
-  if (d.mime_type === 'application/pdf' || d.original_name.toLowerCase().endsWith('.pdf')) return { icon: 'pdf', tone: 'c-red' };
-  if (d.mime_type?.startsWith('image/')) return { icon: 'camera', tone: 'c-blue' };
-  return { icon: 'doc', tone: 'c-gray' };
-}
-
-export function BureauDocuments({ bureauId }: { bureauId: number }) {
-  return <DocumentsGrid owner="bureau" id={bureauId} />;
-}
-
-/** The files of a bureau or project, as cards; a click opens the file through a signed link. */
-export function DocumentsGrid({ owner, id }: { owner: 'bureau' | 'project'; id: number }) {
-  const { t } = useI18n();
-  const { can } = useAuth();
-  const toast = useToast();
-  const [q, setQ] = useState('');
-  const data = useQuery({
-    queryKey: [owner, id, 'documents'],
-    queryFn: () => api.get<Page<DocumentRow>>('/documents', { [`${owner}_id`]: id, per_page: 200 }),
-  });
-  const all = data.data?.data ?? [];
-  const rows = q ? all.filter((d) => `${d.title ?? ''} ${d.original_name} ${d.note ?? ''}`.includes(q)) : all;
-
-  const openDoc = async (d: DocumentRow) => {
-    try {
-      const r = await api.get<Single<{ url: string }>>(`/documents/${d.id}/download`);
-      if (inTauri) {
-        const { openUrl } = await import('../../lib/open');
-        await openUrl(r.data.url);
-      } else window.open(r.data.url, '_blank');
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
-    }
-  };
-
-  return (
-    <>
-      <Bar>
-        <Button icon="upload" variant="primary" disabled={!can('documents.upload')} title={t('comingNext')}>{t('uploadFiles')}</Button>
-        <span className="grow" />
-        <div className="search" style={{ width: 240 }}><Icon name="search" size={15} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} /></div>
-        <span className="muted small">{data.data?.meta.total ?? 0} {t('filesWord')}</span>
-      </Bar>
-      {data.isLoading ? <Spinner /> : rows.length === 0 ? <Empty>{t('noDocuments')}</Empty> : (
-        <div className="doc-grid">
-          {rows.map((d) => {
-            const ic = docIcon(d);
-            return (
-              <button key={d.id} type="button" className="doc-card" onDoubleClick={() => void openDoc(d)} onClick={() => void openDoc(d)} title={d.original_name}>
-                <Icon name={ic.icon} size={28} className={ic.tone} />
-                <span className="doc-name">{d.title || d.original_name}</span>
-                <span className="muted small ltr">{d.created_at.slice(0, 10)}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </>
-  );
 }

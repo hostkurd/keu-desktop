@@ -12,12 +12,27 @@ export type Settings = {
   textSize: number;
   /** Sign out after this many minutes without use; 0 = never. */
   idleLock: number;
+  /** A scan or photo set of several pages is saved as one PDF (off: an image per page). */
+  onePdf: boolean;
+  /** Scanner (WIA device id) and camera (device id) chosen last; '' = the first one. */
+  scannerId: string;
+  cameraId: string;
+  scanSource: 'feeder' | 'glass';
+  scanColor: 'color' | 'gray' | 'bw';
+  scanDpi: number;
+  /** Photos are made smaller to this long side before upload, in pixels; 0 = original size. */
+  photoMaxSide: number;
 };
 
-const DEFAULTS: Settings = { ribbonCollapsed: false, pageSize: 50, confirmUnsaved: true, textSize: 100, idleLock: 30 };
+const DEFAULTS: Settings = {
+  ribbonCollapsed: false, pageSize: 50, confirmUnsaved: true, textSize: 100, idleLock: 30,
+  onePdf: true, scannerId: '', cameraId: '', scanSource: 'feeder', scanColor: 'gray', scanDpi: 200, photoMaxSide: 2000,
+};
 export const PAGE_SIZES = [25, 50, 100, 200];
 export const TEXT_SIZES = [90, 100, 110, 125];
 export const IDLE_LOCKS = [0, 15, 30, 60, 120];
+export const SCAN_DPIS = [150, 200, 300];
+export const PHOTO_SIDES = [0, 2500, 2000, 1600];
 
 function load(): Settings {
   try {
@@ -28,6 +43,10 @@ function load(): Settings {
     if (!PAGE_SIZES.includes(out.pageSize)) out.pageSize = DEFAULTS.pageSize;
     if (!TEXT_SIZES.includes(out.textSize)) out.textSize = DEFAULTS.textSize;
     if (!IDLE_LOCKS.includes(out.idleLock)) out.idleLock = DEFAULTS.idleLock;
+    if (!SCAN_DPIS.includes(out.scanDpi)) out.scanDpi = DEFAULTS.scanDpi;
+    if (!PHOTO_SIDES.includes(out.photoMaxSide)) out.photoMaxSide = DEFAULTS.photoMaxSide;
+    if (!['feeder', 'glass'].includes(out.scanSource)) out.scanSource = DEFAULTS.scanSource;
+    if (!['color', 'gray', 'bw'].includes(out.scanColor)) out.scanColor = DEFAULTS.scanColor;
     return out;
   } catch {
     return DEFAULTS;
