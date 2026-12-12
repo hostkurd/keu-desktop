@@ -154,6 +154,7 @@ export function useMemberActions() {
             } catch (e) { showError(e); }
           })()}>{t('delete')}</Button></>}>
           <MemberCard m={pending.member} />
+          {pending.member.is_head && pending.member.current && <HeadWarning m={pending.member} />}
           <p style={{ margin: '12px 0 0' }}>{t('removeMemberText')}</p>
         </Dialog>
       )}
@@ -216,6 +217,22 @@ function RoleChoice({ title, icon, member, text, confirm, onConfirm, onClose }: 
   );
 }
 
+/** Shown before a current Head of Department is removed: the field loses its head. */
+function HeadWarning({ m }: { m: BureauMember }) {
+  const { t } = useI18n();
+  const lookups = useLookups();
+  const field = lookups.label('fields', m.engineer?.field_id);
+  return (
+    <div className="warn-box" role="alert">
+      <Icon name="alert" size={18} />
+      <div>
+        <b>{t('removeHeadTitle')}{field ? ` (${field})` : ''}</b>
+        <div>{t('removeHeadText')}</div>
+      </div>
+    </div>
+  );
+}
+
 function EndDialog({ m, onConfirm, onClose }: { m: BureauMember; onConfirm: (left: string, note: string) => Promise<boolean>; onClose: () => void }) {
   const { t } = useI18n();
   const [left, setLeft] = useState(today());
@@ -230,6 +247,7 @@ function EndDialog({ m, onConfirm, onClose }: { m: BureauMember; onConfirm: (lef
           setBusy(false);
         })()}>{t('endMembership')}</Button></>}>
       <MemberCard m={m} />
+      {m.is_head && m.current && <HeadWarning m={m} />}
       <p className="muted small" style={{ margin: '10px 0 12px' }}>{t('endMembershipText')}</p>
       <div className="form-grid cols-2">
         <DateField label={t('leavingDate')} required value={left} onValue={setLeft} />

@@ -41,11 +41,13 @@ export function useEscapeLayer(onEscape: () => void, enabled = true) {
   }, [enabled]);
 }
 
-export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, height, bare, closeOnOverlay = true, onKeyDown, onClose, footer, children }: {
+export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, height, large, bare, closeOnOverlay = true, onKeyDown, onClose, footer, children }: {
   title: ReactNode; subtitle?: ReactNode; icon?: IconName; iconTone?: 'blue' | 'green' | 'red' | 'violet' | 'amber';
   width?: number;
   /** A fixed height (kept inside the window); the body scrolls. */
   height?: number;
+  /** Use almost the whole window (big managers); width and height are ignored. */
+  large?: boolean;
   /** No padding in the body: for dialogs with their own layout (side navigation). */
   bare?: boolean;
   /** Close on a click outside the dialog. Off for forms, so a stray click loses nothing. */
@@ -64,7 +66,7 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
   const tones = { blue: ['#e7f0fb', '#0b5cad'], green: ['#e6f4ea', '#1f7a3a'], red: ['#fdeceb', '#b42318'], violet: ['#f1ecfb', '#6941c6'], amber: ['#fff1e3', '#b54708'] };
   return createPortal(
     <div className="overlay" onMouseDown={(e) => closeOnOverlay && e.target === e.currentTarget && onClose()}>
-      <div ref={box} className="dialog" role="dialog" aria-modal="true" style={{ width, height }} onKeyDown={onKeyDown}>
+      <div ref={box} className={large ? 'dialog large' : 'dialog'} role="dialog" aria-modal="true" style={large ? undefined : { width, height }} onKeyDown={onKeyDown}>
         <div className="dialog-head">
           {icon && (
             <span style={{ width: 34, height: 34, borderRadius: 8, background: tones[iconTone][0], color: tones[iconTone][1], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>

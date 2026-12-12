@@ -161,7 +161,7 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
           <span className="muted">· {lookups.label('bureau-types', b.type_id)}</span>
         </span>
       )}
-      icon="users" iconTone="violet" width={1240} height={740} bare closeOnOverlay={false} onClose={onClose}
+      icon="users" iconTone="violet" large bare closeOnOverlay={false} onClose={onClose}
       footer={<>
         <span className="muted small">{t('savedRightAway')}</span>
         <span className="grow" />
@@ -207,18 +207,7 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
 
             <div className="row" style={{ gap: 8, margin: '12px 0 10px', flexWrap: 'wrap' }}>
               <Button icon="userplus" variant="primary" disabled={!manage} onClick={() => actions.edit(null, b ? { id: b.id, keu_id: b.keu_id, name: b.name } : null)}>{t('addMember')}</Button>
-              <span className="tb-sep" />
-              {chosen?.is_head
-                ? <Button icon="demote" disabled={!live} onClick={() => chosen && actions.demote(chosen)}>{t('demoteHeadShort')}</Button>
-                : <Button icon="crown" disabled={!live} onClick={() => chosen && actions.promote(chosen)}>{t('promoteHeadShort')}</Button>}
-              <div className="seg" role="radiogroup" aria-label={t('workTime')}>
-                {workTimes.map((w) => (
-                  <button key={w.id} type="button" role="radio" aria-checked={chosen?.work_time_id === w.id} className={chosen?.work_time_id === w.id ? 'on' : ''}
-                    disabled={!live} onClick={() => chosen && chosen.work_time_id !== w.id && actions.workTime(chosen, w.id)}>{name(w)}</button>
-                ))}
-              </div>
               <Button icon="leave" disabled={!live} onClick={() => chosen && actions.end(chosen)}>{t('endMembership')}</Button>
-              <Button icon="edit" disabled={!chosen} onClick={() => chosen && actions.edit(chosen)}>{t('edit')}</Button>
               <span className="grow" />
               <div className="search" style={{ width: 210 }}><Icon name="search" size={15} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} /></div>
             </div>
