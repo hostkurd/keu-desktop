@@ -327,7 +327,7 @@ function Preview({ p, canVoid, onReceipt, onVoid, onPayer }: { p: Payment; canVo
     [t('payPayer'), <button type="button" className="linkish" onClick={onPayer}><span className="ltr">{p.payer_no}</span> · {p.payer_name}</button>],
     [t('type'), typeName(p)],
     ...(p.project_name ? [[t('project'), p.project_name] as [string, ReactNode]] : []),
-    ...(p.for_year && !p.project_name ? [[t('forYear'), `${p.for_year}${p.installment_no ? ` · ${t('payInst')} ${p.installment_no}` : ''}`] as [string, ReactNode]] : []),
+    ...(p.for_year && !p.project_name ? [[t('forYear'), `${p.years && p.years.length > 1 ? p.years.join(', ') : p.for_year}${p.installment_no ? ` · ${t('payInst')} ${p.installment_no}` : ''}`] as [string, ReactNode]] : []),
     [t('paidOn'), <span className="ltr">{p.paid_on}</span>],
     [t('payRecordedAt'), <span className="ltr">{p.created_at?.slice(0, 16)}</span>],
     [t('payRecordedBy'), p.created_by_name ?? t('payUnknownUser')],

@@ -8,6 +8,7 @@ import { usePayments } from '../payments/PaymentDialog';
 import { useLookups } from '../../lib/lookups';
 import type { Engineer, EngineerRow, Membership, Payment } from '../../lib/types';
 import { useFieldsDialog } from '../FieldsDialog';
+import { useFees } from '../fees/EngineerFees';
 import { BureauHistoryDialog } from '../bureaus/BureauHistory';
 import { useEngineerDialog } from './EngineerDialog';
 import { useSettings } from '../../lib/settings';
@@ -28,6 +29,7 @@ const NO_FILTERS: Filters = { branch: '', field: '', rank: '', gender: '' };
 export function EngineersPage() {
   const payments = usePayments();
   const openFields = useFieldsDialog();
+  const fees = useFees();
   const [history, setHistory] = useState<EngineerRow | null>(null);
   const { t, number } = useI18n();
   const { can } = useAuth();
@@ -148,6 +150,8 @@ export function EngineersPage() {
     items: [
       { label: can('engineers.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(e) },
       { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => payments.newPayment({ engineer: { id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } } }), disabled: !can('payments.engineers.create') },
+      { label: t('feeTitle'), icon: 'calendar', tone: 'blue', onSelect: () => fees.engineer({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('payments.engineers.view') },
+      { label: t('feePromoteDots'), icon: 'promote', tone: 'green', onSelect: () => fees.promote({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('engineers.edit') || !can('payments.engineers.create') || e.deceased },
       { label: t('bureauHistory'), icon: 'clock', tone: 'violet', onSelect: () => setHistory(e), disabled: !can('bureaus.view') },
       { separator: true },
       { label: t('copyKeu'), icon: 'copy', tone: 'gray', shortcut: 'Ctrl+C', onSelect: () => { void navigator.clipboard.writeText(String(e.keu_id)); toast(t('copied')); } },
@@ -184,6 +188,8 @@ export function EngineersPage() {
         </RibbonGroup>
         <RibbonGroup label={t('selectedEngineer')}>
           <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => chosen && payments.newPayment({ engineer: { id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } } })} disabled={!chosen || !can('payments.engineers.create')} />
+          <RibbonButton icon="calendar" tone="blue" label={t('rbFees')} onClick={() => chosen && fees.engineer({ id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } })} disabled={!chosen || !can('payments.engineers.view')} />
+          <RibbonButton icon="promote" tone="green" label={t('rbPromote')} onClick={() => chosen && fees.promote({ id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } })} disabled={!chosen || chosen.deceased || !can('engineers.edit') || !can('payments.engineers.create')} />
           <RibbonColumn>
             <RibbonSmall icon="copy" label={t('copyKeu')} onClick={() => chosen && navigator.clipboard.writeText(String(chosen.keu_id))} disabled={!chosen} />
             <RibbonSmall icon="copy" label={t('copyName')} onClick={() => chosen && navigator.clipboard.writeText(chosen.full_name)} disabled={!chosen} />
@@ -202,9 +208,11 @@ export function EngineersPage() {
         </RibbonGroup>
         <RibbonGroup label={t('lookups')}>
           <RibbonButton icon="grad" tone="violet" label={t('rbFields')} onClick={() => openFields()} />
+          <RibbonButton icon="money" tone="green" label={t('rbPrices')} onClick={() => fees.prices()} />
         </RibbonGroup>
         <RibbonGroup label={t('reports')}>
           <RibbonButton icon="chart" tone="amber" label={t('rbReport')} onClick={() => open('/reports')} disabled={!can('reports.view')} />
+          <RibbonButton icon="users" tone="red" label={t('rbOwing')} onClick={() => fees.owing()} disabled={!can('payments.engineers.view')} />
         </RibbonGroup>
       </Ribbon>
       <StatusText>{number(total)} {t('engineers')}{chosen ? ` · ${t('selected')}: ${chosen.keu_id}` : ''}</StatusText>

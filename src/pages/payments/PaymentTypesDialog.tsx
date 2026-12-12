@@ -69,9 +69,10 @@ export function PaymentTypesDialog({ first = 'engineer', onClose }: { first?: Si
       <span className="row" style={{ gap: 8, minWidth: 0 }}>
         <Icon name="tag" size={14} className="c-blue" />
         <span>{name(e)}</span>
+        {e.system_key && <Chip tone="info">{t('paySystemType')}</Chip>}
       </span>
     ) },
-    { key: 'amount', label: t('payDefaultAmount'), width: '30%', render: (e) => (e.default_amount ? <b className="ltr">{money(e.default_amount, e.default_currency ?? undefined)}</b> : <span className="muted">{t('payNoDefault')}</span>) },
+    { key: 'amount', label: t('payDefaultAmount'), width: '30%', render: (e) => (e.system_key ? <span className="muted">{t('feeByRank')}</span> : e.default_amount ? <b className="ltr">{money(e.default_amount, e.default_currency ?? undefined)}</b> : <span className="muted">{t('payNoDefault')}</span>) },
     { key: 'state', label: t('status'), width: '24%', render: (e) => (e.is_active ? <Chip tone="ok">{t('active')}</Chip> : <Chip tone="mute">{t('inactiveEntry')}</Chip>) },
   ];
 
@@ -104,7 +105,7 @@ export function PaymentTypesDialog({ first = 'engineer', onClose }: { first?: Si
               onOpen={(e) => manage && setEditing({ entry: e })}
               onContextMenu={(e, x, y) => menu.open({ x, y, head: name(e), items: [
                 { label: t('edit'), icon: 'edit', disabled: !manage, onSelect: () => setEditing({ entry: e }) },
-                { label: e.is_active ? t('switchOff') : t('switchOn'), icon: e.is_active ? 'pause' : 'check', disabled: !manage, onSelect: () => void toggle(e) },
+                { label: e.is_active ? t('switchOff') : t('switchOn'), icon: e.is_active ? 'pause' : 'check', disabled: !manage || !!e.system_key, onSelect: () => void toggle(e) },
               ] })} />
           </div>
         )}
@@ -174,12 +175,14 @@ function TypeDialog({ entry, side, onSaved, onClose }: { entry: LookupEntry | nu
             { value: 'project', label: <><Icon name="home" size={15} />{t('payProjectType')}</> },
           ], setAppliesTo)}
         </Field>
+{!entry?.system_key && <>
         <TextField label={t('payDefaultAmount')} ltr className="amount-input" inputMode="decimal" value={amount} error={errors.default_amount}
           placeholder={t('payNoDefault')} onValue={(x) => setAmount(formatAmount(x))} />
         <Field label={t('currency')} error={errors.default_currency}>
           {() => seg(t('currency'), currency, [{ value: 'IQD', label: 'IQD' }, { value: 'USD', label: 'USD' }], setCurrency)}
         </Field>
         <div className="span-2 muted small" style={{ marginTop: -6 }}>{t('payDefaultHint')}</div>
+</>}
         <TextField label={t('sortOrder')} value={sort} onValue={(v) => setSort(v.replace(/[^\d-]/g, ''))} error={errors.sort_order} ltr />
       </div>
     </Dialog>

@@ -24,6 +24,8 @@ export type LookupEntry = Named & {
   /** payment-types: amount filled in on a new payment (2-decimal string), and its currency. */
   default_amount?: string | null;
   default_currency?: 'IQD' | 'USD' | null;
+  /** payment-types kept by the app: engineer_yearly, engineer_promotion. */
+  system_key?: string | null;
   /** The id in the old system, for entries copied from it. */
   legacy_id?: number | null;
 };
@@ -125,6 +127,8 @@ export type Payment = {
   project_name: string | null;
   created_by_name: string | null;
   voided_by_name: string | null;
+  /** Engineer yearly fee: the years this payment paid. */
+  years?: number[] | null;
 };
 
 type CurrencySum = { currency: 'IQD' | 'USD'; total: string; count: number };

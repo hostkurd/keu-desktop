@@ -57,7 +57,8 @@ export function usePaymentDetail() {
   return (p: Payment): string => {
     if (p.project_name) return p.project_name;
     const parts: string[] = [];
-    if (p.for_year) parts.push(String(p.for_year));
+    if (p.years && p.years.length > 1) parts.push(p.years.join(', '));
+    else if (p.for_year) parts.push(String(p.for_year));
     if (p.installment_no) parts.push(`${t('payInst')} ${p.installment_no}`);
     return parts.join(' · ');
   };
