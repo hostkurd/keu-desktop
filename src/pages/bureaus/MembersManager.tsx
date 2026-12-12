@@ -5,13 +5,13 @@ import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import type { Bureau, BureauMember } from '../../lib/types';
-import { Button, Chip, SelectField, Spinner } from '../../ui/controls';
+import { Button, Chip, Spinner } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Dialog, Menu, useMenu } from '../../ui/popups';
 import { useEngineerDialog } from '../engineers/EngineerDialog';
 import { BureauHistoryDialog } from './BureauHistory';
-import { HeadChip, RoleCell, WorkTimeCell, useMemberActions } from './members';
+import { ChooseHead, FieldHeads, RoleCell, WorkTimeCell, useMemberActions } from './members';
 
 /**
  * Manage the engineers of one bureau: a modal dialog opened from the bureau
@@ -161,7 +161,7 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
           <span className="muted">· {lookups.label('bureau-types', b.type_id)}</span>
         </span>
       )}
-      icon="users" iconTone="violet" width={1240} height={740} bare closeOnOverlay={false} onClose={onClose}
+      icon="users" iconTone="violet" large bare closeOnOverlay={false} onClose={onClose}
       footer={<>
         <span className="muted small">{t('savedRightAway')}</span>
         <span className="grow" />
@@ -180,7 +180,8 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
           `f${f.field_id}`, 'grad', lookups.label('fields', f.field_id),
           current.filter((m) => m.engineer?.field_id === f.field_id).length,
           view.kind === 'field' && view.id === f.field_id, () => setView({ kind: 'field', id: f.field_id }),
-          f.head_engineer ? <><Icon name="crown" size={11} className="c-amber" /> {f.head_engineer.full_name}</> : t('noHead'),
+          f.heads.length === 1 ? <><Icon name="crown" size={11} className="c-amber" /> {f.heads[0].full_name}</>
+            : f.heads.length > 1 ? <span className="c-amber">{t('warnTwoHeads')}</span> : t('noHead'),
         ))}
         {others.length > 0 && nav('other', 'alert', t('otherFields'), others.length, view.kind === 'other', () => setView({ kind: 'other' }), t('otherFieldsHint'), 'c-amber')}
       </nav>
@@ -190,7 +191,7 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
           <>
             <div className="mm-stats">
               <MiniStat icon="users" label={t('currentMembers')} value={number(current.length)} />
-              <MiniStat icon="crown" tone="c-amber" label={t('headsOnly')} value={`${number(b?.fields.filter((f) => f.head_engineer_id).length ?? 0)} / ${number(b?.fields.length ?? 0)}`} />
+              <MiniStat icon="crown" tone="c-amber" label={t('headsOnly')} value={`${number(b?.fields.filter((f) => f.heads.length > 0).length ?? 0)} / ${number(b?.fields.length ?? 0)}`} />
               <MiniStat icon="clock" label={workTimes.map((w) => name(w)).join(' / ')} value={workTimes.map((w) => number(current.filter((m) => m.work_time_id === w.id).length)).join(' / ')} />
               <MiniStat icon="alert" tone={attention.length ? 'c-amber' : undefined} label={t('needsAttention')} value={number(attention.length)} />
             </div>
@@ -200,32 +201,21 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
                 <Icon name="grad" size={18} className="c-blue" />
                 <b>{lookups.label('fields', fieldRow.field_id)}</b>
                 <span className="grow" />
-                {fieldRow.head_engineer ? <><HeadChip /><b>{fieldRow.head_engineer.full_name}</b><span className="muted ltr small">KEU {fieldRow.head_engineer.keu_id}</span></> : <span className="muted">{t('noHead')}</span>}
-                <Button icon="crown" disabled={!manage} onClick={() => setChoosingHead(fieldRow.field_id)}>{fieldRow.head_engineer ? t('changeHead') : t('chooseHead')}</Button>
+                <FieldHeads field={fieldRow} />
+                <Button icon="crown" disabled={!manage} onClick={() => setChoosingHead(fieldRow.field_id)}>{fieldRow.heads.length ? t('changeHead') : t('chooseHead')}</Button>
               </div>
             )}
 
             <div className="row" style={{ gap: 8, margin: '12px 0 10px', flexWrap: 'wrap' }}>
               <Button icon="userplus" variant="primary" disabled={!manage} onClick={() => actions.edit(null, b ? { id: b.id, keu_id: b.keu_id, name: b.name } : null)}>{t('addMember')}</Button>
-              <span className="tb-sep" />
-              {chosen?.is_head
-                ? <Button icon="demote" disabled={!live} onClick={() => chosen && actions.demote(chosen)}>{t('demoteHeadShort')}</Button>
-                : <Button icon="crown" disabled={!live} onClick={() => chosen && actions.promote(chosen)}>{t('promoteHeadShort')}</Button>}
-              <div className="seg" role="radiogroup" aria-label={t('workTime')}>
-                {workTimes.map((w) => (
-                  <button key={w.id} type="button" role="radio" aria-checked={chosen?.work_time_id === w.id} className={chosen?.work_time_id === w.id ? 'on' : ''}
-                    disabled={!live} onClick={() => chosen && chosen.work_time_id !== w.id && actions.workTime(chosen, w.id)}>{name(w)}</button>
-                ))}
-              </div>
               <Button icon="leave" disabled={!live} onClick={() => chosen && actions.end(chosen)}>{t('endMembership')}</Button>
-              <Button icon="edit" disabled={!chosen} onClick={() => chosen && actions.edit(chosen)}>{t('edit')}</Button>
               <span className="grow" />
+              <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{viewTitle} · {number(rows.length)}</span>
               <div className="search" style={{ width: 210 }}><Icon name="search" size={15} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('search')} /></div>
             </div>
 
             <div className="row grow" style={{ gap: 14, minHeight: 0, alignItems: 'stretch' }}>
               <div className="col grow" style={{ minWidth: 0, minHeight: 0 }}>
-                <div className="small muted" style={{ marginBottom: 6 }}>{viewTitle} · {number(rows.length)}</div>
                 <div style={{ display: 'flex', flex: '1 1 auto', minHeight: 0, border: '1px solid var(--line-2)', borderRadius: 8, overflow: 'hidden' }}>
                   <DataTable columns={columns} rows={rows} rowKey={(m) => m.id} label={t('members')} dim={(m) => !m.current}
                     selected={selected} onSelect={(m) => setSelected(m.id)} onOpen={(m) => actions.edit(m)}
@@ -245,10 +235,11 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
       <Menu state={menu.state} onClose={menu.close} />
       {actions.dialogs}
       {history && <BureauHistoryDialog engineerId={history.engineer_id} engineer={history.engineer} onClose={() => setHistory(null)} />}
-      {choosingHead !== null && (
-        <ChooseHead fieldId={choosingHead} members={current.filter((m) => m.engineer?.field_id === choosingHead && !m.is_head)}
-          onPick={(m) => { setChoosingHead(null); setSelected(m.id); actions.promote(m); }} onClose={() => setChoosingHead(null)} />
-      )}
+      {choosingHead !== null && b && (() => {
+        const field = b.fields.find((f) => f.field_id === choosingHead);
+        return field && <ChooseHead field={field} members={current}
+          onPick={(m) => { setChoosingHead(null); setSelected(m.id); void actions.promote(m); }} onClose={() => setChoosingHead(null)} />;
+      })()}
     </Dialog>
   );
 }
@@ -281,12 +272,14 @@ function Details({ m, warnings, onEngineer, onHistory }: { m: BureauMember; warn
   ];
   return (
     <aside className="mm-details">
-      <div className="col" style={{ alignItems: 'center', gap: 6, paddingBottom: 12, borderBottom: '1px solid var(--line-2)' }}>
-        <span className={`avatar ${m.is_head ? 'head' : ''}`} style={{ width: 52, height: 52, fontSize: 20 }}>{e?.full_name.slice(0, 1)}</span>
-        <b style={{ textAlign: 'center' }}>{e?.full_name}</b>
-        <span className="muted small ltr">KEU {e?.keu_id}</span>
+      <div className="row" style={{ gap: 10, paddingBottom: 10, borderBottom: '1px solid var(--line-2)' }}>
+        <span className={`avatar ${m.is_head ? 'head' : ''}`} style={{ width: 40, height: 40, fontSize: 17, flexShrink: 0 }}>{e?.full_name.slice(0, 1)}</span>
+        <div className="col" style={{ gap: 2, minWidth: 0 }}>
+          <b>{e?.full_name}</b>
+          <span className="muted small ltr" style={{ alignSelf: 'flex-start' }}>KEU {e?.keu_id}</span>
+        </div>
       </div>
-      <dl style={{ margin: 0, padding: '10px 0', display: 'grid', gridTemplateColumns: '82px minmax(0, 1fr)', gap: '8px 8px', fontSize: 12.5 }}>
+      <dl style={{ margin: 0, padding: '8px 0', display: 'grid', gridTemplateColumns: '82px minmax(0, 1fr)', gap: '6px 8px', fontSize: 12.5 }}>
         {facts.map(([k, v]) => (
           <div key={k} style={{ display: 'contents' }}>
             <dt className="muted">{k}</dt>
@@ -306,21 +299,5 @@ function Details({ m, warnings, onEngineer, onHistory }: { m: BureauMember; warn
         <Button icon="user" onClick={onEngineer}>{t('openEngineer')}</Button>
       </div>
     </aside>
-  );
-}
-
-function ChooseHead({ fieldId, members, onPick, onClose }: { fieldId: number; members: BureauMember[]; onPick: (m: BureauMember) => void; onClose: () => void }) {
-  const { t } = useI18n();
-  const lookups = useLookups();
-  const [id, setId] = useState(members[0] ? String(members[0].id) : '');
-  return (
-    <Dialog title={`${t('chooseHead')} · ${lookups.label('fields', fieldId)}`} icon="crown" iconTone="amber" width={460} onClose={onClose}
-      footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button>
-        <Button variant="primary" icon="check" disabled={!id} onClick={() => { const m = members.find((x) => String(x.id) === id); if (m) onPick(m); }}>{t('promoteHead')}</Button></>}>
-      {members.length === 0 ? <p className="muted" style={{ margin: 0 }}>{t('noMembersInField')}</p> : (
-        <SelectField label={t('engineer')} value={id} onValue={setId}
-          options={members.map((m) => ({ value: String(m.id), label: `${m.engineer?.keu_id} · ${m.engineer?.full_name}` }))} />
-      )}
-    </Dialog>
   );
 }

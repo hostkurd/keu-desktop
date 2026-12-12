@@ -151,7 +151,9 @@ export type BureauRow = {
   subscription: SubscriptionBrief | null;
 };
 
-export type BureauField = { field_id: number; head_engineer_id: number | null; head_engineer: EngineerRef | null };
+/** heads: current members with a Head of Department role in this field (old data can have two). */
+export type FieldHead = EngineerRef & { id: number; member_id: number };
+export type BureauField = { field_id: number; head_engineer_id: number | null; head_engineer: EngineerRef | null; heads: FieldHead[] };
 
 export type Bureau = Omit<BureauRow, 'fields' | 'subscription'> & {
   email: string | null;

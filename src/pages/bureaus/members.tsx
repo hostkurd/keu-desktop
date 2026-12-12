@@ -5,8 +5,8 @@ import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { fieldError } from '../../lib/errors';
-import type { BureauMember, BureauRef, Engineer, EngineerRef } from '../../lib/types';
-import { Button, Chip, DateField, Spinner, TextArea } from '../../ui/controls';
+import type { BureauField, BureauMember, BureauRef, Engineer, EngineerRef } from '../../lib/types';
+import { Button, Chip, DateField, SelectField, Spinner, TextArea } from '../../ui/controls';
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon } from '../../ui/Icon';
 import { LookupPicker } from '../../ui/LookupPicker';
@@ -30,6 +30,43 @@ export function RoleCell({ m }: { m: BureauMember }) {
 export function HeadChip({ label }: { label?: string }) {
   const { t } = useI18n();
   return <Chip tone="head" title={t('headOfDept')}><Icon name="crown" size={12} />{label || t('headOfDept')}</Chip>;
+}
+
+/** The Head of Department of one bureau field, from its current members. Old data can have two. */
+export function FieldHeads({ field }: { field: BureauField }) {
+  const { t } = useI18n();
+  const heads = field.heads ?? [];
+  if (heads.length === 0) return <span className="muted">{t('noHead')}</span>;
+  if (heads.length === 1) return <><HeadChip /><b>{heads[0].full_name}</b><span className="muted ltr small">KEU {heads[0].keu_id}</span></>;
+  return (
+    <span className="row c-amber" style={{ gap: 6, minWidth: 0 }} title={heads.map((h) => `${h.keu_id} · ${h.full_name}`).join('\n')}>
+      <Icon name="alert" size={14} />
+      <b style={{ whiteSpace: 'nowrap' }}>{t('warnTwoHeads')}:</b>
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{heads.map((h) => h.full_name).join('، ')}</span>
+    </span>
+  );
+}
+
+/** Pick the Head of Department of a field from the bureau's current members of that field. */
+export function ChooseHead({ field, members, onPick, onClose }: { field: BureauField; members: BureauMember[]; onPick: (m: BureauMember) => void; onClose: () => void }) {
+  const { t } = useI18n();
+  const lookups = useLookups();
+  const heads = field.heads ?? [];
+  // One head: offer the others. Two heads (old data): offer everyone, so staff can keep one of them.
+  const options = members.filter((m) => m.current && m.engineer?.field_id === field.field_id && (heads.length > 1 || !m.is_head));
+  const [id, setId] = useState(options[0] ? String(options[0].id) : '');
+  return (
+    <Dialog title={`${heads.length ? t('changeHead') : t('chooseHead')} · ${lookups.label('fields', field.field_id)}`} icon="crown" iconTone="amber" width={480} onClose={onClose}
+      footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button>
+        <Button variant="primary" icon="crown" disabled={!id} onClick={() => { const m = options.find((x) => String(x.id) === id); if (m) onPick(m); }}>{t('promoteHead')}</Button></>}>
+      {heads.length > 1 && <p className="small c-amber" style={{ margin: '0 0 12px' }}>{t('twoHeadsPick')}</p>}
+      {options.length === 0 ? <p className="muted" style={{ margin: 0 }}>{t('noMembersInField')}</p> : (
+        <SelectField label={t('engineer')} value={id} onValue={setId}
+          options={options.map((m) => ({ value: String(m.id), label: `${m.engineer?.keu_id} · ${m.engineer?.full_name}${m.is_head ? ` (${t('headOfDept')})` : ''}` }))} />
+      )}
+      <p className="muted small" style={{ margin: '12px 0 0' }}>{t('chooseHeadHint')}</p>
+    </Dialog>
+  );
 }
 
 /** Work time chip: full time solid, part time light. */
@@ -154,6 +191,7 @@ export function useMemberActions() {
             } catch (e) { showError(e); }
           })()}>{t('delete')}</Button></>}>
           <MemberCard m={pending.member} />
+          {pending.member.is_head && pending.member.current && <HeadWarning m={pending.member} />}
           <p style={{ margin: '12px 0 0' }}>{t('removeMemberText')}</p>
         </Dialog>
       )}
@@ -216,6 +254,22 @@ function RoleChoice({ title, icon, member, text, confirm, onConfirm, onClose }: 
   );
 }
 
+/** Shown before a current Head of Department is removed: the field loses its head. */
+function HeadWarning({ m }: { m: BureauMember }) {
+  const { t } = useI18n();
+  const lookups = useLookups();
+  const field = lookups.label('fields', m.engineer?.field_id);
+  return (
+    <div className="warn-box" role="alert">
+      <Icon name="alert" size={18} />
+      <div>
+        <b>{t('removeHeadTitle')}{field ? ` (${field})` : ''}</b>
+        <div>{t('removeHeadText')}</div>
+      </div>
+    </div>
+  );
+}
+
 function EndDialog({ m, onConfirm, onClose }: { m: BureauMember; onConfirm: (left: string, note: string) => Promise<boolean>; onClose: () => void }) {
   const { t } = useI18n();
   const [left, setLeft] = useState(today());
@@ -230,6 +284,7 @@ function EndDialog({ m, onConfirm, onClose }: { m: BureauMember; onConfirm: (lef
           setBusy(false);
         })()}>{t('endMembership')}</Button></>}>
       <MemberCard m={m} />
+      {m.is_head && m.current && <HeadWarning m={m} />}
       <p className="muted small" style={{ margin: '10px 0 12px' }}>{t('endMembershipText')}</p>
       <div className="form-grid cols-2">
         <DateField label={t('leavingDate')} required value={left} onValue={setLeft} />

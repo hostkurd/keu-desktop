@@ -6,14 +6,14 @@ import { useI18n, type Key } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
 import { fieldError } from '../../lib/errors';
-import type { Bureau, EngineerRef } from '../../lib/types';
+import type { Bureau, BureauMember, EngineerRef } from '../../lib/types';
 import { Button, Chip, Spinner, TextArea, TextField } from '../../ui/controls';
 import { EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
 import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../../ui/popups';
-import { HeadChip } from './members';
+import { ChooseHead, FieldHeads, useMemberActions } from './members';
 import { BureauDocuments, BureauMembers, BureauPayments, BureauProjects, BureauSubscriptions } from './BureauParts';
 
 /* ---- Opening the dialog from anywhere ----------------------------------- */
@@ -41,7 +41,8 @@ export function BureauDialogProvider({ children }: { children: ReactNode }) {
 
 /* ---- Form values -------------------------------------------------------- */
 
-type FieldRow = { field_id: number; head_engineer_id: number | null; head: EngineerRef | null };
+/** Heads are not part of the form: they come from the members (see FieldHeads). */
+type FieldRow = { field_id: number };
 type Values = {
   keu_id: string; name: string; type_id: string; status_id: string; branch_id: string;
   phone: string; email: string; address: string; note: string;
@@ -58,7 +59,7 @@ function toValues(b: Bureau): Values {
     keu_id: String(b.keu_id), name: b.name, type_id: String(b.type_id), status_id: String(b.status_id),
     branch_id: b.branch_id ? String(b.branch_id) : '', phone: b.phone ?? '', email: b.email ?? '', address: b.address ?? '', note: b.note ?? '',
     owner_engineer_id: b.owner_engineer_id, owner: b.owner,
-    fields: b.fields.map((f) => ({ field_id: f.field_id, head_engineer_id: f.head_engineer_id, head: f.head_engineer })),
+    fields: b.fields.map((f) => ({ field_id: f.field_id })),
   };
 }
 
@@ -68,7 +69,7 @@ function toPayload(v: Values) {
     keu_id: num(v.keu_id), name: v.name, type_id: num(v.type_id), status_id: num(v.status_id), branch_id: num(v.branch_id),
     phone: v.phone || null, email: v.email || null, address: v.address || null, note: v.note || null,
     owner_engineer_id: v.owner_engineer_id,
-    fields: v.fields.map((f) => ({ field_id: f.field_id, head_engineer_id: f.head_engineer_id })),
+    fields: v.fields.map((f) => ({ field_id: f.field_id })),
   };
 }
 
@@ -104,10 +105,14 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
 
   const [values, setValues] = useState<Values>(EMPTY);
   const [initial, setInitial] = useState<Values>(EMPTY);
+  const initialRef = useRef<Values>(EMPTY);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [section, setSection] = useState<BureauSection>(first ?? 'general');
   const [confirm, setConfirm] = useState<'close' | 'delete' | null>(null);
+  const [removingField, setRemovingField] = useState<number | null>(null);
+  const [choosingHead, setChoosingHead] = useState<number | null>(null);
+  const memberActions = useMemberActions();
 
   const bureau = useQuery({
     queryKey: ['bureau', bureauId],
@@ -122,9 +127,12 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
   });
   useEffect(() => {
     if (bureau.data) {
+      // Member changes (a new head, …) refetch the bureau: keep what the user is typing.
       const v = toValues(bureau.data);
-      setValues(v);
+      const before = JSON.stringify(initialRef.current);
+      setValues((prev) => (JSON.stringify(prev) === before ? v : prev));
       setInitial(v);
+      initialRef.current = v;
     }
   }, [bureau.data]);
   useEffect(() => {
@@ -196,6 +204,15 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
     }
   };
 
+  const members = useQuery({
+    queryKey: ['bureau', bureauId, 'members'],
+    queryFn: () => api.get<Single<BureauMember[]>>(`/bureaus/${bureauId}/members`).then((r) => r.data),
+    enabled: !isNew && section === 'fields',
+  });
+  const inField = (fieldId: number) => (members.data ?? []).filter((m) => m.current && m.engineer?.field_id === fieldId).length;
+  const savedField = (fieldId: number) => b?.fields.find((f) => f.field_id === fieldId);
+  const dropField = (fieldId: number) => set('fields')(values.fields.filter((x) => x.field_id !== fieldId));
+
   const ro = !editable;
   const loading = !isNew && bureau.isLoading;
   const b = bureau.data;
@@ -239,8 +256,8 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
       subtitle={subtitle}
       icon="building"
       iconTone="violet"
-      width={1000}
-      height={660}
+      width={1100}
+      height={720}
       bare
       closeOnOverlay={false}
       onKeyDown={onKeyDown}
@@ -331,25 +348,31 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
                 <p className="muted small" style={{ margin: 0 }}><Icon name="crown" size={12} /> {t('headSetInMembers')}</p>
                 {err('fields') && <div className="small" style={{ color: 'var(--c-red)' }}>{err('fields')}</div>}
                 {values.fields.length === 0 && <div className="empty" style={{ padding: 18 }}>{t('noFieldsYet')}</div>}
-                {values.fields.map((row) => (
-                  <div key={row.field_id} className="field-row on">
-                    <span className="field-name"><Icon name="grad" size={16} className="c-blue" />{lookups.label('fields', row.field_id)}</span>
-                    <span className="field-head grow">
-                      {row.head ? <><HeadChip /><b>{row.head.full_name}</b><span className="muted ltr small">KEU {row.head.keu_id}</span></> : <span className="muted">{t('noHead')}</span>}
-                    </span>
-                    {!ro && (
-                      <button type="button" className="iconbtn" aria-label={t('removeField')} title={t('removeField')}
-                        onClick={() => set('fields')(values.fields.filter((x) => x.field_id !== row.field_id))}>
-                        <Icon name="x" size={16} />
-                      </button>
-                    )}
-                  </div>
-                ))}
+                {values.fields.map((row) => {
+                  const saved = savedField(row.field_id);
+                  const n = inField(row.field_id);
+                  return (
+                    <div key={row.field_id} className="field-row on">
+                      <span className="field-name"><Icon name="grad" size={16} className="c-blue" />{lookups.label('fields', row.field_id)}</span>
+                      <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{members.data ? `${number(n)} ${t('membersInField')}` : ''}</span>
+                      <span className="field-head grow">{saved ? <FieldHeads field={saved} /> : <span className="muted small">{t('saveFieldFirst')}</span>}</span>
+                      {saved && can('bureaus.members') && (
+                        <Button icon="crown" onClick={() => setChoosingHead(row.field_id)}>{saved.heads.length ? t('changeHead') : t('chooseHead')}</Button>
+                      )}
+                      {!ro && (
+                        <button type="button" className="iconbtn" aria-label={t('removeField')} title={t('removeField')}
+                          onClick={() => (n > 0 ? setRemovingField(row.field_id) : dropField(row.field_id))}>
+                          <Icon name="x" size={16} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
                 {!ro && (
                   <div style={{ maxWidth: 360 }}>
                     <LookupPicker label={t('addField')} type="fields" value="" emptyLabel={t('chooseFieldToAdd')}
                       filter={(f) => !f.parent_id && !values.fields.some((x) => x.field_id === f.id)}
-                      onValue={(v) => v && set('fields')([...values.fields, { field_id: Number(v), head_engineer_id: null, head: null }])} />
+                      onValue={(v) => v && set('fields')([...values.fields, { field_id: Number(v) }])} />
                   </div>
                 )}
               </div>
@@ -364,6 +387,20 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
           {t('unsavedText')}
         </Dialog>
       )}
+      {removingField !== null && (
+        <Dialog title={t('removeFieldTitle')} icon="alert" iconTone="amber" width={460} onClose={() => setRemovingField(null)}
+          footer={<><span className="grow" /><Button onClick={() => setRemovingField(null)}>{t('cancel')}</Button>
+            <Button variant="danger" onClick={() => { dropField(removingField); setRemovingField(null); }}>{t('removeFieldConfirm')}</Button></>}>
+          <p style={{ margin: 0 }}><b>{lookups.label('fields', removingField)}</b> · {number(inField(removingField))} {t('membersInField')}</p>
+          {(savedField(removingField)?.heads.length ?? 0) > 0 && <div style={{ marginTop: 10 }}><FieldHeads field={savedField(removingField)!} /></div>}
+          <p style={{ margin: '10px 0 0' }}>{t('removeFieldText')}</p>
+        </Dialog>
+      )}
+      {choosingHead !== null && savedField(choosingHead) && (
+        <ChooseHead field={savedField(choosingHead)!} members={members.data ?? []}
+          onPick={(m) => { setChoosingHead(null); void memberActions.promote(m); }} onClose={() => setChoosingHead(null)} />
+      )}
+      {memberActions.dialogs}
       {confirm === 'delete' && (
         <Dialog title={t('deleteBureau')} icon="trash" iconTone="red" width={440} onClose={() => setConfirm(null)}
           footer={<><span className="grow" /><Button onClick={() => setConfirm(null)}>{t('cancel')}</Button><Button variant="danger" onClick={() => void remove()}>{t('delete')}</Button></>}>
