@@ -302,8 +302,14 @@ export type DocumentRow = {
   created_at: string;
   created_by: number | null;
   created_by_name: string | null;
-  /** Signed link for thumbnails and the preview (30 minutes); images and PDFs only. */
+  /** Signed link for the preview and the viewer (30 minutes); images and PDFs only. */
   view_url: string | null;
+  /** Signed link to the small thumbnail (about 20 KB), when there is one. */
+  thumb_url: string | null;
+  /** The image was edited; the original file can be restored. */
+  has_original: boolean;
+  edited_at: string | null;
+  edited_by_name: string | null;
 };
 
 /** GET /engineers/{id}/bureau-history */

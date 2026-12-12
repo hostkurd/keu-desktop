@@ -57,12 +57,15 @@ export function useRefreshDocs() {
 
 export type UploadFile = { name: string; type: string; data: Blob; pages?: number };
 
-type Started = { upload_url: string; method: 'PUT'; headers: Record<string, string>; upload_token: string };
+type Started = { upload_url: string; method: 'PUT'; headers: Record<string, string>; upload_token: string; thumb_upload_url?: string; thumb_headers?: Record<string, string> };
 
 const httpFetch = (url: string, init: RequestInit) => (inTauri ? tauriFetch(url, init) : fetch(url, init));
 
-/** Send one file: a signed PUT link from the API, the file to S3, then save the document. */
-export async function uploadOne(o: { owner: Owner; id: number }, file: UploadFile, meta: { title: string | null; category_id: number | null; note: string | null }): Promise<DocumentRow> {
+/**
+ * A signed PUT link from the API, then the file and its small thumbnail
+ * straight to S3. Returns the upload token and whether the thumbnail arrived.
+ */
+async function sendFile(o: { owner: Owner; id: number }, file: UploadFile): Promise<{ token: string; thumb: boolean }> {
   const type = file.type || guessType(file.name);
   const started = await api.post<Single<Started>>('/documents/uploads', {
     [`${o.owner}_id`]: o.id, file_name: file.name, mime_type: type, size_bytes: file.data.size,
@@ -70,10 +73,95 @@ export async function uploadOne(o: { owner: Owner; id: number }, file: UploadFil
   const body = new Uint8Array(await file.data.arrayBuffer());
   const put = await httpFetch(started.data.upload_url, { method: 'PUT', headers: started.data.headers, body });
   if (!put.ok) throw new Error(`S3 ${put.status}`);
+  let thumb = false;
+  const small = started.data.thumb_upload_url ? await makeThumb(file.data, type) : null;
+  if (small && started.data.thumb_upload_url) {
+    // A missing thumbnail is not worth failing the upload for: the grid shows the file instead.
+    const sent = await httpFetch(started.data.thumb_upload_url, { method: 'PUT', headers: started.data.thumb_headers ?? { 'Content-Type': 'image/jpeg' }, body: new Uint8Array(await small.arrayBuffer()) }).catch(() => null);
+    thumb = !!sent?.ok;
+  }
+  return { token: started.data.upload_token, thumb };
+}
+
+/** Send one file and save it as a document. */
+export async function uploadOne(o: { owner: Owner; id: number }, file: UploadFile, meta: { title: string | null; category_id: number | null; note: string | null }): Promise<DocumentRow> {
+  const sent = await sendFile(o, file);
   const saved = await api.post<Single<DocumentRow>>('/documents', {
-    upload_token: started.data.upload_token, title: meta.title, category_id: meta.category_id, note: meta.note, page_count: file.pages ?? null,
+    upload_token: sent.token, thumb: sent.thumb, title: meta.title, category_id: meta.category_id, note: meta.note, page_count: file.pages ?? null,
   });
   return saved.data;
+}
+
+export function ownerOf(d: DocumentRow): { owner: Owner; id: number } {
+  if (d.engineer_id) return { owner: 'engineer', id: d.engineer_id };
+  if (d.bureau_id) return { owner: 'bureau', id: d.bureau_id };
+  return { owner: 'project', id: d.project_id ?? 0 };
+}
+
+/** An edited image takes the place of the document's file; the server keeps the original. */
+export async function replaceImage(d: DocumentRow, image: Blob): Promise<DocumentRow> {
+  const name = d.original_name.replace(/\.[^.]+$/, '') + '.jpg';
+  const sent = await sendFile(ownerOf(d), { name, type: 'image/jpeg', data: image });
+  return (await api.put<Single<DocumentRow>>(`/documents/${d.id}/file`, { upload_token: sent.token, thumb: sent.thumb })).data;
+}
+
+export async function restoreOriginal(d: DocumentRow): Promise<DocumentRow> {
+  return (await api.post<Single<DocumentRow>>(`/documents/${d.id}/restore`, {})).data;
+}
+
+/* ---- Thumbnails ---------------------------------------------------------- */
+
+/** The longest side of a thumbnail (the grid's large icons are about 260 x 290). */
+export const THUMB_SIDE = 400;
+
+function drawThumb(source: CanvasImageSource, w: number, h: number): Promise<Blob> {
+  const scale = Math.min(1, THUMB_SIDE / Math.max(w, h));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(w * scale));
+  canvas.height = Math.max(1, Math.round(h * scale));
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvasJpeg(canvas, 0.75);
+}
+
+/**
+ * A small JPEG of an image, or of a PDF's first page; null for other files
+ * or when the file cannot be read (the grid then shows the full file or an icon).
+ */
+export async function makeThumb(data: Blob, type: string): Promise<Blob | null> {
+  try {
+    if (/^image\/(jpeg|png|webp|bmp|gif)$/.test(type)) {
+      const url = URL.createObjectURL(data);
+      try {
+        const img = await loadImage(url);
+        return await drawThumb(img, img.naturalWidth, img.naturalHeight);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    }
+    if (type === 'application/pdf') {
+      const pdfjs = await import('pdfjs-dist');
+      pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/build/pdf.worker.min.mjs?url')).default;
+      const doc = await pdfjs.getDocument({ data: new Uint8Array(await data.arrayBuffer())}).promise;
+      try {
+        const page = await doc.getPage(1);
+        const base = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: Math.min(2, THUMB_SIDE / Math.max(base.width, base.height)) });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(viewport.width);
+        canvas.height = Math.round(viewport.height);
+        await page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport }).promise;
+        return await canvasJpeg(canvas, 0.75);
+      } finally {
+        await doc.destroy();
+      }
+    }
+  } catch {
+    /* no thumbnail */
+  }
+  return null;
 }
 
 export function guessType(name: string): string {

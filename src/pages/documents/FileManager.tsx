@@ -10,8 +10,10 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { Dialog, Menu, useMenu, useToast, type MenuItem } from '../../ui/popups';
 import { CameraDialog, ScanDialog, UploadDialog, TypePicker } from './Capture';
 import { DocTypesDialog } from './DocTypesDialog';
+import { ImageViewer } from './ImageViewer';
+import { ImageEditor } from './ImageEditor';
 import {
-  docIcon, downloadUrl, fileType, isImage, isPdf, joinToPdf, openDoc, ownerFolder, printDocs, saveDoc, saveDocs, sizeText,
+  docIcon, downloadUrl, fileType, isImage, isPdf, joinToPdf, openDoc, restoreOriginal, ownerFolder, printDocs, saveDoc, saveDocs, sizeText,
   uploadOne, useDocs, useRefreshDocs, type OwnerRef,
 } from './docs';
 
@@ -28,10 +30,10 @@ export function useDocTypes(owner: OwnerRef['owner']) {
   return { all, forOwner: all.filter((c) => !c.applies_to || c.applies_to === owner) };
 }
 
-type Pending = null | 'upload' | 'camera' | 'scan' | 'types' | { edit: DocumentRow } | { remove: DocumentRow[] } | { join: DocumentRow[] };
+type Pending = null | 'upload' | 'camera' | 'scan' | 'types' | { edit: DocumentRow } | { remove: DocumentRow[] } | { join: DocumentRow[] } | { view: number[]; id: number } | { image: DocumentRow; back?: { view: number[]; id: number } } | { restore: DocumentRow };
 
 /** Everything the screens do with documents, plus the dialogs they open. */
-function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void } = {}) {
+function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (d: DocumentRow) => string } = {}) {
   const { t } = useI18n();
   const { can } = useAuth();
   const toast = useToast();
@@ -40,6 +42,7 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void } = {}) {
   const menu = useMenu();
   const [pending, setPending] = useState<Pending>(null);
   const [dropped, setDropped] = useState<File[]>([]);
+  const docs = useDocs(ref).data?.data ?? [];
   const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : e instanceof Error && e.message ? `${t('error')}: ${e.message}` : t('error'), 'bad');
   const run = (f: () => Promise<unknown>) => () => { f().catch(fail); };
 
@@ -63,7 +66,13 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void } = {}) {
     if (done) toast(docs.length === 1 ? t('dmSaved') : `${docs.length} ${t('dmFilesSaved')}`);
   };
 
-  const menuFor = (e: React.MouseEvent, d: DocumentRow, selected: DocumentRow[] = []) => {
+  /** Images and PDFs open in the app's own viewer, other files in their Windows app. */
+  const show = (d: DocumentRow, list: DocumentRow[] = [d]) => {
+    if (isImage(d) || isPdf(d)) setPending({ view: list.filter((x) => isImage(x) || isPdf(x)).map((x) => x.id), id: d.id });
+    else run(() => openDoc(d))();
+  };
+
+  const menuFor = (e: React.MouseEvent, d: DocumentRow, selected: DocumentRow[] = [], list: DocumentRow[] = [d]) => {
     e.preventDefault();
     const many = selected.length > 1 && selected.some((x) => x.id === d.id) ? selected : null;
     const items: MenuItem[] = many ? [
@@ -73,11 +82,13 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void } = {}) {
       { separator: true },
       { label: `${t('delete')} (${many.length})`, icon: 'trash', danger: true, disabled: !can('documents.delete'), onSelect: () => setPending({ remove: many }) },
     ] : [
-      { label: t('open'), icon: 'eye', shortcut: 'Enter', onSelect: run(() => openDoc(d)) },
+      { label: t('open'), icon: 'eye', shortcut: 'Enter', onSelect: () => show(d, list) },
       { label: t('dmSave'), icon: 'download', tone: 'green', onSelect: run(() => save([d])) },
       { label: t('dmPrint'), icon: 'print', tone: 'gray', onSelect: run(() => printDocs([d])) },
       { separator: true },
-      { label: t('edit'), icon: 'edit', shortcut: 'F2', disabled: !upload, onSelect: () => setPending({ edit: d }) },
+      { label: t('ivDetails'), icon: 'info', shortcut: 'F2', disabled: !upload, onSelect: () => setPending({ edit: d }) },
+      ...(isImage(d) ? [{ label: t('ivEditImage'), icon: 'crop' as IconName, tone: 'violet' as const, disabled: !upload, onSelect: () => setPending({ image: d }) }] : []),
+      ...(d.has_original ? [{ label: t('ieRestore'), icon: 'undo' as IconName, tone: 'gray' as const, disabled: !upload, onSelect: () => setPending({ restore: d }) }] : []),
       { label: t('dmRotate'), icon: 'rotate', tone: 'violet', disabled: !upload || !isImage(d), onSelect: run(() => rotate(d)) },
       ...(ref.owner === 'engineer' ? [{ label: t('dmSetPhoto'), icon: 'user' as IconName, tone: 'violet' as const, disabled: !can('engineers.edit') || !upload || !isImage(d), onSelect: run(() => setPhoto(d)) }] : []),
       { label: t('dmCopyLink'), icon: 'link', tone: 'gray', onSelect: run(() => copyLink(d)) },
@@ -96,13 +107,25 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void } = {}) {
       {pending === 'types' && <DocTypesDialog onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'edit' in pending && <EditDialog owner={ref} d={pending.edit} onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'remove' in pending && <DeleteDialog owner={ref} docs={pending.remove} onClose={() => setPending(null)} />}
+      {pending && typeof pending === 'object' && 'view' in pending && (
+        <ImageViewer docs={pending.view.map((id) => docs.find((x) => x.id === id)).filter((x): x is DocumentRow => !!x)} startId={pending.id}
+          typeName={opts.typeName ?? (() => '')} canEdit={upload} onClose={() => setPending(null)}
+          onSave={(d) => run(() => save([d]))()} onPrint={(d) => run(() => printDocs([d]))()}
+          onEdit={(d) => setPending({ image: d, back: { view: pending.view, id: d.id } })} onDetails={(d) => setPending({ edit: d })}
+          onRestore={(d) => setPending({ restore: d })} />
+      )}
+      {pending && typeof pending === 'object' && 'image' in pending && (
+        <ImageEditor d={pending.image} onClose={() => setPending(pending.back ?? null)}
+          onSaved={async (copy) => { await refresh(ref); toast(copy ? t('ieSavedCopy') : t('ieSaved')); setPending(pending.back && !copy ? pending.back : null); }} />
+      )}
+      {pending && typeof pending === 'object' && 'restore' in pending && <RestoreDialog owner={ref} d={pending.restore} onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'join' in pending && <JoinDialog owner={ref} docs={pending.join} onClose={() => setPending(null)} />}
     </>
   );
 
   return {
     can: { upload, delete: can('documents.delete'), types: can('lookups.manage') },
-    menuFor, dialogs, run, save, rotate,
+    menuFor, dialogs, run, save, rotate, show,
     open: (p: Exclude<Pending, null>) => setPending(p),
     drop: (files: File[]) => { if (upload && files.length) { setDropped(files); setPending('upload'); } },
   };
@@ -123,11 +146,17 @@ function useDropZone(onFiles: (files: File[]) => void) {
 
 /* ---- Thumbnail card ------------------------------------------------------ */
 
-export function DocPreviewImage({ d, className }: { d: DocumentRow; className?: string }) {
+/**
+ * The small thumbnail (about 20 KB) when the document has one; else the file
+ * itself for an image, or an icon. `full` always shows the whole image.
+ */
+export function DocPreviewImage({ d, className, full }: { d: DocumentRow; className?: string; full?: boolean }) {
   const [broken, setBroken] = useState(false);
   const ic = docIcon(d);
-  if (!isImage(d) || !d.view_url || broken) return <Icon name={ic.icon} size={40} className={ic.tone} />;
-  return <img src={d.view_url} loading="lazy" alt="" className={`${className ?? ''} rot${d.rotation}`} onError={() => setBroken(true)} draggable={false} />;
+  const src = full ? (isImage(d) ? d.view_url : null) : d.thumb_url ?? (isImage(d) ? d.view_url : null);
+  useEffect(() => setBroken(false), [src]);
+  if (!src || broken) return <Icon name={ic.icon} size={40} className={ic.tone} />;
+  return <img src={src} loading="lazy" alt="" className={`${className ?? ''} rot${d.rotation}`} onError={() => setBroken(true)} draggable={false} />;
 }
 
 function Thumb({ d, typeName, selected, checked, small, onClick, onOpen, onMenu, onCheck }: {
@@ -187,7 +216,7 @@ export function DocumentsSection({ owner }: { owner: OwnerRef }) {
   const { t, number, name } = useI18n();
   const data = useDocs(owner);
   const types = useDocTypes(owner.owner);
-  const actions = useDocActions(owner);
+  const actions = useDocActions(owner, { typeName: (d) => name(types.all.find((c) => c.id === d.category_id)) });
   const [q, setQ] = useState('');
   const [manager, setManager] = useState(false);
   const all = data.data?.data ?? [];
@@ -212,8 +241,8 @@ export function DocumentsSection({ owner }: { owner: OwnerRef }) {
         <div className="fm-grid small">
           {rows.map((d) => (
             <Thumb key={d.id} d={d} small typeName={typeName(d)} selected={sel.current === d.id} checked={sel.checked.includes(d.id)}
-              onClick={(e) => sel.click(e, d)} onOpen={actions.run(() => openDoc(d))}
-              onMenu={(e) => { if (!sel.checked.includes(d.id)) sel.click(e, d); actions.menuFor(e, d, sel.selected); }} />
+              onClick={(e) => sel.click(e, d)} onOpen={() => actions.show(d, rows)}
+              onMenu={(e) => { if (!sel.checked.includes(d.id)) sel.click(e, d); actions.menuFor(e, d, sel.selected, rows); }} />
           ))}
         </div>
       )}
@@ -239,12 +268,12 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
   const { t, number, name } = useI18n();
   const data = useDocs(owner);
   const types = useDocTypes(owner.owner);
-  const actions = useDocActions(owner);
+  const actions = useDocActions(owner, { typeName: (d) => name(types.all.find((c) => c.id === d.category_id)) });
   const all = data.data?.data ?? [];
   const [type, setType] = useState<number | 'all' | 'none'>('all');
   const [year, setYear] = useState<string>('all');
   const [q, setQ] = useState('');
-  const [view, setView] = useState<'grid' | 'list'>(() => (localStorage.getItem('keu.files.view') === 'list' ? 'list' : 'grid'));
+  const [view, setView] = useState<'large' | 'grid' | 'list'>(() => { const v = localStorage.getItem('keu.files.view'); return v === 'list' || v === 'large' ? v : 'grid'; });
   const drop = useDropZone(actions.drop);
   useEffect(() => localStorage.setItem('keu.files.view', view), [view]);
 
@@ -269,13 +298,13 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
   // Keys: Enter opens, Delete deletes, F2 edits, arrows move in the grid.
   const onKeyDown = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).closest('input, textarea, select') || !current) return;
-    if (e.key === 'Enter') { e.preventDefault(); actions.run(() => openDoc(current))(); }
+    if (e.key === 'Enter') { e.preventDefault(); actions.show(current, rows); }
     else if (e.key === 'Delete' && actions.can.delete) { e.preventDefault(); actions.open({ remove: sel.selected.length > 1 ? sel.selected : [current] }); }
     else if (e.key === 'F2' && actions.can.upload) { e.preventDefault(); actions.open({ edit: current }); }
     else if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault();
       const i = rows.indexOf(current);
-      const cols = view === 'grid' ? Math.max(1, Math.floor((gridRef.current?.clientWidth ?? 600) / 162)) : 1;
+      const cols = view !== 'list' ? Math.max(1, Math.floor((gridRef.current?.clientWidth ?? 600) / (view === 'large' ? 292 : 162))) : 1;
       const rtl = document.documentElement.dir === 'rtl';
       const step = e.key === 'ArrowDown' ? cols : e.key === 'ArrowUp' ? -cols : (e.key === 'ArrowRight') !== rtl ? 1 : -1;
       const next = rows[Math.min(rows.length - 1, Math.max(0, i + step))];
@@ -327,16 +356,16 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
             <Button icon="scanner" disabled={!actions.can.upload} onClick={() => actions.open('scan')}>{t('dmScan')}</Button>
             <span className="grow" />
             <div className="search"><Icon name="search" size={15} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('dmSearchHint')} /></div>
-            <Segmented value={view} onValue={setView} label={t('dmView')} options={[{ value: 'grid', label: <Icon name="grid" size={15} title={t('dmGrid')} /> }, { value: 'list', label: <Icon name="list" size={15} title={t('dmList')} /> }]} />
+            <Segmented value={view} onValue={setView} label={t('dmView')} options={[{ value: 'large', label: <Icon name="large" size={15} title={t('dmLarge')} /> }, { value: 'grid', label: <Icon name="grid" size={15} title={t('dmGrid')} /> }, { value: 'list', label: <Icon name="list" size={15} title={t('dmList')} /> }]} />
             <span className="muted small nowrap">{number(rows.length)} {t('filesWord')}</span>
           </div>
           <div ref={gridRef} className="fm-scroll">
-            {data.isLoading ? <Spinner /> : data.error ? <Empty>{data.error.message}</Empty> : rows.length === 0 ? <Empty>{t('noDocuments')}</Empty> : view === 'grid' ? (
-              <div className="fm-grid">
+            {data.isLoading ? <Spinner /> : data.error ? <Empty>{data.error.message}</Empty> : rows.length === 0 ? <Empty>{t('noDocuments')}</Empty> : view !== 'list' ? (
+              <div className={`fm-grid ${view === 'large' ? 'large' : ''}`}>
                 {rows.map((d) => (
                   <Thumb key={d.id} d={d} typeName={typeName(d)} selected={current?.id === d.id} checked={sel.checked.includes(d.id)} onCheck={() => sel.toggle(d.id)}
-                    onClick={(e) => sel.click(e, d)} onOpen={actions.run(() => openDoc(d))}
-                    onMenu={(e) => { if (!sel.checked.includes(d.id)) sel.click(e, d); actions.menuFor(e, d, sel.selected); }} />
+                    onClick={(e) => sel.click(e, d)} onOpen={() => actions.show(d, rows)}
+                    onMenu={(e) => { if (!sel.checked.includes(d.id)) sel.click(e, d); actions.menuFor(e, d, sel.selected, rows); }} />
                 ))}
               </div>
             ) : (
@@ -346,8 +375,8 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
                   {rows.map((d) => {
                     const ic = docIcon(d);
                     return (
-                      <tr key={d.id} className={`${current?.id === d.id ? 'sel' : ''} ${sel.checked.includes(d.id) ? 'checked' : ''}`} onClick={(e) => sel.click(e, d)} onDoubleClick={actions.run(() => openDoc(d))}
-                        onContextMenu={(e) => { if (!sel.checked.includes(d.id)) sel.click(e, d); actions.menuFor(e, d, sel.selected); }}>
+                      <tr key={d.id} className={`${current?.id === d.id ? 'sel' : ''} ${sel.checked.includes(d.id) ? 'checked' : ''}`} onClick={(e) => sel.click(e, d)} onDoubleClick={() => actions.show(d, rows)}
+                        onContextMenu={(e) => { if (!sel.checked.includes(d.id)) sel.click(e, d); actions.menuFor(e, d, sel.selected, rows); }}>
                         <td onClick={(e) => { e.stopPropagation(); sel.toggle(d.id); }}><input type="checkbox" readOnly checked={sel.checked.includes(d.id)} /></td>
                         <td><Icon name={ic.icon} className={ic.tone} /></td>
                         <td>{d.title || d.original_name}</td>
@@ -390,7 +419,7 @@ function PreviewPane({ d, typeName, actions }: { d: DocumentRow; typeName: strin
     <aside className="fm-preview">
       <div className="fm-view">
         {image && d.view_url ? (
-          <div className="fm-zoom" style={{ transform: `scale(${zoom})` }}><DocPreviewImage d={d} /></div>
+          <div className="fm-zoom" style={{ transform: `scale(${zoom})` }}><DocPreviewImage d={d} full /></div>
         ) : isPdf(d) && d.view_url ? (
           <iframe title={d.original_name} src={`${d.view_url}#toolbar=0&navpanes=0&view=FitH`} />
         ) : (
@@ -414,20 +443,47 @@ function PreviewPane({ d, typeName, actions }: { d: DocumentRow; typeName: strin
           <dt>{t('note')}</dt><dd>{d.note ?? '—'}</dd>
           <dt>{t('dmFile')}</dt><dd className="small" dir="ltr" style={{ wordBreak: 'break-all', textAlign: 'start', unicodeBidi: 'plaintext' }}>{d.original_name}</dd>
           <dt>{t('dmUploaded')}</dt><dd><span className="ltr">{d.created_at.slice(0, 16)}</span> · {d.created_by_name ?? t('dmOldSystem')}</dd>
+          {d.edited_at && <><dt>{t('ieEdited')}</dt><dd><span className="ltr">{d.edited_at.slice(0, 16)}</span> · {d.edited_by_name ?? ''}</dd></>}
           <dt>{t('dmSize')}</dt><dd className="ltr">{sizeText(d.size_bytes)} · {fileType(d)}{d.page_count ? ` · ${d.page_count} ${t('dmPages')}` : ''}</dd>
         </dl>
       </div>
       <div className="row fm-actions">
-        <Button icon="eye" variant="primary" onClick={actions.run(() => openDoc(d))}>{t('open')}</Button>
+        <Button icon="eye" variant="primary" onClick={() => actions.show(d)}>{t('open')}</Button>
         <Button icon="download" onClick={actions.run(() => actions.save([d]))}>{t('dmSave')}</Button>
         <Button icon="print" onClick={actions.run(() => printDocs([d]))}>{t('dmPrint')}</Button>
-        <Button icon="edit" disabled={!actions.can.upload} onClick={() => actions.open({ edit: d })}>{t('edit')}</Button>
+        <Button icon="info" disabled={!actions.can.upload} onClick={() => actions.open({ edit: d })}>{t('ivDetails')}</Button>{isImage(d) && <Button icon="crop" disabled={!actions.can.upload} onClick={() => actions.open({ image: d })}>{t('ivEditImage')}</Button>}
       </div>
     </aside>
   );
 }
 
 /* ---- Edit, delete, join -------------------------------------------------- */
+
+function RestoreDialog({ owner, d, onClose }: { owner: OwnerRef; d: DocumentRow; onClose: () => void }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const refresh = useRefreshDocs();
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      await restoreOriginal(d);
+      await refresh(owner);
+      toast(t('ieRestored'));
+      onClose();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : t('error'), 'bad');
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title={t('ieRestore')} icon="undo" iconTone="amber" width={460} onClose={onClose}
+      footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon="undo" disabled={busy} onClick={go}>{t('ieRestore')}</Button></>}>
+      <p style={{ margin: 0 }}>{t('ieRestoreAsk')}</p>
+      <p className="muted small">{d.title || d.original_name}{d.edited_at ? ` · ${t('ieEdited')} ${d.edited_at.slice(0, 16)}` : ''}</p>
+    </Dialog>
+  );
+}
 
 function EditDialog({ owner, d, onClose }: { owner: OwnerRef; d: DocumentRow; onClose: () => void }) {
   const { t } = useI18n();
@@ -451,7 +507,7 @@ function EditDialog({ owner, d, onClose }: { owner: OwnerRef; d: DocumentRow; on
     }
   };
   return (
-    <Dialog icon="edit" title={t('dmEditTitle')} subtitle={d.original_name} width={520} onClose={onClose} closeOnOverlay={false}
+    <Dialog icon="info" title={t('dmEditTitle')} subtitle={d.original_name} width={520} onClose={onClose} closeOnOverlay={false}
       onKeyDown={(e) => { if (e.key === 's' && e.ctrlKey) { e.preventDefault(); void save(); } }}
       footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon="check" busy={busy} onClick={() => void save()}>{t('save')}</Button></>}>
       <div className="form-grid cols-1" style={{ padding: 0 }}>

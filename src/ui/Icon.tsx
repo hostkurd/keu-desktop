@@ -66,6 +66,17 @@ const PATHS = {
   zoomin: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2M8 11h6M11 8v6"/>',
   zoomout: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2M8 11h6"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.8"/><path d="M3 17l5-5 4 4 3-3 6 6"/>',
+  crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
+  large: '<rect x="3" y="3" width="18" height="12" rx="1.5"/><path d="M3 19h8M13 19h8"/>',
+  fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  rotl: '<path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/>',
+  flip: '<path d="M12 3v18M8 7l-5 10h5zM16 7l5 10h-5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  contrast: '<circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18z" fill="currentColor"/>',
+  wand: '<path d="M4 20L15 9M14 4v2M19 9h2M17.5 5.5l1.5-1.5M12 7l5 5"/>',
+  redo: '<path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/>',
+  straighten: '<path d="M3 17L21 9M3 12h4M17 12h4"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;
