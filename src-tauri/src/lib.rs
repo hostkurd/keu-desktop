@@ -276,7 +276,10 @@ fn pop_out_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webv
         return tauri::webview::NewWindowResponse::Deny;
     }
     let label = format!("pop-{}", NEXT.fetch_add(1, Ordering::Relaxed));
-    let built = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::External(url))
+    // The window must start empty (about:blank): WebView2 then loads the page itself and keeps
+    // the link to the main window. A window that already loaded a page cannot be linked, and nothing opens.
+    let blank = tauri::WebviewUrl::External("about:blank".parse().expect("about:blank"));
+    let built = tauri::WebviewWindowBuilder::new(app, label, blank)
         .window_features(features)
         .title("KEU")
         .min_inner_size(420.0, 300.0)
