@@ -361,8 +361,8 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
   }, [current?.id]);
 
   return (
-    <Dialog large bare icon="folder" iconTone="blue" onKeyDown={onKeyDown}
-      title={`${owner.owner === 'engineer' ? t('documents') : t('dmFiles')} · ${owner.name}`}
+    <Dialog bare width={Math.min(1180, window.innerWidth - 120)} height={Math.min(740, window.innerHeight - 150)} icon="folder" iconTone="blue" onKeyDown={onKeyDown}
+      title={`${t('documents')} · ${owner.name}`}
       subtitle={<span className="row" style={{ gap: 8 }}>{ownerWord} {owner.no} <span className="muted ltr small">S3 · {ownerFolder(owner)}</span></span>}
       onClose={onClose}
       footer={<>

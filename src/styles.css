@@ -121,7 +121,9 @@ a:hover { color: var(--accent-dark); }
 .kbd { font-size: 11px; color: #667085; direction: ltr; margin-inline-start: auto; }
 
 .overlay { position: fixed; inset: 0; z-index: 50; background: rgba(16,24,40,.3); display: flex; align-items: center; justify-content: center; }
-.dialog { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-dialog); display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 60px); }
+.dialog { background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-dialog); display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 60px); max-width: calc(100vw - 40px); }
+.dialog-head.movable { cursor: move; user-select: none; }
+body.dragging, body.dragging * { cursor: move !important; user-select: none !important; }
 .dialog.large { width: min(1480px, calc(100vw - 24px)); height: calc(100vh - 24px); max-height: calc(100vh - 24px); }
 .warn-box { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 10px 12px; border: 1px solid #f1b27a; background: #fff6ed; color: #8a3a06; border-radius: 8px; line-height: 1.6; }
 .warn-box b { color: #6b2c04; }

@@ -19,6 +19,7 @@ import { NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
 import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
 import { useBureauDialog } from '../bureaus/BureauDialog';
 import { useProjectDialog, type ProjectSection } from './ProjectDialog';
+import { FileManagerDialog } from '../documents/FileManager';
 
 type View = 'all' | 'unpaid' | 'partly_paid' | 'paid' | 'none';
 type Filters = { type: string; status: string; year: string; bureau: BureauRef | null };
@@ -58,6 +59,7 @@ export function ProjectsPage() {
   const [showFilters, setShowFilters] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
   const [deleting, setDeleting] = useState<ProjectRow | null>(null);
+  const [docsFor, setDocsFor] = useState<ProjectRow | null>(null);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
@@ -105,7 +107,7 @@ export function ProjectsPage() {
       { label: t('rbStaff'), icon: 'users', onSelect: () => openRow(p, 'staff') },
       { label: t('payments'), icon: 'money', disabled: !can('payments.bureaus.view'), onSelect: () => openRow(p, 'payments') },
       { label: t('payNew'), icon: 'money', tone: 'green', disabled: !can('payments.bureaus.create') || !p.bureau, onSelect: () => p.bureau && payments.newPayment({ bureau: p.bureau, projectId: p.id }) },
-      { label: t('documents'), icon: 'folder', disabled: !can('documents.view'), onSelect: () => openRow(p, 'documents') },
+      { label: t('documents'), icon: 'folder', disabled: !can('documents.view'), onSelect: () => setDocsFor(p) },
       { separator: true },
       { label: t('rbBureau'), icon: 'building', disabled: !p.bureau, onSelect: () => openBureau(p.bureau_id) },
       { label: t('newProjectSameBureau'), icon: 'plus', disabled: !can('supervision.edit') || !p.bureau, onSelect: () => openProject('new', undefined, p.bureau ?? undefined) },
@@ -156,7 +158,7 @@ export function ProjectsPage() {
           <RibbonColumn>
             <RibbonSmall icon="building" label={t('rbBureau')} onClick={() => chosen && openBureau(chosen.bureau_id)} disabled={!chosen} />
             <RibbonSmall icon="money" label={t('rbPayments')} onClick={() => chosen && openRow(chosen, 'payments')} disabled={!chosen || !can('payments.bureaus.view')} />
-            <RibbonSmall icon="folder" label={t('rbDocs')} onClick={() => chosen && openRow(chosen, 'documents')} disabled={!chosen || !can('documents.view')} />
+            <RibbonSmall icon="folder" label={t('rbDocs')} onClick={() => chosen && setDocsFor(chosen)} disabled={!chosen || !can('documents.view')} />
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('supervisionTax')}>
@@ -233,6 +235,7 @@ export function ProjectsPage() {
       )}
 
       <Menu state={menu.state} onClose={menu.close} />
+      {docsFor && <FileManagerDialog owner={{ owner: 'project', id: docsFor.id, name: docsFor.name, no: docsFor.id }} onClose={() => setDocsFor(null)} />}
       {deleting && (
         <Dialog title={t('deleteProject')} icon="trash" iconTone="red" width={440} onClose={() => setDeleting(null)}
           footer={<><span className="grow" /><Button onClick={() => setDeleting(null)}>{t('cancel')}</Button><Button variant="danger" onClick={() => void remove()}>{t('delete')}</Button></>}>

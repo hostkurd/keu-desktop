@@ -63,11 +63,33 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
     first?.focus();
     return () => prev?.focus?.();
   }, []);
+  // Drag the dialog by its title bar; it stays inside the window. Double-click the title bar to centre it again.
+  const [at, setAt] = useState({ x: 0, y: 0 });
+  const startDrag = (e: React.PointerEvent) => {
+    if (large || e.button !== 0 || (e.target as HTMLElement).closest('button, input, select, textarea, a')) return;
+    const el = box.current;
+    if (!el) return;
+    e.preventDefault();
+    const r = el.getBoundingClientRect();
+    const sx = e.clientX, sy = e.clientY, base = at;
+    // How far the dialog may move: keep 80px of it, and the whole title bar, on screen.
+    const keep = 80;
+    const min = { x: base.x - (r.right - keep), y: base.y - r.top };
+    const max = { x: base.x + (window.innerWidth - r.left - keep), y: base.y + (window.innerHeight - r.top - 48) };
+    const move = (m: PointerEvent) => setAt({
+      x: Math.min(max.x, Math.max(min.x, base.x + m.clientX - sx)),
+      y: Math.min(max.y, Math.max(min.y, base.y + m.clientY - sy)),
+    });
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); document.body.classList.remove('dragging'); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    document.body.classList.add('dragging');
+  };
   const tones = { blue: ['#e7f0fb', '#0b5cad'], green: ['#e6f4ea', '#1f7a3a'], red: ['#fdeceb', '#b42318'], violet: ['#f1ecfb', '#6941c6'], amber: ['#fff1e3', '#b54708'] };
   return createPortal(
     <div className="overlay" onMouseDown={(e) => closeOnOverlay && e.target === e.currentTarget && onClose()}>
-      <div ref={box} className={large ? 'dialog large' : 'dialog'} role="dialog" aria-modal="true" style={large ? undefined : { width, height }} onKeyDown={onKeyDown}>
-        <div className="dialog-head">
+      <div ref={box} className={large ? 'dialog large' : 'dialog'} role="dialog" aria-modal="true" style={large ? undefined : { width, height, transform: at.x || at.y ? `translate(${at.x}px, ${at.y}px)` : undefined }} onKeyDown={onKeyDown}>
+        <div className={large ? 'dialog-head' : 'dialog-head movable'} onPointerDown={startDrag} onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && setAt({ x: 0, y: 0 })}>
           {icon && (
             <span style={{ width: 34, height: 34, borderRadius: 8, background: tones[iconTone][0], color: tones[iconTone][1], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <Icon name={icon} />
