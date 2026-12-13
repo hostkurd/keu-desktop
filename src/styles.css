@@ -444,6 +444,8 @@ html[dir=rtl] .flip-rtl { transform: scaleX(-1); }
 .fm-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding: 12px 14px; gap: 10px; overflow: hidden; }
 .fm-toolbar { gap: 8px; flex-wrap: nowrap; }
 .fm-toolbar .search { flex: 0 1 240px; min-width: 120px; }
+.fm-toolbar > .seg, .fm-toolbar > button, .fm-toolbar > .btn, .fm-toolbar > .nowrap { flex-shrink: 0; }
+.fm-toolbar .search { min-width: 90px; }
 .fm-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .fm-table tr { cursor: default; }
 .fm-table tr.sel td { background: var(--accent-soft); }
