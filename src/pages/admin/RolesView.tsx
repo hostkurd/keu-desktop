@@ -232,7 +232,7 @@ function RoleDialog({ role, copyOf, readOnly, maxLevel, onSaved, onClose }: {
   const [ku, setKu] = useState(role ? role.name_ku : copyOf ? `${a('adCopyOf')} ${copyOf.name_ku}` : '');
   const [en, setEn] = useState(role ? (role.name_en ?? '') : copyOf?.name_en ? `Copy of ${copyOf.name_en}` : '');
   const [description, setDescription] = useState(from?.description ?? '');
-  const [level, setLevel] = useState(String(from ? Math.min(from.level, maxLevel) : 10));
+  const [level, setLevel] = useState(String(from ? Math.min(from.level, maxLevel, 99) : 10));
   const [signIn, setSignIn] = useState(from?.can_sign_in ?? true);
   const [perms, setPerms] = useState<string[]>(from?.permissions.filter((p) => p !== '*') ?? []);
   const [errors, setErrors] = useState<Record<string, string>>({});

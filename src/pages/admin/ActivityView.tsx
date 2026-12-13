@@ -38,6 +38,19 @@ function range(period: Period): { from: string; to: string } {
   return { from: '', to: '' };
 }
 
+/** Readable names for the columns the log shows most; others show their column name. */
+const FIELDS: Record<string, [string, string]> = {
+  full_name: ['ناوی تەواو', 'Full name'], first_name: ['ناوی یەکەم', 'First name'], name: ['ناو', 'Name'],
+  name_ku: ['ناو (کوردی)', 'Name (Kurdish)'], name_en: ['ناو (ئینگلیزی)', 'Name (English)'], keu_id: ['ژمارەی KEU', 'KEU no.'],
+  phone: ['تەلەفۆن', 'Phone'], email: ['ئیمەیڵ', 'Email'], login: ['ناوی چوونەژوورەوە', 'User name'], address: ['ناونیشان', 'Address'],
+  city_id: ['شار', 'City'], branch_id: ['لق', 'Branch'], rank_id: ['پلە', 'Rank'], field_id: ['پسپۆڕی', 'Field'],
+  role: ['ڕۆڵ', 'Role'], status: ['دۆخ', 'Status'], status_id: ['دۆخ', 'Status'], type_id: ['جۆر', 'Type'], level: ['پلە', 'Level'],
+  permissions: ['دەسەڵاتەکان', 'Permissions'], can_sign_in: ['دەتوانێت بچێتە ژوورەوە', 'Can sign in'], password: ['وشەی نهێنی', 'Password'],
+  amount: ['بڕ', 'Amount'], currency: ['دراو', 'Currency'], receipt_no: ['ژمارەی پسوڵە', 'Receipt no.'], payer_id: ['پارەدەر', 'Payer'],
+  year: ['ساڵ', 'Year'], voided_reason: ['هۆی هەڵوەشاندنەوە', 'Void reason'], bureau_id: ['نووسینگە', 'Bureau'], engineer_id: ['ئەندازیار', 'Engineer'],
+  is_active: ['چالاک', 'Active'], sort_order: ['ڕیزبەندی', 'Sort order'], job_title: ['ناونیشانی کار', 'Job title'], note: ['تێبینی', 'Note'],
+};
+
 /** A logged value as text: null as —, lists and objects as JSON. */
 function show(v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
@@ -242,7 +255,7 @@ function EventPreview({ row, onOpen }: { row: ActivityRow; onOpen: (() => void) 
             <tbody>
               {changes.map(([field, v]) => (
                 <tr key={field} style={{ borderTop: '1px solid var(--line-2)', verticalAlign: 'top' }}>
-                  <td style={{ padding: '5px 6px', fontFamily: 'Consolas, monospace', direction: 'ltr', overflowWrap: 'anywhere' }}>{field}</td>
+                  <td style={{ padding: '5px 6px', overflowWrap: 'anywhere' }} title={field}>{FIELDS[field]?.[lang === 'ku' ? 0 : 1] ?? <span className="ltr" style={{ fontFamily: 'Consolas, monospace' }}>{field}</span>}</td>
                   <td dir="auto" style={{ padding: '5px 6px', color: '#b42318', overflowWrap: 'anywhere', textAlign: 'start' }}><s style={{ textDecorationColor: '#f4a7a1' }}>{show(v.old)}</s></td>
                   <td dir="auto" style={{ padding: '5px 6px', color: '#1f7a3a', overflowWrap: 'anywhere', textAlign: 'start' }}>{show(v.new)}</td>
                 </tr>
