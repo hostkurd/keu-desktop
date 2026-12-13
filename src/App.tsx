@@ -1,3 +1,4 @@
+import { ReportsPage } from './pages/reports/ReportsPage';
 import { HashRouter, Navigate, type RouteObject } from 'react-router';
 import { useAuth } from './lib/auth';
 import { Shell } from './shell/Shell';
@@ -18,7 +19,7 @@ const routes: RouteObject[] = [
   { path: '/bureaus', element: <BureausPage /> },
   { path: '/projects', element: <ProjectsPage /> },
   { path: '/payments', element: <PaymentsPage /> },
-  { path: '/reports/*', element: <ComingSoon title="reports" icon="chart" /> },
+  { path: '/reports/*', element: <ReportsPage /> },
   { path: '/admin/*', element: <ComingSoon title="admin" icon="shield" /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ];

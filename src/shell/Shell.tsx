@@ -23,6 +23,7 @@ import { FeesProvider } from '../pages/fees/EngineerFees';
 import { MembersManagerProvider } from '../pages/bureaus/MembersManager';
 import { FieldsDialogProvider } from '../pages/FieldsDialog';
 import { SettingsDialogProvider, useSettingsDialog } from '../pages/SettingsDialog';
+import { ReportViewerProvider } from '../pages/reports/ReportViewer';
 import { APP_VERSION } from '../version';
 
 /** The main window: title bar, ribbon tabs, ribbon, document tabs, the open screens and the status bar. */
@@ -38,7 +39,9 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
           <BureauDialogProvider>
           <PaymentsProvider>
           <FeesProvider>
+          <ReportViewerProvider>
             <Window routes={routes} />
+          </ReportViewerProvider>
           </FeesProvider>
           </PaymentsProvider>
           </BureauDialogProvider>

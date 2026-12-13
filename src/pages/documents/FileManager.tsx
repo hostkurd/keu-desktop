@@ -1,3 +1,4 @@
+import { copyText } from '../../lib/clipboard';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ApiError, api } from '../../lib/api';
@@ -58,7 +59,7 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (
     opts.onPhoto?.();
   };
   const copyLink = async (d: DocumentRow) => {
-    await navigator.clipboard.writeText(await downloadUrl(d, 86400));
+    await copyText(await downloadUrl(d, 86400));
     toast(t('dmLinkCopied'));
   };
   const save = async (docs: DocumentRow[]) => {
