@@ -2031,6 +2031,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-http",
  "tauri-plugin-opener",
+ "windows",
 ]
 
 [[package]]

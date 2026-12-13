@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Dialog } from '../../ui/popups';
+import { Dialog, useHost } from '../../ui/popups';
 import { Button, Segmented, Spinner } from '../../ui/controls';
 import { Icon, type IconName } from '../../ui/Icon';
 import { useI18n } from '../../lib/i18n';
@@ -110,14 +110,6 @@ export function ImageEditor({ d, onClose, onSaved }: { d: DocumentRow; onClose: 
     return () => { gone = true; if (url) URL.revokeObjectURL(url); };
   }, [d.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useLayoutEffect(() => {
-    const el = stage.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth - 56, h: el.clientHeight - 56 }));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
   /** A change; the same slider moving again replaces its last step, so Undo takes it back in one go. */
   const set = (p: Partial<Edit>, key = '') => {
     const next = { ...e, ...p };
@@ -201,10 +193,12 @@ export function ImageEditor({ d, onClose, onSaved }: { d: DocumentRow; onClose: 
   const changed = at > 0;
   const k = coverScale(W, H, e.straighten);
   const c = e.crop;
-  const Side = ({ icon, label, onClick, on }: { icon: IconName; label: string; onClick: () => void; on?: boolean }) => (
-    <button type="button" className={`ie-tool ${on ? 'on' : ''}`} onClick={onClick}><Icon name={icon} size={18} /><span>{label}</span></button>
+  // Plain functions, not components: a component made inside render is a new type each time,
+  // so React rebuilt the slider on every change and the drag stopped after one step.
+  const tool = ({ icon, label, onClick, on }: { icon: IconName; label: string; onClick: () => void; on?: boolean }) => (
+    <button type="button" key={label} className={`ie-tool ${on ? 'on' : ''}`} onClick={onClick}><Icon name={icon} size={18} /><span>{label}</span></button>
   );
-  const Slider = ({ icon, label, value, min, max, onValue }: { icon: IconName; label: string; value: number; min: number; max: number; onValue: (v: number) => void }) => (
+  const slider = ({ icon, label, value, min, max, onValue }: { icon: IconName; label: string; value: number; min: number; max: number; onValue: (v: number) => void }) => (
     <label className="ie-slider">
       <span className="row" style={{ gap: 6 }}><Icon name={icon} size={15} />{label}<span className="grow" /><b className="ltr">{value > 0 ? `+${value}` : value}</b></span>
       <input type="range" min={min} max={max} value={value} onChange={(x) => onValue(Number(x.target.value))} onDoubleClick={() => onValue(0)} />
@@ -230,6 +224,7 @@ export function ImageEditor({ d, onClose, onSaved }: { d: DocumentRow; onClose: 
       </>}>
       <div className="ie-wrap" onMouseMove={onMove} onMouseUp={onUp} onMouseLeave={onUp}>
         <div ref={stage} className="ie-stage">
+          <StageSize el={stage} onSize={setBox} />
           {!img ? (error ? <span className="c-red">{error}</span> : <Spinner size={28} />) : (
             <div ref={frame} className="ie-frame" style={{ width: fw, height: fh, transform: `rotate(${e.turn}deg) scaleX(${e.flip ? -1 : 1})` }}>
               <div className="ie-clip">
@@ -251,15 +246,15 @@ export function ImageEditor({ d, onClose, onSaved }: { d: DocumentRow; onClose: 
 
           <div className="pane-title">{t('ieTurn')}</div>
           <div className="ie-tools">
-            <Side icon="rotl" label={t('ivRotateLeft')} onClick={() => set({ turn: (e.turn + 270) % 360 })} />
-            <Side icon="rotate" label={t('ivRotateRight')} onClick={() => set({ turn: (e.turn + 90) % 360 })} />
-            <Side icon="flip" label={t('ieFlip')} on={e.flip} onClick={() => set({ flip: !e.flip })} />
+            {tool({ icon: 'rotl', label: t('ivRotateLeft'), onClick: () => set({ turn: (e.turn + 270) % 360 }) })}
+            {tool({ icon: 'rotate', label: t('ivRotateRight'), onClick: () => set({ turn: (e.turn + 90) % 360 }) })}
+            {tool({ icon: 'flip', label: t('ieFlip'), on: e.flip, onClick: () => set({ flip: !e.flip }) })}
           </div>
-          <Slider icon="straighten" label={t('ieStraighten')} value={e.straighten} min={-15} max={15} onValue={(v) => set({ straighten: v }, 'straighten')} />
+          {slider({ icon: 'straighten', label: t('ieStraighten'), value: e.straighten, min: -15, max: 15, onValue: (v) => set({ straighten: v }, 'straighten') })}
 
           <div className="pane-title">{t('ieLightTitle')}</div>
-          <Slider icon="sun" label={t('ieLight')} value={e.light} min={-50} max={50} onValue={(v) => set({ light: v }, 'light')} />
-          <Slider icon="contrast" label={t('ieContrast')} value={e.contrast} min={-50} max={50} onValue={(v) => set({ contrast: v }, 'contrast')} />
+          {slider({ icon: 'sun', label: t('ieLight'), value: e.light, min: -50, max: 50, onValue: (v) => set({ light: v }, 'light') })}
+          {slider({ icon: 'contrast', label: t('ieContrast'), value: e.contrast, min: -50, max: 50, onValue: (v) => set({ contrast: v }, 'contrast') })}
 
           <div className="pane-title">{t('ieColour')}</div>
           <div className="ie-looks">
@@ -275,4 +270,25 @@ export function ImageEditor({ d, onClose, onSaved }: { d: DocumentRow; onClose: 
       </div>
     </Dialog>
   );
+}
+
+/**
+ * Keeps the stage size current. It lives inside the dialog so it knows which window the dialog is in:
+ * a ResizeObserver from the main window never reports on an element that has moved to a dialog window,
+ * which left the picture at the tiny size it had before the window opened.
+ */
+function StageSize({ el, onSize }: { el: React.RefObject<HTMLDivElement | null>; onSize: (b: { w: number; h: number }) => void }) {
+  const { win } = useHost();
+  useLayoutEffect(() => {
+    const n = el.current;
+    if (!n) return;
+    const read = () => onSize({ w: n.clientWidth - 56, h: n.clientHeight - 56 });
+    const RO = (win as Window & typeof globalThis).ResizeObserver ?? ResizeObserver;
+    const ro = new RO(read);
+    ro.observe(n);
+    win.addEventListener('resize', read);
+    read();
+    return () => { ro.disconnect(); win.removeEventListener('resize', read); };
+  }, [win, el, onSize]);
+  return null;
 }

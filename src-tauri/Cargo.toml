@@ -22,6 +22,10 @@ tauri-plugin-dialog = "2.9"
 tauri-plugin-opener = "2.7"
 base64 = "0.22"
 
+[target.'cfg(windows)'.dependencies]
+# Owner and right-to-left title bar of dialog windows.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+
 [profile.release]
 codegen-units = 1
 lto = true

@@ -1,15 +1,31 @@
 import { useEffect } from 'react';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
+import { invoke } from '@tauri-apps/api/core';
 import { inTauri } from './api';
 
 /** Window sizes: a small fixed window for signing in, the full app window after. */
 const LOGIN = { width: 880, height: 540 };
 const APP = { width: 1366, height: 820, minWidth: 1100, minHeight: 680 };
 
-/** Resizes the (frameless) window for the sign-in screen or the app. Does nothing in the browser. */
-export function useWindowMode(mode: 'login' | 'app') {
+let shown = false;
+
+/**
+ * The main window starts hidden behind a splash screen. Once it has its size and the first
+ * screen is drawn, show it (and close the splash), so no blank or wrongly sized window flashes.
+ */
+function showWhenDrawn() {
+  if (shown) return;
+  shown = true;
+  requestAnimationFrame(() => requestAnimationFrame(() => { void invoke('app_ready').catch(() => {}); }));
+}
+
+/**
+ * Resizes the (frameless) window for the sign-in screen or the app. null: not known yet
+ * (the saved sign-in is still being checked), so the window stays as it is. Does nothing in the browser.
+ */
+export function useWindowMode(mode: 'login' | 'app' | null) {
   useEffect(() => {
-    if (!inTauri) return;
+    if (!inTauri || !mode) return;
     const win = getCurrentWindow();
     (async () => {
       try {
@@ -29,6 +45,7 @@ export function useWindowMode(mode: 'login' | 'app') {
       } catch {
         // A refused window call only leaves the size as it was.
       }
+      showWhenDrawn();
     })();
   }, [mode]);
 }

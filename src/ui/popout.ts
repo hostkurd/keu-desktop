@@ -67,7 +67,7 @@ function loaded(win: Window): Promise<boolean> {
 }
 
 /** Ask the desktop app to do something with a dialog window (title bar buttons, size, focus). */
-export function windowDo(label: string, action: 'minimize' | 'maximize' | 'close' | 'focus' | 'drag' | 'size', size?: { width: number; height: number }) {
+export function windowDo(label: string, action: 'minimize' | 'maximize' | 'close' | 'focus' | 'size' | 'modal', size?: { width: number; height: number }) {
   if (!inTauri) return;
   void invoke('dialog_window_do', { label, action, width: size?.width ?? null, height: size?.height ?? null }).catch(() => {});
 }
@@ -94,10 +94,11 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
   const width = Math.round(o.width), height = Math.round(o.height);
   const left = Math.round(ow.screenX + Math.max(0, (ow.outerWidth - width) / 2));
   const top = Math.round(ow.screenY + Math.max(0, (ow.outerHeight - height) / 2));
-  const q = new URLSearchParams({ label, owner: o.owner.label, modal: o.modal ? '1' : '0', resizable: o.resizable ? '1' : '0', title: o.title });
-  const win = window.open(`${POP_PAGE}?${q}`, label, `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
+  const rtl = document.documentElement.dir === 'rtl';
+  const q = new URLSearchParams({ label, owner: o.owner.label, modal: o.modal ? '1' : '0', resizable: o.resizable ? '1' : '0', rtl: rtl ? '1' : '0', title: o.title });
+  const win = window.open(`${POP_PAGE}?${q}`, '', `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
   if (!win) return null;
-  if (!(await loaded(win))) { if (!win.closed) win.close(); return null; }
+  if (!(await loaded(win))) { if (!win.closed) win.close(); windowDo(label, 'close'); return null; }
   const doc = win.document;
   doc.title = o.title;
   const stopLook = mirrorLook(document, doc);
@@ -120,6 +121,8 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
 
   win.focus();
   windowDo(label, 'focus');
+  // Only now, with the dialog about to be drawn, does a modal dialog block the window behind it.
+  if (o.modal) windowDo(label, 'modal');
   return {
     label,
     win,
@@ -129,7 +132,9 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
       window.clearInterval(poll);
       window.removeEventListener('pagehide', mainGone);
       stopLook();
+      // WebView2 ignores window.close() on a window Tauri created, so the app closes it too.
       if (!win.closed) win.close();
+      windowDo(label, 'close');
     },
   };
 }
