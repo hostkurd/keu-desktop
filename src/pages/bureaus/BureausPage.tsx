@@ -1,4 +1,5 @@
 import { copyText } from '../../lib/clipboard';
+import { useReportViewer } from '../reports/ReportViewer';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Query } from '../../lib/api';
@@ -50,6 +51,7 @@ export function BureausPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const menu = useMenu();
+  const report = useReportViewer();
   useDocument(t('bureaus'), 'building');
 
   const [q, setQ] = useState('');
@@ -135,6 +137,7 @@ export function BureausPage() {
       { label: t('rbSubs'), icon: 'calendar', onSelect: () => openRow(b, 'subscriptions') },
       { label: t('rbProjects'), icon: 'project', onSelect: () => openRow(b, 'projects') },
       { label: t('documents'), icon: 'folder', disabled: !can('documents.view'), onSelect: () => setDocsFor(b) },
+      { label: t('rbReport'), icon: 'print', disabled: !can('reports.view'), onSelect: () => report('bureau-profile', { bureau: String(b.id), bureau__label: b.name, bureau__no: String(b.keu_id) }) },
       { separator: true },
       { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => payments.newPayment({ bureau: { id: b.id, keu_id: b.keu_id, name: b.name } }), disabled: !can('payments.bureaus.create') },
       { separator: true },

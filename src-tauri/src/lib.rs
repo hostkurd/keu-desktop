@@ -20,6 +20,31 @@ fn check_saved(saved: &State<Saved>, path: &str) -> Result<(), String> {
     }
 }
 
+/// Save binary contents (base64), such as an Excel or PDF report, with the
+/// Windows "Save as" dialog. Returns the saved path, or None when cancelled.
+#[tauri::command]
+async fn save_binary(app: tauri::AppHandle, saved: State<'_, Saved>, file_name: String, filter_name: String, extension: String, data: String) -> Result<Option<String>, String> {
+    use base64::Engine;
+    if !matches!(extension.as_str(), "xlsx" | "pdf") {
+        return Err("unsupported file type".into());
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    let Some(picked) = app
+        .dialog()
+        .file()
+        .set_file_name(&file_name)
+        .add_filter(&filter_name, &[extension.as_str()])
+        .blocking_save_file()
+    else {
+        return Ok(None);
+    };
+    let path: PathBuf = picked.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    let path = path.to_string_lossy().into_owned();
+    saved.0.lock().map_err(|e| e.to_string())?.insert(path.clone());
+    Ok(Some(path))
+}
+
 /// Ask where to save an export (Windows "Save as"), then write it there.
 /// The path comes from the dialog only, so the screens cannot write anywhere
 /// else. Returns the saved path, or None when the person cancels.
@@ -425,7 +450,8 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![save_export, show_in_folder, open_file, open_url, save_url, save_urls, list_scanners, scan_pages, dialog_window_do, app_ready])
+        .invoke_handler(tauri::generate_handler![save_export,
+            save_binary, show_in_folder, open_file, open_url, save_url, save_urls, list_scanners, scan_pages, dialog_window_do, app_ready])
         .setup(|app| {
             // The main window is built here (not from the config alone) so that it can open pop-out windows.
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("no main window in the config")?;

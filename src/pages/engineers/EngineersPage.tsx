@@ -1,4 +1,5 @@
 import { copyText } from '../../lib/clipboard';
+import { useReportViewer } from '../reports/ReportViewer';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Query, type Single } from '../../lib/api';
@@ -50,6 +51,7 @@ export function EngineersPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const menu = useMenu();
+  const report = useReportViewer();
   useDocument(t('engineers'), 'users');
 
   const [q, setQ] = useState('');
@@ -172,6 +174,7 @@ export function EngineersPage() {
       { label: t('feePromoteDots'), icon: 'promote', tone: 'green', onSelect: () => fees.promote({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('engineers.edit') || !can('payments.engineers.create') || e.deceased },
       { label: t('documents'), icon: 'folder', tone: 'amber', onSelect: () => setDocsFor(e), disabled: !can('documents.view') },
       { label: t('bureauHistory'), icon: 'clock', tone: 'violet', onSelect: () => setHistory(e), disabled: !can('bureaus.view') },
+      { label: t('rbReport'), icon: 'print', tone: 'blue', onSelect: () => report('engineer-profile', { engineer: String(e.id), engineer__label: e.full_name, engineer__no: String(e.keu_id) }), disabled: !can('reports.view') },
       { separator: true },
       { label: t('copyKeu'), icon: 'copy', tone: 'gray', shortcut: 'Ctrl+C', onSelect: () => { void copyText(String(e.keu_id)); toast(t('copied')); } },
       { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void copyText(e.full_name); toast(t('copied')); } },
