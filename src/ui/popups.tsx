@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './Icon';
 import { openDialogWindow, windowDo, type DialogWindow } from './popout';
 import { useSettingsIfAny } from '../lib/settings';
-import { useI18n } from '../lib/i18n';
+import { inTauri } from '../lib/api';
 
 /* ---- Host window --------------------------------------------------------- */
 
@@ -81,7 +81,6 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
   onClose: () => void; footer?: ReactNode; children: ReactNode;
 }) {
   const host = useHost();
-  const { t } = useI18n();
   const settings = useSettingsIfAny();
   const box = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
@@ -164,9 +163,8 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
     const fit = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const bar = el.querySelector<HTMLElement>('.wtitle')?.offsetHeight ?? TITLE_BAR;
         const foot = el.querySelector<HTMLElement>('.dialog-foot')?.offsetHeight ?? 0;
-        const want = Math.min(bar + body.scrollHeight + foot, dw.win.screen.availHeight - 40);
+        const want = Math.min(body.scrollHeight + foot, dw.win.screen.availHeight - 40);
         if (Math.abs(want - dw.win.innerHeight) > 2) windowDo(dw.label, 'size', { width: dw.win.innerWidth, height: want });
       });
     };
@@ -201,12 +199,6 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
     win.addEventListener('pointerup', up);
     doc.body.classList.add('dragging');
   };
-  // In its own window, the app's title bar moves the window (Windows does the dragging and snapping).
-  const dragWindow = (e: React.PointerEvent) => {
-    if (!dw || e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
-    windowDo(dw.label, 'drag');
-  };
-  const sizable = !!(large || height || modeless);
 
   const tones = { blue: ['#e7f0fb', '#0b5cad'], green: ['#e6f4ea', '#1f7a3a'], red: ['#fdeceb', '#b42318'], violet: ['#f1ecfb', '#6941c6'], amber: ['#fff1e3', '#b54708'] };
   const cls = ['dialog', large && 'large', inWindow && 'popped'].filter(Boolean).join(' ');
@@ -218,16 +210,6 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
           <ToastScope local={inWindow}>
             <div className={overlayCls} onMouseDown={(e) => mode === 'inline' && closeOnOverlay && e.target === e.currentTarget && onClose()}>
               <div ref={box} className={cls} role="dialog" aria-modal={!inWindow} style={large || inWindow ? undefined : { width, height, transform: at.x || at.y ? `translate(${at.x}px, ${at.y}px)` : undefined }} onKeyDown={onKeyDown}>
-                <div className="wtitle" onPointerDown={dragWindow} onDoubleClick={(e) => dw && sizable && !(e.target as HTMLElement).closest('button') && windowDo(dw.label, 'maximize')}>
-                  {icon && <Icon name={icon} size={16} className={`wtitle-icon c-${iconTone}`} />}
-                  <span className="wtitle-text">
-                    <span className="wtitle-main">{title}</span>
-                    {subtitle && <span className="wtitle-sub">{subtitle}</span>}
-                  </span>
-                  {dw && modeless && <button type="button" className="wctl" aria-label={t('minimize')} title={t('minimize')} onClick={() => windowDo(dw.label, 'minimize')}>&#8212;</button>}
-                  {dw && sizable && <button type="button" className="wctl" aria-label={t('maximize')} title={t('maximize')} onClick={() => windowDo(dw.label, 'maximize')}>&#9633;</button>}
-                  <button type="button" className="wctl close" aria-label={t('close')} title={t('close')} onClick={onClose}>&#10005;</button>
-                </div>
                 <div className={large ? 'dialog-head' : 'dialog-head movable'} onPointerDown={startDrag} onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && setAt({ x: 0, y: 0 })}>
                   {icon && (
                     <span style={{ width: 34, height: 34, borderRadius: 8, background: tones[iconTone][0], color: tones[iconTone][1], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -248,14 +230,11 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
         </HostContext.Provider>,
         holder,
       )}
-      {/* A modal dialog window blocks the window it came from; a click there brings the dialog to the front. */}
-      {inWindow && !modeless && createPortal(<div className="overlay shade" onMouseDown={() => { dw.win.focus(); windowDo(dw.label, 'focus'); }} />, host.doc.body)}
+      {/* In the desktop app Windows blocks the window behind a modal dialog; in a browser a shade stands in. */}
+      {inWindow && !modeless && !inTauri && createPortal(<div className="overlay shade" onMouseDown={() => { dw.win.focus(); windowDo(dw.label, 'focus'); }} />, host.doc.body)}
     </>
   );
 }
-
-/** Height of the app's own title bar on a dialog window. */
-const TITLE_BAR = 36;
 
 /** A side navigation and the chosen section, for large dialogs and settings. */
 /** fill: the section fills the dialog height and its table scrolls inside (one scrollbar). */

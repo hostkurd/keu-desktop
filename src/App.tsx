@@ -25,7 +25,7 @@ const routes: RouteObject[] = [
 
 export function App() {
   const { user, checking } = useAuth();
-  useWindowMode(user ? 'app' : 'login');
+  useWindowMode(checking ? null : user ? 'app' : 'login');
   if (checking) {
     return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Spinner size={28} /></div>;
   }

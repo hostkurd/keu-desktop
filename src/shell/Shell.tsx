@@ -211,10 +211,10 @@ function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) 
     });
   };
 
-  // The title bar is window chrome: it keeps the Windows layout (name on the left, window buttons on
-  // the right) in both languages, so the title never sits against the buttons. Its texts keep their own direction.
+  // The title bar follows the language, like a mirrored Windows window: in Kurdish the name is on
+  // the right and the window buttons (close outermost) on the left. Its texts keep their own direction.
   return (
-    <header className="titlebar" dir="ltr" data-tauri-drag-region>
+    <header className="titlebar" data-tauri-drag-region>
       <span className="brand" data-tauri-drag-region>
         <span className="mark">KEU</span>
         <span dir="auto" data-tauri-drag-region>{title}</span>
@@ -233,7 +233,7 @@ function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) 
         <Icon name="chevd" size={13} />
       </button>
       <Menu state={menu.state} onClose={menu.close} />
-      <span className="wctls ltr">
+      <span className="wctls">
         <button type="button" className="wctl" aria-label={t('minimize')} onClick={() => win?.minimize()}>&#8212;</button>
         <button type="button" className="wctl" aria-label={t('maximize')} onClick={() => win?.toggleMaximize()}>&#9633;</button>
         <button type="button" className="wctl close" aria-label={t('closeApp')} onClick={() => win?.close()}>&#10005;</button>

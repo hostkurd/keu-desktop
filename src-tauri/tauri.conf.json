@@ -21,6 +21,8 @@
         "resizable": false,
         "maximizable": false,
         "dragDropEnabled": false,
+        "visible": false,
+        "backgroundColor": "#f4f6f9",
         "create": false
       }
     ],
