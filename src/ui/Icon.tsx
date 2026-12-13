@@ -68,7 +68,6 @@ const PATHS = {
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="9.5" r="1.8"/><path d="M3 17l5-5 4 4 3-3 6 6"/>',
   crop: '<path d="M6 2v14a2 2 0 0 0 2 2h14M2 6h14a2 2 0 0 1 2 2v14"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
-  large: '<rect x="3" y="3" width="18" height="12" rx="1.5"/><path d="M3 19h8M13 19h8"/>',
   fit: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   rotl: '<path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5"/>',
   flip: '<path d="M12 3v18M8 7l-5 10h5zM16 7l5 10h-5z"/>',

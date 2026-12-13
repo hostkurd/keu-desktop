@@ -186,26 +186,45 @@ function Thumb({ d, typeName, selected, checked, small, onClick, onOpen, onMenu,
   );
 }
 
+/** Colour of a file type's label, as Windows and Office show them. */
+function typeColour(ext: string): string {
+  if (ext === 'PDF') return '#d93025';
+  if (['JPG', 'JPEG', 'PNG', 'GIF', 'BMP', 'WEBP', 'TIF', 'TIFF', 'HEIC'].includes(ext)) return '#1e88e5';
+  if (['DOC', 'DOCX', 'RTF', 'ODT'].includes(ext)) return '#2b579a';
+  if (['XLS', 'XLSX', 'CSV', 'ODS'].includes(ext)) return '#217346';
+  if (['PPT', 'PPTX'].includes(ext)) return '#c43e1c';
+  if (['ZIP', 'RAR', '7Z'].includes(ext)) return '#8d6e63';
+  if (['DWG', 'DXF'].includes(ext)) return '#7b1fa2';
+  return '#6b7785';
+}
+
+/** A big file icon: a sheet with a folded corner and the file type on a coloured label. */
+export function FileTypeIcon({ name, size = 64 }: { name: string; size?: number }) {
+  const ext = (name.includes('.') ? name.split('.').pop() ?? '' : '').toUpperCase().slice(0, 4) || 'FILE';
+  const colour = typeColour(ext);
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="ft-icon">
+      <path d="M14 4h26l12 12v42a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="#fff" stroke="#c3cad3" strokeWidth="1.5" />
+      <path d="M40 4v10a2 2 0 0 0 2 2h10" fill="#eef1f5" stroke="#c3cad3" strokeWidth="1.5" />
+      <path d="M19 24h22M19 29h26M19 34h18" stroke="#dfe3e8" strokeWidth="2" strokeLinecap="round" />
+      <rect x="6" y="38" width={ext.length > 3 ? 40 : 34} height="15" rx="2.5" fill={colour} />
+      <text x={(ext.length > 3 ? 40 : 34) / 2 + 6} y="49.2" textAnchor="middle" fontSize="10" fontWeight="700" fill="#fff" fontFamily="Segoe UI, Arial, sans-serif" letterSpacing=".3">{ext}</text>
+    </svg>
+  );
+}
+
 /**
- * Large icons, as in Windows Explorer: a big file icon (a small picture for
- * images and PDFs that have a thumbnail) with the name under it, no card.
+ * Large icons, as in Windows Explorer: the file type's icon (never a picture
+ * of the file) with the name under it, no card.
  */
 function IconTile({ d, selected, checked, onClick, onOpen, onMenu }: {
   d: DocumentRow; selected?: boolean; checked?: boolean;
   onClick: (e: React.MouseEvent) => void; onOpen: () => void; onMenu: (e: React.MouseEvent) => void;
 }) {
-  const ic = docIcon(d);
-  const [broken, setBroken] = useState(false);
-  const src = d.thumb_url ?? (isImage(d) ? d.view_url : null);
   return (
     <div className={`fm-icon ${selected ? 'on' : ''} ${checked ? 'checked' : ''}`} onClick={onClick} onDoubleClick={onOpen} onContextMenu={onMenu}
       title={d.title ? `${d.title}\n${d.original_name}` : d.original_name} role="button" tabIndex={-1}>
-      <span className="fm-icon-art">
-        {src && !broken
-          ? <img src={src} alt="" loading="lazy" draggable={false} className={`rot${d.rotation}`} onError={() => setBroken(true)} />
-          : <Icon name={ic.icon} size={52} className={ic.tone} />}
-        {isPdf(d) && src && !broken && <span className="fm-icon-badge">PDF</span>}
-      </span>
+      <span className="fm-icon-art"><FileTypeIcon name={d.original_name} /></span>
       <span className="fm-icon-name">{d.title || d.original_name}</span>
     </div>
   );
@@ -381,7 +400,7 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
             <Button icon="scanner" disabled={!actions.can.upload} onClick={() => actions.open('scan')}>{t('dmScan')}</Button>
             <span className="grow" />
             <div className="search"><Icon name="search" size={15} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('dmSearchHint')} /></div>
-            <Segmented value={view} onValue={setView} label={t('dmView')} options={[{ value: 'large', label: <Icon name="large" size={15} title={t('dmLarge')} /> }, { value: 'grid', label: <Icon name="grid" size={15} title={t('dmGrid')} /> }, { value: 'list', label: <Icon name="list" size={15} title={t('dmList')} /> }]} />
+            <Segmented value={view} onValue={setView} label={t('dmView')} options={[{ value: 'large', label: <Icon name="grid" size={15} title={t('dmLarge')} /> }, { value: 'grid', label: <Icon name="image" size={15} title={t('dmGrid')} /> }, { value: 'list', label: <Icon name="list" size={15} title={t('dmList')} /> }]} />
             <span className="muted small nowrap">{number(rows.length)} {t('filesWord')}</span>
           </div>
           <div ref={gridRef} className="fm-scroll">
