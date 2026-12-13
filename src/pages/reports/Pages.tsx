@@ -4,12 +4,12 @@ import { useI18n } from '../../lib/i18n';
 import { Icon } from '../../ui/Icon';
 import { cellObj, cellText, type Block, type Cell, type Column, type ReportDoc } from './model';
 
-export type PageSetup = { orientation: 'portrait' | 'landscape'; margins: 'normal' | 'narrow' };
+export type PageSetup = { orientation: 'portrait' | 'landscape'; margins: 'normal' | 'narrow' | 'wide' };
 export type PageMeta = { date: string; preparedBy: string; dateLabel: string; preparedLabel: string; pageWord: string; ofWord: string };
 
 /** A4 at 96 dpi. */
 export const pageSize = (o: PageSetup['orientation']) => (o === 'landscape' ? { w: 1123, h: 794 } : { w: 794, h: 1123 });
-export const marginPx = (m: PageSetup['margins']) => (m === 'narrow' ? 26 : 45);
+export const marginPx = (m: PageSetup['margins']) => (m === 'narrow' ? 26 : m === 'wide' ? 72 : 45);
 const GAP = 12;
 
 /** A piece of a block on one page: a table may be split by rows, with its header repeated. */

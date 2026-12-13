@@ -66,20 +66,20 @@ export function ReportsPage() {
             <RibbonSmall icon="pdf" tone="red" label="PDF" onClick={() => void out.pdf(pagesRef.current, doc)} disabled={noDoc} />
             <RibbonSmall icon="excel" tone="green" label="Excel" onClick={() => void out.excel(doc)} disabled={noDoc} />
           </RibbonColumn>
-          <RibbonButton icon="link" label={ctx.w('پەنجەرە', 'Window')} onClick={() => openViewer(def.key, values)} />
+          <RibbonButton icon="viewer" label={ctx.w('کردنەوە لە بینەری ڕاپۆرت', 'Open in report viewer')} onClick={() => openViewer(def.key, values)} />
         </RibbonGroup>
         <RibbonGroup label={ctx.w('پەڕە', 'Page')}>
           <RibbonColumn>
-            <RibbonSmall icon="doc" label={ctx.w('ستوونی', 'Portrait')} pressed={setup.orientation === 'portrait'} onClick={() => setSetup({ ...setup, orientation: 'portrait' })} />
-            <RibbonSmall icon="rotate" label={ctx.w('ئاسۆیی', 'Landscape')} pressed={setup.orientation === 'landscape'} onClick={() => setSetup({ ...setup, orientation: 'landscape' })} />
+            <RibbonSmall icon="portrait" label={ctx.w('ستوونی', 'Portrait')} pressed={setup.orientation === 'portrait'} onClick={() => setSetup({ ...setup, orientation: 'portrait' })} />
+            <RibbonSmall icon="landscape" label={ctx.w('ئاسۆیی', 'Landscape')} pressed={setup.orientation === 'landscape'} onClick={() => setSetup({ ...setup, orientation: 'landscape' })} />
           </RibbonColumn>
           <RibbonColumn>
             <RibbonSmall icon="zoomin" label={ctx.w('گەورەتر', 'Zoom in')} onClick={() => setZoom(Math.min(200, zoom + 10))} />
             <RibbonSmall icon="zoomout" label={ctx.w('بچووکتر', 'Zoom out')} onClick={() => setZoom(Math.max(40, zoom - 10))} />
           </RibbonColumn>
           <RibbonColumn>
-            <RibbonSmall icon="columns" label={ctx.w('پەراوێزی تەسک', 'Narrow margins')} pressed={setup.margins === 'narrow'} onClick={() => setSetup({ ...setup, margins: setup.margins === 'narrow' ? 'normal' : 'narrow' })} />
-            <RibbonSmall icon="fit" label="100%" onClick={() => setZoom(100)} />
+            <RibbonSmall icon="margins" label={ctx.w('پەراوێزی تەسک', 'Narrow margins')} pressed={setup.margins === 'narrow'} onClick={() => setSetup({ ...setup, margins: setup.margins === 'narrow' ? 'normal' : 'narrow' })} />
+            <RibbonSmall icon="actual" label="100%" onClick={() => setZoom(100)} />
           </RibbonColumn>
         </RibbonGroup>
       </Ribbon>

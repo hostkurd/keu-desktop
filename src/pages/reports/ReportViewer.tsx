@@ -1,13 +1,45 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../../lib/i18n';
 import { Button, Spinner } from '../../ui/controls';
-import { Icon, type IconName } from '../../ui/Icon';
+import { RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
+import { Icon } from '../../ui/Icon';
 import { Dialog, useHost } from '../../ui/popups';
 import { defaults, type Values } from './defs';
 import { findReport, missing, ReportFilters, useCatalog, useMeta, useReportCtx, useReportDoc, useReportOutput } from './common';
 import { pageSize, ReportPages, type PageSetup } from './Pages';
 
 type Open = (key: string, values?: Values) => void;
+type Fit = 'width' | 'page' | null;
+const ZMIN = 10;
+const ZMAX = 400;
+const STEPS = [10, 25, 50, 75, 100, 125, 150, 200, 300, 400];
+
+/** Zoom percent you can type, with a list of common sizes and the two fits. */
+function ZoomBox({ zoom, fit, onZoom, onFit, t }: { zoom: number; fit: Fit; onZoom: (z: number) => void; onFit: (f: Fit) => void; t: (ku: string, en: string) => string }) {
+  const [text, setText] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ top: number; left: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const toggle = () => { const r = box.current?.getBoundingClientRect(); setOpen(open || !r ? null : { top: r.bottom + 3, left: r.left }); };
+  const commit = () => { const n = parseInt(text ?? '', 10); if (n) onZoom(n); setText(null); };
+  return (
+    <div className="rv-zoombox" ref={box} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) { setOpen(null); commit(); } }}>
+      <input className="ltr" aria-label={t('ئاستی گەورەکردن', 'Zoom level')} value={text ?? `${zoom}%`}
+        onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') { commit(); (e.target as HTMLInputElement).select(); } if (e.key === 'ArrowDown' && !open) toggle(); if (e.key === 'Escape') { setText(null); setOpen(null); } }} />
+      <button type="button" aria-label={t('ئاستەکان', 'Levels')} onClick={toggle}><Icon name="chevd" size={13} /></button>
+      {open && (
+        <div className="rv-zoomlist" role="listbox" style={{ top: open.top, left: open.left }}>
+          <button type="button" className={fit === 'page' ? 'on' : ''} onClick={() => { onFit('page'); setOpen(null); }}><Icon name="fitpage" size={14} />{t('پەڕەی تەواو', 'Whole page')}</button>
+          <button type="button" className={fit === 'width' ? 'on' : ''} onClick={() => { onFit('width'); setOpen(null); }}><Icon name="fitwidth" size={14} />{t('پانی پەڕە', 'Page width')}</button>
+          <hr />
+          {[...STEPS].reverse().map((z) => (
+            <button type="button" key={z} className={!fit && zoom === z ? 'on' : ''} onClick={() => { onZoom(z); setOpen(null); }}><span className="ltr">{z}%</span></button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 const ViewerContext = createContext<Open>(() => {});
 
 /** Opens a report in its own viewer window: `useReportViewer()('engineer-profile', { engineer: '12' })`. */
@@ -43,7 +75,7 @@ export function ReportViewer({ reportKey, initial, onClose }: { reportKey: strin
 
 function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Values }) {
   const ctx = useReportCtx();
-  const { number } = useI18n();
+  const { number, dir } = useI18n();
   const { win } = useHost();
   const def = findReport(useCatalog(ctx), reportKey)!;
   const meta = useMeta();
@@ -53,7 +85,8 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
   const { doc, loading, error } = useReportDoc(def, values, run, ctx);
   const [setup, setSetup] = useState<PageSetup>({ orientation: 'portrait', margins: 'normal' });
   const [zoom, setZoom] = useState(100);
-  const [fit, setFit] = useState<'width' | 'page' | null>('width');
+  const [fit, setFit] = useState<Fit>('page');
+  const [pageText, setPageText] = useState<string | null>(null);
   const [pages, setPages] = useState(0);
   const [current, setCurrent] = useState(1);
   const [find, setFind] = useState('');
@@ -70,19 +103,20 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
   // The report's own page shape, each time a new report comes.
   useEffect(() => { if (doc) setSetup((s) => ({ ...s, orientation: doc.orientation ?? 'portrait' })); }, [doc]);
 
-  // Fit to width or to a whole page as the window changes size.
+  // Fit to width or to a whole page whenever the page area changes size.
   useLayoutEffect(() => {
     const el = stage.current;
     if (!el || !fit) return;
     const apply = () => {
-      const byWidth = ((el.clientWidth - 48) / size.w) * 100;
-      const byPage = ((el.clientHeight - 40) / size.h) * 100;
-      setZoom(Math.max(25, Math.min(200, Math.floor(fit === 'width' ? byWidth : Math.min(byWidth, byPage)))));
+      const byWidth = ((el.clientWidth - 44) / size.w) * 100;
+      const byPage = ((el.clientHeight - 44) / size.h) * 100;
+      setZoom(Math.max(ZMIN, Math.min(ZMAX, Math.floor(fit === 'width' ? byWidth : Math.min(byWidth, byPage)))));
     };
     apply();
-    win.addEventListener('resize', apply);
-    return () => win.removeEventListener('resize', apply);
-  }, [fit, size.w, size.h, win, showThumbs, showParams]);
+    const ro = new (win as typeof window).ResizeObserver(apply);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fit, size.w, size.h, win]);
 
   const go = (n: number) => {
     const p = Math.max(1, Math.min(pages, n));
@@ -112,60 +146,103 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
   }, [hit, hits]);
 
   const show = () => { setRun((r) => r + 1); };
-  const tool = (icon: IconName, label: string, onClick: () => void, opts: { disabled?: boolean; pressed?: boolean; tone?: string } = {}) => (
-    <button type="button" className={`rv-tool ${opts.pressed ? 'pressed' : ''}`} disabled={opts.disabled} onClick={onClick} title={label}>
-      <Icon name={icon} size={18} className={opts.tone ? `c-${opts.tone}` : undefined} /><span>{label}</span>
-    </button>
-  );
-  const zoomTo = (z: number) => { setFit(null); setZoom(Math.max(25, Math.min(200, z))); };
+  const zoomTo = (z: number) => { setFit(null); setZoom(Math.max(ZMIN, Math.min(ZMAX, Math.round(z)))); };
+  const step = (dir: 1 | -1) => {
+    const next = dir > 0 ? STEPS.find((z) => z > zoom) : [...STEPS].reverse().find((z) => z < zoom);
+    zoomTo(next ?? (dir > 0 ? ZMAX : ZMIN));
+  };
   const noDoc = !doc || loading;
+  const rtl = dir === 'rtl';
+  const t = ctx.w;
+  const margin = (m: PageSetup['margins'], label: string) => (
+    <RibbonSmall icon="margins" label={label} pressed={setup.margins === m} onClick={() => setSetup({ ...setup, margins: m })} />
+  );
 
   return (
     <div className="rv" onKeyDown={(e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); void out.print(pagesRef.current, setup); }
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); (e.currentTarget.querySelector('.rv-find input') as HTMLInputElement | null)?.focus(); }
-      if (e.key === 'F5') { e.preventDefault(); show(); }
+      const mod = e.ctrlKey || e.metaKey;
+      const typing = (e.target as HTMLElement).tagName === 'INPUT';
+      if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); void out.print(pagesRef.current, setup); }
+      else if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); (e.currentTarget.querySelector('.rv-find input') as HTMLInputElement | null)?.focus(); }
+      else if (mod && (e.key === '=' || e.key === '+')) { e.preventDefault(); step(1); }
+      else if (mod && e.key === '-') { e.preventDefault(); step(-1); }
+      else if (mod && e.key === '0') { e.preventDefault(); zoomTo(100); }
+      else if (e.key === 'F5') { e.preventDefault(); show(); }
+      else if (!typing && e.key === 'PageDown') { e.preventDefault(); go(current + 1); }
+      else if (!typing && e.key === 'PageUp') { e.preventDefault(); go(current - 1); }
+      else if (!typing && mod && e.key === 'Home') { e.preventDefault(); go(1); }
+      else if (!typing && mod && e.key === 'End') { e.preventDefault(); go(pages); }
     }}>
-      <div className="rv-bar">
-        <div className="rv-group">
-          {tool('print', ctx.w('چاپکردن', 'Print'), () => void out.print(pagesRef.current, setup), { disabled: noDoc })}
-          {tool('pdf', 'PDF', () => void out.pdf(pagesRef.current, doc), { disabled: noDoc, tone: 'red' })}
-          {tool('excel', 'Excel', () => void out.excel(doc), { disabled: noDoc, tone: 'green' })}
-          {tool('refresh', ctx.w('نوێکردنەوە', 'Refresh'), show, { disabled: missing(def, values).length > 0 })}
-        </div>
-        <div className="rv-group">
-          {tool('chevr', ctx.w('یەکەم', 'First'), () => go(1), { disabled: current <= 1 })}
-          <div className="rv-pageno">
-            <input aria-label={ctx.w('پەڕە', 'Page')} className="ltr" value={current} onChange={(e) => go(Number(e.target.value) || 1)} />
-            <span>/ {pages || 0}</span>
+      <div className="ribbon rv-ribbon" role="toolbar">
+        <RibbonGroup label={t('چاپ و هەناردن', 'Print and export')}>
+          <RibbonButton icon="print" label={t('چاپکردن', 'Print')} shortcut="Ctrl+P" disabled={noDoc} onClick={() => void out.print(pagesRef.current, setup)} />
+          <RibbonColumn>
+            <RibbonSmall icon="pdf" tone="red" label={t('پاشەکەوت وەک PDF', 'Save as PDF')} disabled={noDoc} onClick={() => void out.pdf(pagesRef.current, doc)} />
+            <RibbonSmall icon="excel" tone="green" label={t('هەناردن بۆ Excel', 'Export to Excel')} disabled={noDoc} onClick={() => void out.excel(doc)} />
+            <RibbonSmall icon="refresh" tone="blue" label={t('نوێکردنەوە', 'Refresh')} shortcut="F5" disabled={missing(def, values).length > 0} onClick={show} />
+          </RibbonColumn>
+        </RibbonGroup>
+
+        <RibbonGroup label={t('پەڕەکان', 'Pages')}>
+          <div className="rv-nav">
+            <div className="rv-nav-row">
+              <button type="button" className="rv-ibtn" title={t('یەکەم پەڕە', 'First page')} disabled={current <= 1} onClick={() => go(1)}><Icon name={rtl ? 'last' : 'first'} /></button>
+              <button type="button" className="rv-ibtn" title={t('پەڕەی پێشوو', 'Previous page')} disabled={current <= 1} onClick={() => go(current - 1)}><Icon name={rtl ? 'next' : 'prev'} /></button>
+              <input aria-label={t('پەڕە', 'Page')} className="rv-num ltr" value={pageText ?? String(current)}
+                onFocus={(e) => e.target.select()} onChange={(e) => setPageText(e.target.value.replace(/[^0-9]/g, ''))}
+                onBlur={() => setPageText(null)} onKeyDown={(e) => { if (e.key === 'Enter') { go(Number(pageText) || current); setPageText(null); } }} />
+              <button type="button" className="rv-ibtn" title={t('پەڕەی دواتر', 'Next page')} disabled={current >= pages} onClick={() => go(current + 1)}><Icon name={rtl ? 'prev' : 'next'} /></button>
+              <button type="button" className="rv-ibtn" title={t('دوایین پەڕە', 'Last page')} disabled={current >= pages} onClick={() => go(pages)}><Icon name={rtl ? 'first' : 'last'} /></button>
+            </div>
+            <span className="rv-nav-of">{t('لە کۆی', 'of')} {number(pages)} {t('پەڕە', 'pages')}</span>
           </div>
-          {tool('chevl', ctx.w('کۆتایی', 'Last'), () => go(pages), { disabled: current >= pages })}
-        </div>
-        <div className="rv-group">
-          {tool('zoomout', ctx.w('بچووکتر', 'Zoom out'), () => zoomTo(zoom - 10))}
-          <span className="rv-zoom ltr">{zoom}%</span>
-          {tool('zoomin', ctx.w('گەورەتر', 'Zoom in'), () => zoomTo(zoom + 10))}
-          {tool('fit', ctx.w('پانی پەڕە', 'Page width'), () => setFit('width'), { pressed: fit === 'width' })}
-          {tool('doc', ctx.w('پەڕەی تەواو', 'Whole page'), () => setFit('page'), { pressed: fit === 'page' })}
-        </div>
-        <div className="rv-group">
-          {tool('doc', ctx.w('ستوونی', 'Portrait'), () => setSetup({ ...setup, orientation: 'portrait' }), { pressed: setup.orientation === 'portrait' })}
-          {tool('rotate', ctx.w('ئاسۆیی', 'Landscape'), () => setSetup({ ...setup, orientation: 'landscape' }), { pressed: setup.orientation === 'landscape' })}
-          {tool('columns', setup.margins === 'narrow' ? ctx.w('پەراوێزی تەسک', 'Narrow margins') : ctx.w('پەراوێزی ئاسایی', 'Normal margins'), () => setSetup({ ...setup, margins: setup.margins === 'narrow' ? 'normal' : 'narrow' }), { pressed: setup.margins === 'narrow' })}
-        </div>
-        <span className="grow" />
-        <div className="rv-find">
-          <Icon name="search" size={15} />
-          <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={ctx.w('گەڕان لە ڕاپۆرت', 'Find in report')}
-            onKeyDown={(e) => { if (e.key === 'Enter' && hits) setHit((h) => (e.shiftKey ? (h - 1 + hits) % hits : (h + 1) % hits)); }} />
-          {find && <span className="muted small ltr">{hits ? `${hit + 1}/${hits}` : '0'}</span>}
-          <button type="button" aria-label="↑" disabled={!hits} onClick={() => setHit((h) => (h - 1 + hits) % hits)}><span className="flip-v"><Icon name="chevd" size={14} /></span></button>
-          <button type="button" aria-label="↓" disabled={!hits} onClick={() => setHit((h) => (h + 1) % hits)}><Icon name="chevd" size={14} /></button>
-        </div>
-        <div className="rv-group">
-          {tool('grid', ctx.w('پەڕەکان', 'Pages'), () => setShowThumbs(!showThumbs), { pressed: showThumbs })}
-          {tool('filter', ctx.w('فلتەر', 'Filters'), () => setShowParams(!showParams), { pressed: showParams })}
-        </div>
+          <RibbonButton icon="sidebar" label={t('وێنۆچکە', 'Thumbnails')} pressed={showThumbs} onClick={() => setShowThumbs(!showThumbs)} />
+        </RibbonGroup>
+
+        <RibbonGroup label={t('گەورەکردن', 'Zoom')}>
+          <div className="rv-nav">
+            <div className="rv-nav-row">
+              <button type="button" className="rv-ibtn" title={`${t('بچووکتر', 'Zoom out')} (Ctrl+-)`} disabled={zoom <= ZMIN} onClick={() => step(-1)}><Icon name="zoomout" /></button>
+              <ZoomBox zoom={zoom} fit={fit} onZoom={zoomTo} onFit={setFit} t={t} />
+              <button type="button" className="rv-ibtn" title={`${t('گەورەتر', 'Zoom in')} (Ctrl++)`} disabled={zoom >= ZMAX} onClick={() => step(1)}><Icon name="zoomin" /></button>
+            </div>
+          </div>
+          <RibbonColumn>
+            <RibbonSmall icon="fitpage" label={t('پەڕەی تەواو', 'Whole page')} pressed={fit === 'page'} onClick={() => setFit('page')} />
+            <RibbonSmall icon="fitwidth" label={t('پانی پەڕە', 'Page width')} pressed={fit === 'width'} onClick={() => setFit('width')} />
+            <RibbonSmall icon="actual" label={t('قەبارەی ڕاستی', 'Actual size')} shortcut="Ctrl+0" pressed={!fit && zoom === 100} onClick={() => zoomTo(100)} />
+          </RibbonColumn>
+        </RibbonGroup>
+
+        <RibbonGroup label={t('ڕێکخستنی پەڕە', 'Page setup')}>
+          <RibbonButton icon="portrait" label={t('ستوونی', 'Portrait')} pressed={setup.orientation === 'portrait'} onClick={() => setSetup({ ...setup, orientation: 'portrait' })} />
+          <RibbonButton icon="landscape" label={t('ئاسۆیی', 'Landscape')} pressed={setup.orientation === 'landscape'} onClick={() => setSetup({ ...setup, orientation: 'landscape' })} />
+          <RibbonColumn>
+            {margin('normal', t('پەراوێزی ئاسایی', 'Normal margins'))}
+            {margin('narrow', t('پەراوێزی تەسک', 'Narrow margins'))}
+            {margin('wide', t('پەراوێزی پان', 'Wide margins'))}
+          </RibbonColumn>
+        </RibbonGroup>
+
+        <RibbonGroup label={t('گەڕان', 'Find')}>
+          <div className="rv-nav">
+            <div className="rv-find">
+              <Icon name="search" size={15} />
+              <input value={find} onChange={(e) => setFind(e.target.value)} placeholder={t('گەڕان لە ڕاپۆرت', 'Find in report')}
+                onKeyDown={(e) => { if (e.key === 'Enter' && hits) setHit((h) => (e.shiftKey ? (h - 1 + hits) % hits : (h + 1) % hits)); if (e.key === 'Escape') setFind(''); }} />
+              {find && <button type="button" aria-label={t('سڕینەوە', 'Clear')} onClick={() => setFind('')}><Icon name="x" size={13} /></button>}
+            </div>
+            <div className="rv-nav-row">
+              <button type="button" className="rv-ibtn" title={t('پێشوو', 'Previous')} disabled={!hits} onClick={() => setHit((h) => (h - 1 + hits) % hits)}><span className="flip-v"><Icon name="chevd" /></span></button>
+              <button type="button" className="rv-ibtn" title={t('دواتر', 'Next')} disabled={!hits} onClick={() => setHit((h) => (h + 1) % hits)}><Icon name="chevd" /></button>
+              <span className="rv-nav-of ltr-num">{find ? (hits ? `${number(hit + 1)} / ${number(hits)}` : t('هیچ نەدۆزرایەوە', 'No matches')) : ''}</span>
+            </div>
+          </div>
+        </RibbonGroup>
+
+        <RibbonGroup label={t('ڕاپۆرت', 'Report')}>
+          <RibbonButton icon="filter" label={t('فلتەرەکان', 'Filters')} pressed={showParams} onClick={() => setShowParams(!showParams)} />
+        </RibbonGroup>
       </div>
 
       <div className="rv-main">
@@ -194,6 +271,12 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
         {doc && <span className="muted">{doc.title}</span>}
         <span className="grow" />
         {out.busy && <><Spinner size={14} /><span>{out.busy}</span></>}
+        <div className="rv-zslide">
+          <button type="button" className="rv-ibtn sm" aria-label={t('بچووکتر', 'Zoom out')} onClick={() => step(-1)}><Icon name="zoomout" size={14} /></button>
+          <input type="range" min={ZMIN} max={ZMAX} step={5} value={zoom} aria-label={t('گەورەکردن', 'Zoom')} onChange={(e) => zoomTo(Number(e.target.value))} />
+          <button type="button" className="rv-ibtn sm" aria-label={t('گەورەتر', 'Zoom in')} onClick={() => step(1)}><Icon name="zoomin" size={14} /></button>
+          <span className="ltr rv-zval">{zoom}%</span>
+        </div>
       </div>
     </div>
   );

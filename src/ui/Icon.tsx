@@ -76,6 +76,18 @@ const PATHS = {
   wand: '<path d="M4 20L15 9M14 4v2M19 9h2M17.5 5.5l1.5-1.5M12 7l5 5"/>',
   redo: '<path d="M15 14l5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/>',
   straighten: '<path d="M3 17L21 9M3 12h4M17 12h4"/>',
+  portrait: '<rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M9 8h6M9 12h6M9 16h4"/>',
+  landscape: '<rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M7 10h10M7 14h7"/>',
+  margins: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 3v18M16 3v18M4 7h16M4 17h16" stroke-dasharray="1.6 1.6"/>',
+  viewer: '<rect x="3" y="4" width="18" height="15" rx="2"/><path d="M3 8h18"/><circle cx="11" cy="13.5" r="2.6"/><path d="M13 15.5l2.5 2.5"/>',
+  first: '<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>',
+  last: '<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>',
+  prev: '<path d="M15 6l-6 6 6 6"/>',
+  next: '<path d="M9 6l6 6-6 6"/>',
+  fitpage: '<rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M12 7v3M12 14v3M10.5 8.5L12 7l1.5 1.5M10.5 15.5L12 17l1.5-1.5"/>',
+  fitwidth: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7 12h10M9 10l-2 2 2 2M15 10l2 2-2 2"/>',
+  actual: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 9.5L10 8.5v7M14.5 9.5L16 8.5v7M12.3 11v.01M12.3 14v.01"/>',
+  sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5 8h2M5 11h2M5 14h2"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;
