@@ -1,3 +1,4 @@
+import { copyText } from '../../lib/clipboard';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Query, type Single } from '../../lib/api';
@@ -140,7 +141,7 @@ export function PaymentsPage() {
     x, y, head: `${t('payColReceipt')} ${p.receipt_no ?? '—'} · ${p.payer_name ?? ''}`,
     items: [
       { label: t('payPrintReceipt'), icon: 'receipt', shortcut: 'Ctrl+P', onSelect: () => payments.receipt(p) },
-      { label: t('payCopyNo'), icon: 'copy', tone: 'gray', disabled: !p.receipt_no, onSelect: () => { void navigator.clipboard.writeText(p.receipt_no ?? ''); toast(t('copied')); } },
+      { label: t('payCopyNo'), icon: 'copy', tone: 'gray', disabled: !p.receipt_no, onSelect: () => { void copyText(p.receipt_no ?? ''); toast(t('copied')); } },
       { separator: true },
       p.payer === 'engineer'
         ? { label: t('payOpenEngineer'), icon: 'user', onSelect: () => openPayer(p) }

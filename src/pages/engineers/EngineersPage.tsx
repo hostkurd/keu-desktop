@@ -1,3 +1,4 @@
+import { copyText } from '../../lib/clipboard';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Query, type Single } from '../../lib/api';
@@ -172,8 +173,8 @@ export function EngineersPage() {
       { label: t('documents'), icon: 'folder', tone: 'amber', onSelect: () => setDocsFor(e), disabled: !can('documents.view') },
       { label: t('bureauHistory'), icon: 'clock', tone: 'violet', onSelect: () => setHistory(e), disabled: !can('bureaus.view') },
       { separator: true },
-      { label: t('copyKeu'), icon: 'copy', tone: 'gray', shortcut: 'Ctrl+C', onSelect: () => { void navigator.clipboard.writeText(String(e.keu_id)); toast(t('copied')); } },
-      { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void navigator.clipboard.writeText(e.full_name); toast(t('copied')); } },
+      { label: t('copyKeu'), icon: 'copy', tone: 'gray', shortcut: 'Ctrl+C', onSelect: () => { void copyText(String(e.keu_id)); toast(t('copied')); } },
+      { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void copyText(e.full_name); toast(t('copied')); } },
       { separator: true },
       { label: t('delete'), icon: 'trash', danger: true, shortcut: 'Del', disabled: !can('engineers.delete'), onSelect: () => setDeleting(e) },
     ],
@@ -185,7 +186,7 @@ export function EngineersPage() {
   useShortcut(keys.ctrl('f'), () => { searchRef.current?.focus(); searchRef.current?.select(); });
   useShortcut(keys.plain('Delete'), () => chosen && setDeleting(chosen), can('engineers.delete') && !!chosen);
   useShortcut((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString() && (document.activeElement?.tagName === 'TABLE'), () => {
-    if (chosen) { void navigator.clipboard.writeText(String(chosen.keu_id)); toast(t('copied')); }
+    if (chosen) { void copyText(String(chosen.keu_id)); toast(t('copied')); }
   });
 
   const filterCount = Object.values(filters).filter(Boolean).length;
@@ -209,9 +210,9 @@ export function EngineersPage() {
           <RibbonButton icon="calendar" tone="blue" label={t('rbFees')} onClick={() => chosen && fees.engineer({ id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } })} disabled={!chosen || !can('payments.engineers.view')} />
           <RibbonButton icon="promote" tone="green" label={t('rbPromote')} onClick={() => chosen && fees.promote({ id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } })} disabled={!chosen || chosen.deceased || !can('engineers.edit') || !can('payments.engineers.create')} />
           <RibbonColumn>
-            <RibbonSmall icon="copy" label={t('copyKeu')} onClick={() => chosen && navigator.clipboard.writeText(String(chosen.keu_id))} disabled={!chosen} />
-            <RibbonSmall icon="copy" label={t('copyName')} onClick={() => chosen && navigator.clipboard.writeText(chosen.full_name)} disabled={!chosen} />
-            <RibbonSmall icon="phone" label={t('copyPhone')} onClick={() => chosen?.phone && navigator.clipboard.writeText(chosen.phone)} disabled={!chosen?.phone} />
+            <RibbonSmall icon="copy" label={t('copyKeu')} onClick={() => chosen && copyText(String(chosen.keu_id))} disabled={!chosen} />
+            <RibbonSmall icon="copy" label={t('copyName')} onClick={() => chosen && copyText(chosen.full_name)} disabled={!chosen} />
+            <RibbonSmall icon="phone" label={t('copyPhone')} onClick={() => chosen?.phone && copyText(chosen.phone)} disabled={!chosen?.phone} />
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('data')}>

@@ -50,6 +50,15 @@ export type DialogWindow = { label: string; win: Window; root: HTMLDivElement; d
 export const POP_PAGE = '/popout.html';
 let nextId = 1;
 
+/** Dialog windows that are open now. */
+const openWindows = new Set<Window>();
+
+/** The app window the user is working in: a dialog window when one has focus, else the main window. */
+export function activeWindow(): Window {
+  for (const w of openWindows) if (!w.closed && w.document.hasFocus()) return w;
+  return window;
+}
+
 /** Wait until the new window has loaded the empty page (a few frames at most). */
 function loaded(win: Window): Promise<boolean> {
   return new Promise((done) => {
@@ -113,12 +122,13 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
 
   // Alt+F4, or the main window going away, ends the dialog.
   let closing = false;
-  const gone = () => { if (!closing) { closing = true; onGone(); } };
+  const gone = () => { openWindows.delete(win); if (!closing) { closing = true; onGone(); } };
   win.addEventListener('pagehide', gone);
   const poll = window.setInterval(() => win.closed && gone(), 400);
   const mainGone = () => { if (!win.closed) win.close(); };
   window.addEventListener('pagehide', mainGone);
 
+  openWindows.add(win);
   win.focus();
   windowDo(label, 'focus');
   // Only now, with the dialog about to be drawn, does a modal dialog block the window behind it.
@@ -129,6 +139,7 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
     root,
     dispose: () => {
       closing = true;
+      openWindows.delete(win);
       window.clearInterval(poll);
       window.removeEventListener('pagehide', mainGone);
       stopLook();

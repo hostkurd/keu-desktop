@@ -1,3 +1,4 @@
+import { copyText } from '../../lib/clipboard';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Query } from '../../lib/api';
@@ -112,7 +113,7 @@ export function ProjectsPage() {
       { label: t('rbBureau'), icon: 'building', disabled: !p.bureau, onSelect: () => openBureau(p.bureau_id) },
       { label: t('newProjectSameBureau'), icon: 'plus', disabled: !can('supervision.edit') || !p.bureau, onSelect: () => openProject('new', undefined, p.bureau ?? undefined) },
       { separator: true },
-      { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void navigator.clipboard.writeText(p.name); toast(t('copied')); } },
+      { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void copyText(p.name); toast(t('copied')); } },
       { separator: true },
       { label: t('delete'), icon: 'trash', danger: true, shortcut: 'Del', disabled: !can('supervision.edit'), onSelect: () => setDeleting(p) },
     ],

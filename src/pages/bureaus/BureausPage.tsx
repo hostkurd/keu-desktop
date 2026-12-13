@@ -1,3 +1,4 @@
+import { copyText } from '../../lib/clipboard';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Query } from '../../lib/api';
@@ -137,8 +138,8 @@ export function BureausPage() {
       { separator: true },
       { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => payments.newPayment({ bureau: { id: b.id, keu_id: b.keu_id, name: b.name } }), disabled: !can('payments.bureaus.create') },
       { separator: true },
-      { label: t('copyBureauNo'), icon: 'copy', tone: 'gray', onSelect: () => { void navigator.clipboard.writeText(String(b.keu_id)); toast(t('copied')); } },
-      { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void navigator.clipboard.writeText(b.name); toast(t('copied')); } },
+      { label: t('copyBureauNo'), icon: 'copy', tone: 'gray', onSelect: () => { void copyText(String(b.keu_id)); toast(t('copied')); } },
+      { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void copyText(b.name); toast(t('copied')); } },
       { separator: true },
       { label: t('delete'), icon: 'trash', danger: true, shortcut: 'Del', disabled: !can('bureaus.delete'), onSelect: () => setDeleting(b) },
     ],
