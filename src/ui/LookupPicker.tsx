@@ -9,7 +9,7 @@ import { fold } from '../lib/text';
 import type { LookupEntry, LookupType } from '../lib/types';
 import { Field } from './controls';
 import { Icon } from './Icon';
-import { useEscapeLayer, useToast, zoomFactor } from './popups';
+import { useEscapeLayer, useHost, useToast, zoomFactor } from './popups';
 
 type Props = {
   label: ReactNode;
@@ -97,6 +97,7 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
   filter?: (e: LookupEntry) => boolean; parentId?: number | null; label: string;
   onPick: (v: string) => void; onClose: (refocus?: boolean) => void;
 }) {
+  const { doc: document } = useHost();
   const { t, name } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
@@ -244,6 +245,7 @@ export type DropdownPos = { left: number; top?: number; bottom?: number; width: 
  * something behind it scrolls. Shared by LookupPicker and EngineerSearch.
  */
 export function useDropdownPlacement(anchor: HTMLElement, box: React.RefObject<HTMLDivElement | null>, onClose: (refocus?: boolean) => void, minWidth = 300): DropdownPos | null {
+  const { win: window, doc: document } = useHost();
   const [pos, setPos] = useState<DropdownPos | null>(null);
   // Place the list under the field (or above it when there is no room), inside the window.
   useLayoutEffect(() => {
@@ -261,7 +263,7 @@ export function useDropdownPlacement(anchor: HTMLElement, box: React.RefObject<H
       const above = r.top - ceil - 12;
       const maxHeight = Math.min(320, Math.max(below, above));
       const down = below >= 220 || below >= above;
-      const z = zoomFactor();
+      const z = zoomFactor(document);
       setPos({
         left: left / z, width: width / z, maxHeight: maxHeight / z,
         ...(down ? { top: (r.bottom + 4) / z } : { bottom: (window.innerHeight - r.top + 4) / z }),
@@ -270,7 +272,7 @@ export function useDropdownPlacement(anchor: HTMLElement, box: React.RefObject<H
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
-  }, [anchor]);
+  }, [anchor, window, document]);
 
   // Close on a click outside, or when something behind it scrolls (the field would move away).
   useLayoutEffect(() => {
@@ -286,7 +288,7 @@ export function useDropdownPlacement(anchor: HTMLElement, box: React.RefObject<H
       window.removeEventListener('mousedown', down, true);
       window.removeEventListener('scroll', scroll, true);
     };
-  }, [anchor, onClose]);
+  }, [anchor, onClose, window]);
 
   return pos;
 }

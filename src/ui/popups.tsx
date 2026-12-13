@@ -1,6 +1,20 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './Icon';
+import { openPopWindow, type PopWindow } from './popout';
+import { useI18n } from '../lib/i18n';
+
+/* ---- Host window --------------------------------------------------------- */
+
+/**
+ * The window a piece of UI is shown in: the main window, or the pop-out
+ * window of a dialog. Menus, dropdowns and inner dialogs open in the same
+ * window as the dialog they come from.
+ */
+export type Host = { win: Window; doc: Document; popped: boolean };
+const MAIN_HOST: Host = { win: window, doc: document, popped: false };
+const HostContext = createContext<Host>(MAIN_HOST);
+export const useHost = () => useContext(HostContext);
 
 /* ---- Dialog ------------------------------------------------------------ */
 
@@ -9,22 +23,26 @@ import { Icon, type IconName } from './Icon';
  * positions are in screen pixels; `left/top` of a fixed popup are in zoomed
  * CSS pixels, so popups divide by this.
  */
-export function zoomFactor(): number {
-  const z = parseFloat((document.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom);
+export function zoomFactor(doc: Document = document): number {
+  const z = parseFloat((doc.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom);
   return Number.isFinite(z) && z > 0 ? z / 100 : 1;
 }
 
-/** Open dialogs and dropdowns, newest last: only the top one answers Esc. */
-const layerStack: number[] = [];
+/** Open dialogs and dropdowns of each window, newest last: only the top one answers Esc. */
+const layerStacks = new WeakMap<Window, number[]>();
 let nextLayerId = 1;
 
 /** Esc closes this layer only when it is the top one (a dropdown over a dialog over a dialog). */
-export function useEscapeLayer(onEscape: () => void, enabled = true) {
+export function useEscapeLayer(onEscape: () => void, enabled = true, inWindow?: Window) {
   const ref = useRef(onEscape);
   ref.current = onEscape;
+  const host = useHost();
+  const window = inWindow ?? host.win;
   useEffect(() => {
     if (!enabled) return;
     const id = nextLayerId++;
+    const layerStack = layerStacks.get(window) ?? [];
+    layerStacks.set(window, layerStack);
     layerStack.push(id);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && layerStack[layerStack.length - 1] === id) {
@@ -38,7 +56,7 @@ export function useEscapeLayer(onEscape: () => void, enabled = true) {
       window.removeEventListener('keydown', onKey, true);
       layerStack.splice(layerStack.indexOf(id), 1);
     };
-  }, [enabled]);
+  }, [enabled, window]);
 }
 
 export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, height, large, bare, closeOnOverlay = true, onKeyDown, onClose, footer, children }: {
@@ -55,57 +73,111 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
   onKeyDown?: (e: React.KeyboardEvent) => void;
   onClose: () => void; footer?: ReactNode; children: ReactNode;
 }) {
+  const host = useHost();
   const box = useRef<HTMLDivElement>(null);
-  useEscapeLayer(onClose);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  // The dialog always renders into its own holder element. Popping out moves
+  // that element into the new window, so nothing inside is rebuilt: typed
+  // text, the selected row and scroll positions all stay.
+  const [holder] = useState(() => host.doc.createElement('div'));
+  useLayoutEffect(() => {
+    holder.className = 'dialog-holder';
+    host.doc.body.appendChild(holder);
+    return () => holder.remove();
+  }, [holder, host.doc]);
+
+  const [pop, setPop] = useState<PopWindow | null>(null);
+  useEffect(() => () => pop?.dispose(), [pop]);
+  const popHost = useMemo<Host | null>(() => (pop ? { win: pop.win, doc: pop.win.document, popped: true } : null), [pop]);
+  const here = popHost ?? host;
+
+  useEscapeLayer(onClose, true, here.win);
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
+    const prev = host.doc.activeElement as HTMLElement | null;
     const first = box.current?.querySelector<HTMLElement>('.dialog-body input:not([readonly]):not([disabled]), .dialog-body select, .dialog-body textarea, .dialog-body button:not(.iconbtn), input, button:not(.iconbtn)');
     first?.focus();
     return () => prev?.focus?.();
-  }, []);
+  }, [host.doc]);
+
+  // The window title follows the dialog's title.
+  useEffect(() => {
+    if (!pop || !box.current) return;
+    const t = [box.current.querySelector('.dialog-title')?.textContent, box.current.querySelector('.dialog-subtitle')?.textContent].filter(Boolean).join(' — ');
+    if (pop.win.document.title !== t) pop.win.document.title = t;
+  });
+
+  const popping = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const popOut = async () => {
+    const el = box.current;
+    if (!el || popping.current) return;
+    popping.current = true;
+    const r = el.getBoundingClientRect();
+    const head = el.querySelector('.dialog-head')?.getBoundingClientRect().height ?? 0;
+    const title = el.querySelector('.dialog-title')?.textContent ?? '';
+    const p = await openPopWindow({ left: r.left, top: r.top, width: r.width, height: r.height - head }, title, () => closeRef.current());
+    popping.current = false;
+    if (!p) return;
+    if (!alive.current) return p.dispose();
+    p.root.appendChild(holder);
+    setAt({ x: 0, y: 0 });
+    setPop(p);
+  };
+
   // Drag the dialog by its title bar; it stays inside the window. Double-click the title bar to centre it again.
   const [at, setAt] = useState({ x: 0, y: 0 });
   const startDrag = (e: React.PointerEvent) => {
-    if (large || e.button !== 0 || (e.target as HTMLElement).closest('button, input, select, textarea, a')) return;
+    if (large || pop || e.button !== 0 || (e.target as HTMLElement).closest('button, input, select, textarea, a')) return;
     const el = box.current;
     if (!el) return;
     e.preventDefault();
+    const { win, doc } = host;
     const r = el.getBoundingClientRect();
     const sx = e.clientX, sy = e.clientY, base = at;
     // How far the dialog may move: keep 80px of it, and the whole title bar, on screen.
     const keep = 80;
     const min = { x: base.x - (r.right - keep), y: base.y - r.top };
-    const max = { x: base.x + (window.innerWidth - r.left - keep), y: base.y + (window.innerHeight - r.top - 48) };
+    const max = { x: base.x + (win.innerWidth - r.left - keep), y: base.y + (win.innerHeight - r.top - 48) };
     const move = (m: PointerEvent) => setAt({
       x: Math.min(max.x, Math.max(min.x, base.x + m.clientX - sx)),
       y: Math.min(max.y, Math.max(min.y, base.y + m.clientY - sy)),
     });
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); document.body.classList.remove('dragging'); };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-    document.body.classList.add('dragging');
+    const up = () => { win.removeEventListener('pointermove', move); win.removeEventListener('pointerup', up); doc.body.classList.remove('dragging'); };
+    win.addEventListener('pointermove', move);
+    win.addEventListener('pointerup', up);
+    doc.body.classList.add('dragging');
   };
   const tones = { blue: ['#e7f0fb', '#0b5cad'], green: ['#e6f4ea', '#1f7a3a'], red: ['#fdeceb', '#b42318'], violet: ['#f1ecfb', '#6941c6'], amber: ['#fff1e3', '#b54708'] };
+  const { t } = useI18n();
+  const cls = ['dialog', large && 'large', pop && 'popped'].filter(Boolean).join(' ');
   return createPortal(
-    <div className="overlay" onMouseDown={(e) => closeOnOverlay && e.target === e.currentTarget && onClose()}>
-      <div ref={box} className={large ? 'dialog large' : 'dialog'} role="dialog" aria-modal="true" style={large ? undefined : { width, height, transform: at.x || at.y ? `translate(${at.x}px, ${at.y}px)` : undefined }} onKeyDown={onKeyDown}>
-        <div className={large ? 'dialog-head' : 'dialog-head movable'} onPointerDown={startDrag} onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && setAt({ x: 0, y: 0 })}>
-          {icon && (
-            <span style={{ width: 34, height: 34, borderRadius: 8, background: tones[iconTone][0], color: tones[iconTone][1], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Icon name={icon} />
-            </span>
-          )}
-          <div className="grow col" style={{ minWidth: 0 }}>
-            <span className="dialog-title">{title}</span>
-            {subtitle && <span className="muted small">{subtitle}</span>}
+    <HostContext.Provider value={here}>
+      <ToastScope local={!!pop}>
+        <div className={pop ? 'overlay popped' : 'overlay'} onMouseDown={(e) => !pop && closeOnOverlay && e.target === e.currentTarget && onClose()}>
+          <div ref={box} className={cls} role="dialog" aria-modal={!pop} style={large || pop ? undefined : { width, height, transform: at.x || at.y ? `translate(${at.x}px, ${at.y}px)` : undefined }} onKeyDown={onKeyDown}>
+            <div className={large || pop ? 'dialog-head' : 'dialog-head movable'} onPointerDown={startDrag} onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && setAt({ x: 0, y: 0 })}>
+              {icon && (
+                <span style={{ width: 34, height: 34, borderRadius: 8, background: tones[iconTone][0], color: tones[iconTone][1], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <Icon name={icon} />
+                </span>
+              )}
+              <div className="grow col" style={{ minWidth: 0 }}>
+                <span className="dialog-title">{title}</span>
+                {subtitle && <span className="dialog-subtitle muted small">{subtitle}</span>}
+              </div>
+              {!host.popped && !pop && <button type="button" className="iconbtn" title={t('popOut')} aria-label={t('popOut')} onClick={() => void popOut()}><Icon name="popout" /></button>}
+              <button type="button" className="iconbtn" aria-label="✕" onClick={onClose}><Icon name="x" /></button>
+            </div>
+            <div className={`dialog-body ${bare ? 'bare' : ''}`}>{children}</div>
+            {footer && <div className="dialog-foot">{footer}</div>}
           </div>
-          <button type="button" className="iconbtn" aria-label="✕" onClick={onClose}><Icon name="x" /></button>
         </div>
-        <div className={`dialog-body ${bare ? 'bare' : ''}`}>{children}</div>
-        {footer && <div className="dialog-foot">{footer}</div>}
-      </div>
-    </div>,
-    document.body,
+      </ToastScope>
+    </HostContext.Provider>,
+    holder,
   );
 }
 
@@ -144,6 +216,7 @@ export type MenuState = { x: number; y: number; head?: ReactNode; items: MenuIte
 /** A menu at a point on the screen, kept inside the window, closed by a click outside or Esc. Arrow keys move. */
 export function Menu({ state, onClose }: { state: MenuState; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const { win: window, doc: document } = useHost();
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -153,10 +226,10 @@ export function Menu({ state, onClose }: { state: MenuState; onClose: () => void
     let left = rtl ? state.x - r.width : state.x;
     left = Math.max(8, Math.min(left, window.innerWidth - r.width - 8));
     const top = Math.max(8, Math.min(state.y, window.innerHeight - r.height - 8));
-    const z = zoomFactor();
+    const z = zoomFactor(document);
     setPos({ left: left / z, top: top / z });
     ref.current.querySelector<HTMLButtonElement>('.mi:not(:disabled)')?.focus();
-  }, [state]);
+  }, [state, window, document]);
 
   // Esc closes the menu only, not the dialog under it.
   useEscapeLayer(onClose, !!state);
@@ -184,7 +257,7 @@ export function Menu({ state, onClose }: { state: MenuState; onClose: () => void
       window.removeEventListener('blur', onClose);
       window.removeEventListener('resize', onClose);
     };
-  }, [state, onClose]);
+  }, [state, onClose, window, document]);
 
   if (!state) return null;
   return createPortal(
@@ -247,3 +320,27 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export const useToast = () => useContext(ToastContext);
+
+/** Toasts of a popped-out dialog show in its own window; otherwise they go to the main window's list. */
+function ToastScope({ local, children }: { local: boolean; children: ReactNode }) {
+  const parent = useContext(ToastContext);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const push = useCallback((text: ReactNode, tone: 'ok' | 'bad' = 'ok') => {
+    const id = Date.now() + Math.random();
+    setToasts((all) => [...all, { id, text, tone }]);
+    setTimeout(() => setToasts((all) => all.filter((x) => x.id !== id)), tone === 'bad' ? 7000 : 3500);
+  }, []);
+  return (
+    <ToastContext.Provider value={local ? push : parent}>
+      {children}
+      <div className="toasts" role="status" aria-live="polite">
+        {local && toasts.map((x) => (
+          <div key={x.id} className={`toast ${x.tone === 'bad' ? 'bad' : ''}`}>
+            <Icon name={x.tone === 'bad' ? 'alert' : 'check'} />
+            <span>{x.text}</span>
+          </div>
+        ))}
+      </div>
+    </ToastContext.Provider>
+  );
+}

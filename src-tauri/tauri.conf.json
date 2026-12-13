@@ -19,7 +19,9 @@
         "decorations": false,
         "label": "main",
         "resizable": false,
-        "maximizable": false
+        "maximizable": false,
+        "dragDropEnabled": false,
+        "create": false
       }
     ],
     "security": {
