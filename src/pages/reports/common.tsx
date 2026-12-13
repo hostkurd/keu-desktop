@@ -11,7 +11,7 @@ import { RecordSearch } from '../../ui/RecordSearch';
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { catalog, type Ctx, type ReportDef, type ReportGroup, type Values } from './defs';
 import type { ReportDoc } from './model';
-import { excelOf, pdfOf, printPages } from './output';
+import { excelOf, pdfOf, printPages, withAllPages } from './output';
 import type { PageMeta, PageSetup } from './Pages';
 
 /** What the report definitions need from the app: wording, lookups and permissions. */
@@ -96,9 +96,9 @@ export function useReportOutput() {
   }, [toast, ctx]);
   return {
     busy,
-    print: (pages: HTMLElement | null, setup: PageSetup) => pages && run(ctx.w('چاپکردن…', 'Printing…'), () => printPages(pages, setup)),
+    print: (pages: HTMLElement | null, setup: PageSetup) => pages && run(ctx.w('چاپکردن…', 'Printing…'), () => withAllPages(pages, () => printPages(pages, setup))),
     pdf: (pages: HTMLElement | null, doc: ReportDoc | null) => pages && doc && run(ctx.w('دروستکردنی PDF…', 'Making the PDF…'), async () =>
-      saveBinary(`${doc.fileName}.pdf`, 'PDF', 'pdf', await pdfOf(pages, (d, t) => setBusy(`PDF ${d} / ${t}`)))),
+      saveBinary(`${doc.fileName}.pdf`, 'PDF', 'pdf', await withAllPages(pages, () => pdfOf(pages, (d, t) => setBusy(`PDF ${d} / ${t}`))))),
     excel: (doc: ReportDoc | null) => doc && run('Excel…', async () =>
       saveBinary(`${doc.fileName}.xlsx`, 'Excel', 'xlsx', excelOf(doc, dir === 'rtl', ctx.w('زانیاری', 'Details')))),
   };

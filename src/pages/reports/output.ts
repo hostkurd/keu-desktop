@@ -38,6 +38,18 @@ export async function printPages(pages: HTMLElement, setup: PageSetup): Promise<
   setTimeout(() => frame.remove(), 60_000);
 }
 
+/**
+ * Pages far from the screen are drawn as empty sheets. Print and PDF ask the
+ * pages to draw all of them while they work, then let them go back.
+ */
+export async function withAllPages<T>(pages: HTMLElement, work: () => Promise<T>): Promise<T> {
+  pages.dispatchEvent(new CustomEvent('rp-all', { detail: true }));
+  const win = pages.ownerDocument.defaultView ?? window;
+  for (let i = 0; i < 600 && pages.dataset.all !== '1'; i++) await new Promise((r) => win.setTimeout(r, 25));
+  await new Promise((r) => win.requestAnimationFrame(() => r(null)));
+  try { return await work(); } finally { pages.dispatchEvent(new CustomEvent('rp-all', { detail: false })); }
+}
+
 /* ---- PDF -------------------------------------------------------------------- */
 
 const dataUrls = new Map<string, Promise<string>>();

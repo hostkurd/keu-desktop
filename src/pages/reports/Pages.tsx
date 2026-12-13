@@ -1,4 +1,4 @@
-import { Fragment, forwardRef, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../../lib/i18n';
 import { Icon } from '../../ui/Icon';
@@ -40,15 +40,18 @@ function CellView({ c, col, find, tag: Tag = 'td' }: { c: Cell; col?: Column; fi
   return <Tag className={cls || undefined}>{hl(cellText(c), find)}</Tag>;
 }
 
-function TableBlock({ block, from = 0, to, title = true, foot = true, find, measure }: {
+function TableBlock({ block, from = 0, to, title = true, foot = true, find, measure, widths }: {
   block: Extract<Block, { kind: 'table' }>; from?: number; to?: number; title?: boolean; foot?: boolean; find: string; measure?: boolean;
+  /** Column widths measured over all rows, so every page's piece lines up and wraps as measured. */
+  widths?: number[];
 }) {
   const rows = block.rows.slice(from, to ?? block.rows.length);
   return (
     <div className="rp-block" data-part="table">
       {title && block.title && <h4 data-part="title">{hl(block.title, find)}</h4>}
-      <table className="rp-t">
-        {block.columns.some((c) => c.width) && <colgroup>{block.columns.map((c, i) => <col key={i} style={{ width: c.width }} />)}</colgroup>}
+      <table className="rp-t" style={widths ? { tableLayout: 'fixed' } : undefined}>
+        {widths ? <colgroup>{widths.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
+          : block.columns.some((c) => c.width) && <colgroup>{block.columns.map((c, i) => <col key={i} style={{ width: c.width }} />)}</colgroup>}
         <thead data-part="thead"><tr>{block.columns.map((c, i) => <th key={i} className={c.kind === 'num' ? 'n' : undefined}>{hl(c.label, find)}</th>)}</tr></thead>
         <tbody>
           {rows.map((r, i) => <tr key={from + i} data-part={measure ? 'row' : undefined}>{block.columns.map((c, j) => <CellView key={j} c={r[j]} col={c} find={find} />)}</tr>)}
@@ -58,6 +61,32 @@ function TableBlock({ block, from = 0, to, title = true, foot = true, find, meas
       </table>
     </div>
   );
+}
+
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const cellHtml = (c: Cell, col?: Column) => {
+  const o = cellObj(c);
+  const cls = [col?.kind === 'num' && 'n', isLtr(col, c) && 'ltr', (o.bold ?? col?.bold) && 'b', o.tone].filter(Boolean).join(' ');
+  return `<td${cls ? ` class="${cls}"` : ''}>${esc(cellText(c))}</td>`;
+};
+
+/**
+ * The same table as <TableBlock measure>, written as HTML text: a list of
+ * 20,000 engineers is drawn for measuring many times faster this way.
+ */
+function tableHtml(block: Extract<Block, { kind: 'table' }>): string {
+  const cols = block.columns;
+  const parts: string[] = ['<div class="rp-block" data-part="table">'];
+  if (block.title) parts.push(`<h4 data-part="title">${esc(block.title)}</h4>`);
+  parts.push('<table class="rp-t">');
+  if (cols.some((c) => c.width)) parts.push(`<colgroup>${cols.map((c) => `<col style="width:${typeof c.width === 'number' ? `${c.width}px` : c.width ?? 'auto'}">`).join('')}</colgroup>`);
+  parts.push(`<thead data-part="thead"><tr>${cols.map((c) => `<th${c.kind === 'num' ? ' class="n"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>`);
+  for (const r of block.rows) parts.push(`<tr data-part="row">${cols.map((c, j) => cellHtml(r[j], c)).join('')}</tr>`);
+  if (block.rows.length === 0) parts.push(`<tr data-part="row"><td colspan="${cols.length}" class="rp-empty">${esc(block.empty ?? '—')}</td></tr>`);
+  parts.push('</tbody>');
+  if (block.foot) parts.push(`<tfoot data-part="tfoot"><tr>${cols.map((c, j) => cellHtml(block.foot![j], c)).join('')}</tr></tfoot>`);
+  parts.push('</table></div>');
+  return parts.join('');
 }
 
 function BlockView({ block, find }: { block: Block; find: string }) {
@@ -102,7 +131,8 @@ function Foot({ doc, meta, page, pages }: { doc: ReportDoc; meta: PageMeta; page
 }
 
 /** Splits the blocks into pages by measuring them at the page's content width. */
-function paginate(root: HTMLElement, doc: ReportDoc, contentH: number): Frag[][] {
+function paginate(root: HTMLElement, doc: ReportDoc, contentH: number): { pages: Frag[][]; widths: Record<number, number[]> } {
+  const widths: Record<number, number[]> = {};
   const h = (el: Element | null | undefined) => (el ? el.getBoundingClientRect().height : 0);
   const headH = h(root.querySelector('[data-part=head]')) + GAP;
   const titleH = h(root.querySelector('[data-part=doctitle]')) + GAP;
@@ -126,7 +156,13 @@ function paginate(root: HTMLElement, doc: ReportDoc, contentH: number): Frag[][]
     const titleBH = block.title ? h(el.querySelector('[data-part=title]')) : 0;
     const theadH = h(el.querySelector('[data-part=thead]'));
     const tfootH = block.foot ? h(el.querySelector('[data-part=tfoot]')) : 0;
-    const rowH = [...el.querySelectorAll('[data-part=row]')].map((r) => h(r));
+    widths[b] = [...el.querySelectorAll('[data-part=thead] th')].map((th) => th.getBoundingClientRect().width);
+    // Row heights from where each row starts: one layout, and no rounding builds up.
+    const trs = el.querySelectorAll<HTMLElement>('[data-part=row]');
+    const tops: number[] = [];
+    trs.forEach((r) => tops.push(r.offsetTop));
+    const end = trs.length ? trs[trs.length - 1].offsetTop + trs[trs.length - 1].offsetHeight : 0;
+    const rowH = tops.map((t, k) => (k + 1 < tops.length ? tops[k + 1] : end) - t);
     const n = block.rows.length;
     if (n === 0) {
       const bh = titleBH + theadH + (rowH[0] ?? 24) + tfootH + GAP;
@@ -159,8 +195,46 @@ function paginate(root: HTMLElement, doc: ReportDoc, contentH: number): Frag[][]
     }
   });
   if (cur.length || pages.length === 0) pages.push(cur);
-  return pages;
+  return { pages, widths };
 }
+
+/** How many times the find text shows on each page, counting the same text the page highlights. */
+function hitsPerPage(doc: ReportDoc, pages: Frag[][], find: string): number[] {
+  if (!find) return pages.map(() => 0);
+  const q = find.toLowerCase();
+  const count = (t: string | null | undefined) => {
+    if (!t) return 0;
+    const s = t.toLowerCase();
+    let n = 0;
+    for (let i = s.indexOf(q); i >= 0; i = s.indexOf(q, i + q.length)) n++;
+    return n;
+  };
+  return pages.map((p, i) => {
+    let n = i === 0 ? count(doc.title) + count(doc.subtitle) : 0;
+    for (const f of p) {
+      const b = doc.blocks[f.b];
+      if (b.kind === 'table') {
+        if (f.title && b.title) n += count(b.title);
+        b.columns.forEach((c) => { n += count(c.label); });
+        for (let r = f.from ?? 0; r < (f.to ?? b.rows.length); r++) b.rows[r].forEach((c) => { n += count(cellText(c)); });
+        if (f.foot && b.foot) b.foot.forEach((c) => { n += count(cellText(c)); });
+      } else if (b.kind === 'heading' || b.kind === 'note') n += count(b.text);
+      else if (b.kind === 'cards') b.items.forEach((c) => { n += count(c.value) + count(c.label); });
+      else if (b.kind === 'kv') b.items.forEach(([k, v]) => { n += count(k) + count(cellText(v)); });
+    }
+    return n;
+  });
+}
+
+const scrollParent = (el: HTMLElement | null) => {
+  for (let p = el?.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY;
+    if (o === 'auto' || o === 'scroll') return p;
+  }
+  return null;
+};
+const PAD = 22;
+const PGAP = 18;
 
 /**
  * The report as A4 pages. It measures the blocks once in a hidden copy and
@@ -170,24 +244,121 @@ export const ReportPages = forwardRef<HTMLDivElement, {
   doc: ReportDoc; setup: PageSetup; meta: PageMeta; zoom: number; find?: string; onPages?: (n: number) => void;
   /** Where to draw small page pictures (the viewer's side list), the page shown now, and a click on one. */
   thumbHost?: HTMLElement | null; current?: number; onThumb?: (page: number) => void;
-}>(function ReportPages({ doc, setup, meta, zoom, find = '', onPages, thumbHost, current, onThumb }, ref) {
+  /** Find: the match to show (counted over the whole report), and the number of matches. */
+  hit?: number; onHits?: (n: number) => void;
+}>(function ReportPages({ doc, setup, meta, zoom, find = '', onPages, thumbHost, current, onThumb, hit = 0, onHits }, ref) {
   const { dir } = useI18n();
   const measure = useRef<HTMLDivElement>(null);
-  const [pages, setPages] = useState<Frag[][] | null>(null);
+  const own = useRef<HTMLDivElement | null>(null);
+  const [laid, setLaid] = useState<{ pages: Frag[][]; widths: Record<number, number[]> } | null>(null);
+  const pages = laid?.pages ?? null;
   const size = pageSize(setup.orientation);
   const m = marginPx(setup.margins);
+  const z = zoom / 100;
+  // Only the pages near the screen are drawn; the rest are empty sheets of the same size.
+  const [range, setRange] = useState<[number, number]>([0, 4]);
+  const [all, setAll] = useState(false);
+  const [thumbRange, setThumbRange] = useState<[number, number]>([0, 12]);
 
   useLayoutEffect(() => {
-    if (!measure.current) return;
-    const result = paginate(measure.current, doc, size.h - 2 * m);
-    setPages(result);
-    onPages?.(result.length);
+    const el = measure.current;
+    if (!el) return;
+    let last = '';
+    const run = () => {
+      const result = paginate(el, doc, size.h - 2 * m);
+      const key = result.pages.map((p) => p.map((f) => `${f.b}:${f.from}-${f.to}`).join(',')).join('|');
+      if (key === last) return;
+      last = key;
+      setLaid(result);
+      onPages?.(result.pages.length);
+    };
+    run();
+    // A new window may still be loading its styles and fonts: measure again when they change the size.
+    let frame = 0;
+    const win = el.ownerDocument.defaultView ?? window;
+    const again = () => { win.cancelAnimationFrame(frame); frame = win.requestAnimationFrame(run); };
+    const ro = new win.ResizeObserver(again);
+    [...el.children].forEach((c) => ro.observe(c));
+    void el.ownerDocument.fonts.ready.then(again);
+    return () => { ro.disconnect(); win.cancelAnimationFrame(frame); };
   }, [doc, size.h, size.w, m]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Which pages are on screen, from the scroll position (every sheet is the same height).
+  useLayoutEffect(() => {
+    const sc = scrollParent(own.current);
+    if (!sc || !pages) return;
+    const update = () => {
+      const pitch = (size.h + PGAP) * z;
+      const offset = own.current!.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
+      const top = sc.scrollTop - offset - PAD * z;
+      const first = Math.max(0, Math.floor(top / pitch) - 1);
+      const last = Math.min(pages.length - 1, Math.ceil((top + sc.clientHeight) / pitch) + 1);
+      setRange((r) => (r[0] === first && r[1] === last ? r : [first, last]));
+    };
+    update();
+    sc.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(sc);
+    return () => { sc.removeEventListener('scroll', update); ro.disconnect(); };
+  }, [pages, size.h, z]);
+
+  // Same for the page pictures in the side list.
+  const THUMB = 140 / size.w;
+  const thumbPitch = size.h * THUMB + 44;
+  useLayoutEffect(() => {
+    if (!thumbHost || !pages) return;
+    const update = () => {
+      const first = Math.max(0, Math.floor(thumbHost.scrollTop / thumbPitch) - 2);
+      const last = Math.min(pages.length - 1, Math.ceil((thumbHost.scrollTop + thumbHost.clientHeight) / thumbPitch) + 2);
+      setThumbRange((r) => (r[0] === first && r[1] === last ? r : [first, last]));
+    };
+    update();
+    thumbHost.addEventListener('scroll', update, { passive: true });
+    return () => thumbHost.removeEventListener('scroll', update);
+  }, [thumbHost, pages, thumbPitch]);
+  // Keep the page shown now in view in the side list.
+  useEffect(() => {
+    if (!thumbHost || !current) return;
+    const top = (current - 1) * thumbPitch;
+    if (top < thumbHost.scrollTop || top + thumbPitch > thumbHost.scrollTop + thumbHost.clientHeight) thumbHost.scrollTop = top - thumbPitch;
+  }, [current, thumbHost, thumbPitch]);
+
+  // Print and PDF ask for every page to be drawn for a moment (see output.ts).
+  useEffect(() => {
+    const el = own.current;
+    if (!el) return;
+    const on = (e: Event) => setAll((e as CustomEvent<boolean>).detail);
+    el.addEventListener('rp-all', on);
+    return () => el.removeEventListener('rp-all', on);
+  }, []);
+  useLayoutEffect(() => { if (own.current) own.current.dataset.all = all ? '1' : ''; }, [all, pages]);
+
+  // Find: matches per page, so a match on a page not drawn yet can be reached.
+  const perPage = useMemo(() => (pages ? hitsPerPage(doc, pages, find) : []), [doc, pages, find]);
+  const total = perPage.reduce((a, b) => a + b, 0);
+  useEffect(() => { onHits?.(total); }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
+  const target = useMemo(() => {
+    if (!total) return null;
+    let k = ((hit % total) + total) % total;
+    for (let p = 0; p < perPage.length; p++) { if (k < perPage[p]) return { page: p, k }; k -= perPage[p]; }
+    return null;
+  }, [hit, total, perPage]);
+  useLayoutEffect(() => {
+    const el = own.current;
+    if (!el || !target) return;
+    el.querySelectorAll('mark.rp-hit.on').forEach((x) => x.classList.remove('on'));
+    const sheet = el.querySelector<HTMLElement>(`[data-page="${target.page + 1}"]`);
+    const mark = sheet?.querySelectorAll('mark.rp-hit')[target.k];
+    if (mark) { mark.classList.add('on'); mark.scrollIntoView({ block: 'center' }); }
+    else sheet?.scrollIntoView({ block: 'start' });
+  }, [target, range]);
+
+  const html = useMemo(() => doc.blocks.map((b) => (b.kind === 'table' ? { __html: tableHtml(b) } : null)), [doc]);
 
   const frag = (f: Frag, i: number, hits: string) => {
     const block = doc.blocks[f.b];
     return block.kind === 'table'
-      ? <TableBlock key={i} block={block} from={f.from} to={f.to} title={f.title} foot={f.foot} find={hits} />
+      ? <TableBlock key={i} block={block} from={f.from} to={f.to} title={f.title} foot={f.foot} find={hits} widths={laid?.widths[f.b]} />
       : <BlockView key={i} block={block} find={hits} />;
   };
 
@@ -199,16 +370,17 @@ export const ReportPages = forwardRef<HTMLDivElement, {
       <Foot doc={doc} meta={meta} page={i + 1} pages={pages!.length} />
     </div>
   );
-  const THUMB = 140 / size.w;
+  const blank = (i: number) => <div key={i} className="rp-page rp-blank" data-page={i + 1} style={{ width: size.w, height: size.h }} />;
+  const near = (i: number) => all || (i >= range[0] && i <= range[1]) || target?.page === i;
 
   return (
     <>
       {thumbHost && pages && createPortal(
         pages.map((p, i) => (
-          <button key={i} type="button" className={`rp-thumb ${current === i + 1 ? 'on' : ''}`} onClick={() => onThumb?.(i + 1)}>
-            {pages.length <= 120
-              ? <span className="rp-thumb-page" style={{ width: size.w * THUMB, height: size.h * THUMB }}><span style={{ zoom: THUMB, display: 'block' }}>{drawPage(p, i, '')}</span></span>
-              : <span className="rp-thumb-page" style={{ width: size.w * THUMB, height: size.h * THUMB }} />}
+          <button key={i} type="button" className={`rp-thumb ${current === i + 1 ? 'on' : ''}`} onClick={() => onThumb?.(i + 1)} style={{ height: thumbPitch - 10 }}>
+            <span className="rp-thumb-page" style={{ width: size.w * THUMB, height: size.h * THUMB }}>
+              {i >= thumbRange[0] && i <= thumbRange[1] && <span style={{ zoom: THUMB, display: 'block' }}>{drawPage(p, i, '')}</span>}
+            </span>
             <span className="rp-thumb-no">{i + 1}</span>
           </button>
         )),
@@ -217,11 +389,13 @@ export const ReportPages = forwardRef<HTMLDivElement, {
       <div ref={measure} className="rp-measure" dir={dir} aria-hidden="true" style={{ width: size.w - 2 * m }}>
         <Head meta={meta} />
         <Title doc={doc} find="" />
-        {doc.blocks.map((b, i) => <div key={i} data-b={i}>{b.kind === 'table' ? <TableBlock block={b} find="" measure /> : <BlockView block={b} find="" />}</div>)}
+        {doc.blocks.map((b, i) => (b.kind === 'table'
+          ? <div key={i} data-b={i} dangerouslySetInnerHTML={html[i]!} />
+          : <div key={i} data-b={i}><BlockView block={b} find="" /></div>))}
         <Foot doc={doc} meta={meta} page={1} pages={1} />
       </div>
-      <div ref={ref} className="rp-pages" style={{ zoom: zoom / 100 }}>
-        {(pages ?? []).map((p, i) => drawPage(p, i, find))}
+      <div ref={(el) => { own.current = el; if (typeof ref === 'function') ref(el); else if (ref) ref.current = el; }} className="rp-pages" style={{ zoom: z }}>
+        {(pages ?? []).map((p, i) => (near(i) ? drawPage(p, i, find) : blank(i)))}
       </div>
     </>
   );

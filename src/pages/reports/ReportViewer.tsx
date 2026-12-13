@@ -125,25 +125,15 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
   };
   const onScroll = () => {
     const el = stage.current;
-    const list = pagesRef.current?.querySelectorAll<HTMLElement>('.rp-page');
-    if (!el || !list?.length) return;
-    const top = el.getBoundingClientRect().top + 40;
-    let n = 1;
-    list.forEach((p, i) => { if (p.getBoundingClientRect().top <= top) n = i + 1; });
-    setCurrent(n);
+    const list = pagesRef.current;
+    if (!el || !list || !pages) return;
+    const z = zoom / 100;
+    const offset = list.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop + 22 * z;
+    const n = Math.floor((el.scrollTop + 40 - offset) / ((size.h + 18) * z)) + 1;
+    setCurrent(Math.max(1, Math.min(pages, n)));
   };
 
-  // Find: count the matches and move between them.
-  useEffect(() => {
-    const marks = pagesRef.current?.querySelectorAll('mark.rp-hit') ?? [];
-    setHits(marks.length);
-    setHit(0);
-  }, [find, doc, pages]);
-  useEffect(() => {
-    const marks = [...(pagesRef.current?.querySelectorAll('mark.rp-hit') ?? [])];
-    marks.forEach((m, i) => m.classList.toggle('on', i === hit));
-    marks[hit]?.scrollIntoView({ block: 'center' });
-  }, [hit, hits]);
+  useEffect(() => { setHit(0); }, [find, doc]);
 
   const show = () => { setRun((r) => r + 1); };
   const zoomTo = (z: number) => { setFit(null); setZoom(Math.max(ZMIN, Math.min(ZMAX, Math.round(z)))); };
@@ -249,7 +239,7 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
         {showThumbs && <div className="rv-thumbs" ref={setThumbHost} />}
         <div className="rv-stage" ref={stage} onScroll={onScroll}>
           {doc && <ReportPages ref={pagesRef} doc={doc} setup={setup} meta={meta} zoom={zoom} find={find.trim()} onPages={setPages}
-            thumbHost={showThumbs ? thumbHost : null} current={current} onThumb={go} />}
+            thumbHost={showThumbs ? thumbHost : null} current={current} onThumb={go} hit={hit} onHits={setHits} />}
           {(loading || error || !doc) && (
             <div className="rv-state">
               {loading ? <Spinner size={28} /> : error ? <span className="c-red">{error}</span>

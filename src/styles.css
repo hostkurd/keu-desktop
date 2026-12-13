@@ -609,6 +609,7 @@ body.keu-pop { margin: 0; overflow: hidden; background: var(--surface); }
 .rp-filters > .rp-pick { width: 280px; }
 .rp-filters > .check { height: 32px; }
 .rp-stage { flex: 1; min-height: 0; overflow: auto; background: #e4e8ee; position: relative; }
+.rp-blank { content-visibility: visible; }
 .rp-error { position: absolute; top: 8px; inset-inline: 0; text-align: center; }
 .rp-measure { position: absolute; visibility: hidden; pointer-events: none; top: 0; inset-inline-start: 0; height: 0; overflow: hidden; }
 .rp-pages { display: flex; flex-direction: column; align-items: safe center; gap: 18px; padding: 22px; width: max-content; min-width: 100%; box-sizing: border-box; }
@@ -688,7 +689,7 @@ mark.rp-hit.on { background: #f59e0b; color: #fff; }
 .flip-v { display: inline-flex; transform: rotate(180deg); }
 .rv-main { flex: 1; min-height: 0; min-width: 0; display: flex; }
 .rv-thumbs { width: 170px; flex-shrink: 0; overflow: auto; background: #f2f4f7; border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; }
-.rp-thumb { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; content-visibility: auto; contain-intrinsic-size: auto 200px; }
+.rp-thumb { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 2px solid transparent; border-radius: 6px; background: none; cursor: pointer; flex-shrink: 0; box-sizing: border-box; }
 .rp-thumb.on { border-color: var(--accent); }
 .rp-thumb-page { display: block; overflow: hidden; background: #fff; box-shadow: 0 1px 4px rgba(16,24,40,.2); pointer-events: none; }
 .rp-thumb-page .rp-page { box-shadow: none; content-visibility: visible; }
