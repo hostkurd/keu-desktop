@@ -132,7 +132,9 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
       window.clearInterval(poll);
       window.removeEventListener('pagehide', mainGone);
       stopLook();
+      // WebView2 ignores window.close() on a window Tauri created, so the app closes it too.
       if (!win.closed) win.close();
+      windowDo(label, 'close');
     },
   };
 }
