@@ -1,15 +1,21 @@
 /**
- * Pop-out windows: a dialog can move into its own Windows window.
+ * Dialog windows: every dialog opens as its own Windows window, like a form
+ * in a Windows Forms application.
  *
- * The new window is opened with window.open() on an empty page of the app (public/popout.html). In the desktop
- * app the Rust side answers that request with a real Tauri window (native
- * title bar, own taskbar button) that stays linked to the main window, so
- * the main window's React tree can render into it with a portal. The dialog
- * therefore keeps sharing the sign-in, the data cache and all app state: it
- * is the same dialog, only shown somewhere else.
+ * The window is opened with window.open() on an empty page of the app
+ * (public/popout.html). In the desktop app the Rust side answers that request
+ * with a real window that stays linked to the main window, so the main
+ * window's React tree draws the dialog into it with a portal. The dialog
+ * keeps sharing the sign-in, the data cache and all app state.
+ *
+ * Modal dialogs are owned by the window they came from, have no taskbar
+ * button and disable that window until they close. Modeless ones (big
+ * managers such as Documents) are normal windows.
  */
+import { invoke } from '@tauri-apps/api/core';
+import { inTauri } from '../lib/api';
 
-/** Copy the app's styles, language, direction and text size into a pop-out window, and keep them in step. */
+/** Copy the app's styles, language, direction and text size into a dialog window, and keep them in step. */
 export function mirrorLook(from: Document, to: Document): () => void {
   const copyStyles = () => {
     to.head.querySelectorAll('[data-keu-look]').forEach((n) => n.remove());
@@ -27,8 +33,6 @@ export function mirrorLook(from: Document, to: Document): () => void {
     b.className = a.className;
     b.style.cssText = a.style.cssText;
     for (const k of Object.keys(a.dataset)) b.dataset[k] = a.dataset[k];
-    to.body.className = from.body.className.replace(/\bdragging\b/, '');
-    to.body.dir = from.body.dir;
   };
   copyStyles();
   copyRoot();
@@ -40,10 +44,11 @@ export function mirrorLook(from: Document, to: Document): () => void {
   return () => { rootWatch.disconnect(); headWatch.disconnect(); };
 }
 
-export type PopWindow = { win: Window; root: HTMLDivElement; dispose: () => void };
+export type DialogWindow = { label: string; win: Window; root: HTMLDivElement; dispose: () => void };
 
-/** The empty same-site page a pop-out window shows (public/popout.html). */
+/** The empty same-site page a dialog window shows (public/popout.html). */
 export const POP_PAGE = '/popout.html';
+let nextId = 1;
 
 /** Wait until the new window has loaded the empty page (a few frames at most). */
 function loaded(win: Window): Promise<boolean> {
@@ -61,15 +66,40 @@ function loaded(win: Window): Promise<boolean> {
   });
 }
 
-/** Open a pop-out window at a screen rectangle (CSS pixels of the main window). */
-export async function openPopWindow(rect: { left: number; top: number; width: number; height: number }, title: string, onGone: () => void): Promise<PopWindow | null> {
-  const left = Math.round(window.screenX + rect.left);
-  const top = Math.round(window.screenY + rect.top);
-  const win = window.open(POP_PAGE, '', `popup=yes,width=${Math.round(rect.width)},height=${Math.round(rect.height)},left=${left},top=${top}`);
+/** Ask the desktop app to do something with a dialog window (title bar buttons, size, focus). */
+export function windowDo(label: string, action: 'minimize' | 'maximize' | 'close' | 'focus' | 'drag' | 'size', size?: { width: number; height: number }) {
+  if (!inTauri) return;
+  void invoke('dialog_window_do', { label, action, width: size?.width ?? null, height: size?.height ?? null }).catch(() => {});
+}
+
+export type WindowOptions = {
+  /** The window this one comes from: 'main' or another dialog window. */
+  owner: { label: string; win: Window };
+  modal: boolean;
+  resizable: boolean;
+  title: string;
+  /** Inner size in CSS pixels. */
+  width: number;
+  height: number;
+};
+
+/**
+ * Open a dialog window centred on its owner. window.open is called at once
+ * (it must run while the click that opened the dialog still counts), and the
+ * promise settles when the window is ready, or with null when it could not open.
+ */
+export async function openDialogWindow(o: WindowOptions, onGone: () => void): Promise<DialogWindow | null> {
+  const label = `pop-${nextId++}${String(Date.now() % 100000).padStart(5, '0')}`;
+  const ow = o.owner.win;
+  const width = Math.round(o.width), height = Math.round(o.height);
+  const left = Math.round(ow.screenX + Math.max(0, (ow.outerWidth - width) / 2));
+  const top = Math.round(ow.screenY + Math.max(0, (ow.outerHeight - height) / 2));
+  const q = new URLSearchParams({ label, owner: o.owner.label, modal: o.modal ? '1' : '0', resizable: o.resizable ? '1' : '0', title: o.title });
+  const win = window.open(`${POP_PAGE}?${q}`, label, `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
   if (!win) return null;
   if (!(await loaded(win))) { if (!win.closed) win.close(); return null; }
   const doc = win.document;
-  doc.title = title;
+  doc.title = o.title;
   const stopLook = mirrorLook(document, doc);
   const root = doc.createElement('div');
   root.className = 'pop-root';
@@ -80,7 +110,7 @@ export async function openPopWindow(rect: { left: number; top: number; width: nu
     if (!(e.target as HTMLElement).closest?.('input, textarea, [contenteditable="true"]')) e.preventDefault();
   });
 
-  // The window's own ✕, or the main window going away, ends the dialog.
+  // Alt+F4, or the main window going away, ends the dialog.
   let closing = false;
   const gone = () => { if (!closing) { closing = true; onGone(); } };
   win.addEventListener('pagehide', gone);
@@ -89,7 +119,9 @@ export async function openPopWindow(rect: { left: number; top: number; width: nu
   window.addEventListener('pagehide', mainGone);
 
   win.focus();
+  windowDo(label, 'focus');
   return {
+    label,
     win,
     root,
     dispose: () => {

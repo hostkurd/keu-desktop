@@ -22,11 +22,14 @@ export type Settings = {
   scanDpi: number;
   /** Photos are made smaller to this long side before upload, in pixels; 0 = original size. */
   photoMaxSide: number;
+  /** Dialogs open as their own Windows windows (off: inside the main window). */
+  separateWindows: boolean;
 };
 
 const DEFAULTS: Settings = {
   ribbonCollapsed: false, pageSize: 50, confirmUnsaved: true, textSize: 100, idleLock: 30,
   onePdf: true, scannerId: '', cameraId: '', scanSource: 'feeder', scanColor: 'gray', scanDpi: 200, photoMaxSide: 2000,
+  separateWindows: true,
 };
 export const PAGE_SIZES = [25, 50, 100, 200];
 export const TEXT_SIZES = [90, 100, 110, 125];
@@ -72,6 +75,9 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [settings.textSize]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
+
+/** The settings, or null outside the provider (shared UI parts that also show before sign-in). */
+export const useSettingsIfAny = () => useContext(SettingsContext);
 
 export function useSettings(): Ctx {
   const value = useContext(SettingsContext);

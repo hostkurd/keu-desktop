@@ -111,6 +111,9 @@ function General() {
       <Row title={t('confirmUnsaved')} hint={t('confirmUnsavedHint')}>
         <Checkbox label={t('on')} checked={s.confirmUnsaved} onValue={(v) => s.update({ confirmUnsaved: v })} />
       </Row>
+      <Row title={t('separateWindows')} hint={t('separateWindowsHint')}>
+        <Checkbox label={t('on')} checked={s.separateWindows} onValue={(v) => s.update({ separateWindows: v })} />
+      </Row>
       <Row title={t('resetSettings')} hint={t('resetSettingsHint')}>
         <Button icon="undo" onClick={() => { s.reset(); toast(t('saved')); }}>{t('reset')}</Button>
       </Row>

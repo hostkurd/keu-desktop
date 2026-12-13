@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './Icon';
-import { openPopWindow, type PopWindow } from './popout';
+import { openDialogWindow, windowDo, type DialogWindow } from './popout';
+import { useSettingsIfAny } from '../lib/settings';
 import { useI18n } from '../lib/i18n';
 
 /* ---- Host window --------------------------------------------------------- */
@@ -11,8 +12,8 @@ import { useI18n } from '../lib/i18n';
  * window of a dialog. Menus, dropdowns and inner dialogs open in the same
  * window as the dialog they come from.
  */
-export type Host = { win: Window; doc: Document; popped: boolean };
-const MAIN_HOST: Host = { win: window, doc: document, popped: false };
+export type Host = { win: Window; doc: Document; popped: boolean; label: string };
+const MAIN_HOST: Host = { win: window, doc: document, popped: false, label: 'main' };
 const HostContext = createContext<Host>(MAIN_HOST);
 export const useHost = () => useContext(HostContext);
 
@@ -59,7 +60,7 @@ export function useEscapeLayer(onEscape: () => void, enabled = true, inWindow?: 
   }, [enabled, window]);
 }
 
-export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, height, large, bare, closeOnOverlay = true, onKeyDown, onClose, footer, children }: {
+export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, height, large, bare, modeless = large, closeOnOverlay = true, onKeyDown, onClose, footer, children }: {
   title: ReactNode; subtitle?: ReactNode; icon?: IconName; iconTone?: 'blue' | 'green' | 'red' | 'violet' | 'amber';
   width?: number;
   /** A fixed height (kept inside the window); the body scrolls. */
@@ -68,19 +69,27 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
   large?: boolean;
   /** No padding in the body: for dialogs with their own layout (side navigation). */
   bare?: boolean;
+  /**
+   * In its own window, the window behind stays usable and the dialog gets its
+   * own taskbar button, minimise and maximise (big managers). Otherwise the
+   * dialog is modal, like a Windows form opened with ShowDialog. Default: large.
+   */
+  modeless?: boolean;
   /** Close on a click outside the dialog. Off for forms, so a stray click loses nothing. */
   closeOnOverlay?: boolean;
   onKeyDown?: (e: React.KeyboardEvent) => void;
   onClose: () => void; footer?: ReactNode; children: ReactNode;
 }) {
   const host = useHost();
+  const { t } = useI18n();
+  const settings = useSettingsIfAny();
   const box = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
-  // The dialog always renders into its own holder element. Popping out moves
-  // that element into the new window, so nothing inside is rebuilt: typed
-  // text, the selected row and scroll positions all stay.
+  // The dialog always renders into its own holder element. To show it as its
+  // own window, that element moves into the new window, so nothing inside is
+  // rebuilt: typed text, the selected row and scroll positions all stay.
   const [holder] = useState(() => host.doc.createElement('div'));
   useLayoutEffect(() => {
     holder.className = 'dialog-holder';
@@ -88,49 +97,91 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
     return () => holder.remove();
   }, [holder, host.doc]);
 
-  const [pop, setPop] = useState<PopWindow | null>(null);
-  useEffect(() => () => pop?.dispose(), [pop]);
-  const popHost = useMemo<Host | null>(() => (pop ? { win: pop.win, doc: pop.win.document, popped: true } : null), [pop]);
-  const here = popHost ?? host;
+  // 'measure': drawn hidden for one frame to learn its size, then 'window'
+  // (its own window) or 'inline' (inside the window it came from: the
+  // setting is off, or the window could not open).
+  const [mode, setMode] = useState<'measure' | 'window' | 'inline'>(() => (settings?.separateWindows ?? true) ? 'measure' : 'inline');
+  const [dw, setDw] = useState<DialogWindow | null>(null);
+  const job = useRef<{ dead: boolean; w: DialogWindow | null; timer?: number } | null>(null);
+  useLayoutEffect(() => {
+    const end = () => {
+      const j = job.current;
+      if (!j) return;
+      // Deferred, so React's development double mount does not close the window it just opened.
+      j.timer = window.setTimeout(() => { j.dead = true; j.w?.dispose(); job.current = null; }, 0);
+    };
+    if (job.current) { window.clearTimeout(job.current.timer); return end; }
+    if (mode !== 'measure') return;
+    const el = box.current;
+    if (!el) { setMode('inline'); return; }
+    const r = el.getBoundingClientRect();
+    const text = [el.querySelector('.dialog-title')?.textContent, el.querySelector('.dialog-subtitle')?.textContent].filter(Boolean).join(' — ');
+    const w = large ? Math.min(1480, host.win.innerWidth - 24) : r.width;
+    // Measured with the window title bar in place of the dialog's own header.
+    const h = large ? host.win.innerHeight - 24 : r.height;
+    const j: { dead: boolean; w: DialogWindow | null; timer?: number } = { dead: false, w: null };
+    job.current = j;
+    void openDialogWindow({ owner: { label: host.label, win: host.win }, modal: !modeless, resizable: !!(large || height || modeless), title: text || 'KEU', width: w, height: h }, () => closeRef.current())
+      .then((made) => {
+        if (j.dead) return made?.dispose();
+        if (!made) { setMode('inline'); return; }
+        j.w = made;
+        made.root.appendChild(holder);
+        setDw(made);
+        setMode('window');
+      });
+    return end;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const winHost = useMemo<Host | null>(() => (dw ? { win: dw.win, doc: dw.win.document, popped: true, label: dw.label } : null), [dw]);
+  const here = winHost ?? host;
+  const inWindow = mode === 'window' && !!dw;
 
-  useEscapeLayer(onClose, true, here.win);
+  useEscapeLayer(onClose, mode !== 'measure', here.win);
   useEffect(() => {
+    if (mode === 'measure') return;
     const prev = host.doc.activeElement as HTMLElement | null;
-    const first = box.current?.querySelector<HTMLElement>('.dialog-body input:not([readonly]):not([disabled]), .dialog-body select, .dialog-body textarea, .dialog-body button:not(.iconbtn), input, button:not(.iconbtn)');
+    const first = box.current?.querySelector<HTMLElement>('.dialog-body input:not([readonly]):not([disabled]), .dialog-body select, .dialog-body textarea, .dialog-body button:not(.iconbtn)')
+      ?? box.current?.querySelector<HTMLElement>('.dialog-foot button:not(:disabled)');
     first?.focus();
-    return () => prev?.focus?.();
-  }, [host.doc]);
+    return () => { if (mode === 'inline') prev?.focus?.(); };
+  }, [mode, host.doc]);
 
   // The window title follows the dialog's title.
   useEffect(() => {
-    if (!pop || !box.current) return;
-    const t = [box.current.querySelector('.dialog-title')?.textContent, box.current.querySelector('.dialog-subtitle')?.textContent].filter(Boolean).join(' — ');
-    if (pop.win.document.title !== t) pop.win.document.title = t;
+    if (!dw || !box.current) return;
+    const text = [box.current.querySelector('.dialog-title')?.textContent, box.current.querySelector('.dialog-subtitle')?.textContent].filter(Boolean).join(' — ');
+    if (text && dw.win.document.title !== text) dw.win.document.title = text;
   });
 
-  const popping = useRef(false);
-  const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const popOut = async () => {
+  // A dialog without a fixed size keeps its window as tall as its content (data that loads later, errors).
+  useEffect(() => {
+    if (!dw || large || height || !box.current) return;
     const el = box.current;
-    if (!el || popping.current) return;
-    popping.current = true;
-    const r = el.getBoundingClientRect();
-    const head = el.querySelector('.dialog-head')?.getBoundingClientRect().height ?? 0;
-    const title = el.querySelector('.dialog-title')?.textContent ?? '';
-    const p = await openPopWindow({ left: r.left, top: r.top, width: r.width, height: r.height - head }, title, () => closeRef.current());
-    popping.current = false;
-    if (!p) return;
-    if (!alive.current) return p.dispose();
-    p.root.appendChild(holder);
-    setAt({ x: 0, y: 0 });
-    setPop(p);
-  };
+    const body = el.querySelector<HTMLElement>('.dialog-body');
+    if (!body) return;
+    let frame = 0;
+    const fit = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const bar = el.querySelector<HTMLElement>('.wtitle')?.offsetHeight ?? TITLE_BAR;
+        const foot = el.querySelector<HTMLElement>('.dialog-foot')?.offsetHeight ?? 0;
+        const want = Math.min(bar + body.scrollHeight + foot, dw.win.screen.availHeight - 40);
+        if (Math.abs(want - dw.win.innerHeight) > 2) windowDo(dw.label, 'size', { width: dw.win.innerWidth, height: want });
+      });
+    };
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(body);
+    const changes = new MutationObserver(fit);
+    changes.observe(body, { childList: true, subtree: true });
+    fit();
+    return () => { cancelAnimationFrame(frame); sizes.disconnect(); changes.disconnect(); };
+  }, [dw, large, height]);
 
   // Drag the dialog by its title bar; it stays inside the window. Double-click the title bar to centre it again.
   const [at, setAt] = useState({ x: 0, y: 0 });
   const startDrag = (e: React.PointerEvent) => {
-    if (large || pop || e.button !== 0 || (e.target as HTMLElement).closest('button, input, select, textarea, a')) return;
+    if (large || mode !== 'inline' || e.button !== 0 || (e.target as HTMLElement).closest('button, input, select, textarea, a')) return;
     const el = box.current;
     if (!el) return;
     e.preventDefault();
@@ -150,36 +201,61 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
     win.addEventListener('pointerup', up);
     doc.body.classList.add('dragging');
   };
+  // In its own window, the app's title bar moves the window (Windows does the dragging and snapping).
+  const dragWindow = (e: React.PointerEvent) => {
+    if (!dw || e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+    windowDo(dw.label, 'drag');
+  };
+  const sizable = !!(large || height || modeless);
+
   const tones = { blue: ['#e7f0fb', '#0b5cad'], green: ['#e6f4ea', '#1f7a3a'], red: ['#fdeceb', '#b42318'], violet: ['#f1ecfb', '#6941c6'], amber: ['#fff1e3', '#b54708'] };
-  const { t } = useI18n();
-  const cls = ['dialog', large && 'large', pop && 'popped'].filter(Boolean).join(' ');
-  return createPortal(
-    <HostContext.Provider value={here}>
-      <ToastScope local={!!pop}>
-        <div className={pop ? 'overlay popped' : 'overlay'} onMouseDown={(e) => !pop && closeOnOverlay && e.target === e.currentTarget && onClose()}>
-          <div ref={box} className={cls} role="dialog" aria-modal={!pop} style={large || pop ? undefined : { width, height, transform: at.x || at.y ? `translate(${at.x}px, ${at.y}px)` : undefined }} onKeyDown={onKeyDown}>
-            <div className={large || pop ? 'dialog-head' : 'dialog-head movable'} onPointerDown={startDrag} onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && setAt({ x: 0, y: 0 })}>
-              {icon && (
-                <span style={{ width: 34, height: 34, borderRadius: 8, background: tones[iconTone][0], color: tones[iconTone][1], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <Icon name={icon} />
-                </span>
-              )}
-              <div className="grow col" style={{ minWidth: 0 }}>
-                <span className="dialog-title">{title}</span>
-                {subtitle && <span className="dialog-subtitle muted small">{subtitle}</span>}
+  const cls = ['dialog', large && 'large', inWindow && 'popped'].filter(Boolean).join(' ');
+  const overlayCls = mode === 'measure' ? 'overlay measuring' : inWindow ? 'overlay popped' : 'overlay';
+  return (
+    <>
+      {createPortal(
+        <HostContext.Provider value={here}>
+          <ToastScope local={inWindow}>
+            <div className={overlayCls} onMouseDown={(e) => mode === 'inline' && closeOnOverlay && e.target === e.currentTarget && onClose()}>
+              <div ref={box} className={cls} role="dialog" aria-modal={!inWindow} style={large || inWindow ? undefined : { width, height, transform: at.x || at.y ? `translate(${at.x}px, ${at.y}px)` : undefined }} onKeyDown={onKeyDown}>
+                <div className="wtitle" onPointerDown={dragWindow} onDoubleClick={(e) => dw && sizable && !(e.target as HTMLElement).closest('button') && windowDo(dw.label, 'maximize')}>
+                  {icon && <Icon name={icon} size={16} className={`wtitle-icon c-${iconTone}`} />}
+                  <span className="wtitle-text">
+                    <span className="wtitle-main">{title}</span>
+                    {subtitle && <span className="wtitle-sub">{subtitle}</span>}
+                  </span>
+                  {dw && modeless && <button type="button" className="wctl" aria-label={t('minimize')} title={t('minimize')} onClick={() => windowDo(dw.label, 'minimize')}>&#8212;</button>}
+                  {dw && sizable && <button type="button" className="wctl" aria-label={t('maximize')} title={t('maximize')} onClick={() => windowDo(dw.label, 'maximize')}>&#9633;</button>}
+                  <button type="button" className="wctl close" aria-label={t('close')} title={t('close')} onClick={onClose}>&#10005;</button>
+                </div>
+                <div className={large ? 'dialog-head' : 'dialog-head movable'} onPointerDown={startDrag} onDoubleClick={(e) => !(e.target as HTMLElement).closest('button') && setAt({ x: 0, y: 0 })}>
+                  {icon && (
+                    <span style={{ width: 34, height: 34, borderRadius: 8, background: tones[iconTone][0], color: tones[iconTone][1], display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <Icon name={icon} />
+                    </span>
+                  )}
+                  <div className="grow col" style={{ minWidth: 0 }}>
+                    <span className="dialog-title">{title}</span>
+                    {subtitle && <span className="dialog-subtitle muted small">{subtitle}</span>}
+                  </div>
+                  <button type="button" className="iconbtn" aria-label="✕" onClick={onClose}><Icon name="x" /></button>
+                </div>
+                <div className={`dialog-body ${bare ? 'bare' : ''}`}>{children}</div>
+                {footer && <div className="dialog-foot">{footer}</div>}
               </div>
-              {!host.popped && !pop && <button type="button" className="iconbtn" title={t('popOut')} aria-label={t('popOut')} onClick={() => void popOut()}><Icon name="popout" /></button>}
-              <button type="button" className="iconbtn" aria-label="✕" onClick={onClose}><Icon name="x" /></button>
             </div>
-            <div className={`dialog-body ${bare ? 'bare' : ''}`}>{children}</div>
-            {footer && <div className="dialog-foot">{footer}</div>}
-          </div>
-        </div>
-      </ToastScope>
-    </HostContext.Provider>,
-    holder,
+          </ToastScope>
+        </HostContext.Provider>,
+        holder,
+      )}
+      {/* A modal dialog window blocks the window it came from; a click there brings the dialog to the front. */}
+      {inWindow && !modeless && createPortal(<div className="overlay shade" onMouseDown={() => { dw.win.focus(); windowDo(dw.label, 'focus'); }} />, host.doc.body)}
+    </>
   );
 }
+
+/** Height of the app's own title bar on a dialog window. */
+const TITLE_BAR = 36;
 
 /** A side navigation and the chosen section, for large dialogs and settings. */
 /** fill: the section fills the dialog height and its table scrolls inside (one scrollbar). */
