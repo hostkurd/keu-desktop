@@ -5,7 +5,7 @@ import { useI18n } from '../lib/i18n';
 import { Field, Spinner } from './controls';
 import { Icon, type IconName } from './Icon';
 import { useDropdownPlacement } from './LookupPicker';
-import { useEscapeLayer } from './popups';
+import { useEscapeLayer, useHost } from './popups';
 
 /** One row found by the server search: an id, and how it shows. */
 export type Found = { id: number };
@@ -97,6 +97,7 @@ function SearchDropdown<T extends Found>({ anchor, value: current, initialQuery,
   anchor: HTMLElement; initialQuery: string; optional: boolean; listLabel: string;
   choose: (row: T | null) => void; onClose: (refocus?: boolean) => void;
 }) {
+  const { doc: document } = useHost();
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);

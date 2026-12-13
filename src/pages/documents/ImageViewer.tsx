@@ -4,6 +4,7 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { useI18n } from '../../lib/i18n';
 import type { DocumentRow } from '../../lib/types';
 import { isImage, isPdf, docIcon, sizeText } from './docs';
+import { useHost } from '../../ui/popups';
 
 /**
  * The app's own viewer: a dark full-window layer over the app with zoom,
@@ -13,6 +14,7 @@ export function ImageViewer({ docs, startId, typeName, onClose, onSave, onPrint,
   docs: DocumentRow[]; startId: number; typeName: (d: DocumentRow) => string; onClose: () => void;
   onSave: (d: DocumentRow) => void; onPrint: (d: DocumentRow) => void; onEdit: (d: DocumentRow) => void; onDetails: (d: DocumentRow) => void; onRestore: (d: DocumentRow) => void; canEdit: boolean;
 }) {
+  const { win: window, doc: document } = useHost();
   const { t, number } = useI18n();
   const [id, setId] = useState(startId);
   const i = Math.max(0, docs.findIndex((d) => d.id === id));

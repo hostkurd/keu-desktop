@@ -265,6 +265,32 @@ async fn scan_pages(options: ScanOptions) -> Result<Vec<String>, String> {
     .map_err(|e| e.to_string())?
 }
 
+/// A dialog moved into its own window (window.open('/popout.html') from the app).
+/// The window stays linked to the main window, which draws the dialog into it,
+/// so it shares the sign-in and data. Any other address is refused.
+fn pop_out_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<tauri::Wry> {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    let own_host = matches!(url.host_str(), Some("tauri.localhost" | "localhost" | "127.0.0.1"));
+    if !own_host || url.path() != "/popout.html" {
+        return tauri::webview::NewWindowResponse::Deny;
+    }
+    let label = format!("pop-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let built = tauri::WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::External(url))
+        .window_features(features)
+        .title("KEU")
+        .min_inner_size(420.0, 300.0)
+        .disable_drag_drop_handler()
+        .on_document_title_changed(|window, title| {
+            let _ = window.set_title(if title.is_empty() { "KEU" } else { &title });
+        })
+        .build();
+    match built {
+        Ok(window) => tauri::webview::NewWindowResponse::Create { window },
+        Err(_) => tauri::webview::NewWindowResponse::Deny,
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -273,6 +299,23 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![save_export, show_in_folder, open_file, open_url, save_url, save_urls, list_scanners, scan_pages])
+        .setup(|app| {
+            // The main window is built here (not from the config alone) so that it can open pop-out windows.
+            let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("no main window in the config")?;
+            let handle = app.handle().clone();
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+                .on_new_window(move |url, features| pop_out_window(&handle, url, features))
+                .build()?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // Closing the main window closes the whole app, pop-out windows included.
+            if window.label() == "main" {
+                if let tauri::WindowEvent::Destroyed = event {
+                    tauri::Manager::app_handle(window).exit(0);
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running the KEU app");
 }

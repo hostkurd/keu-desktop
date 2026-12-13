@@ -20,6 +20,7 @@ import { useMembersManager } from './MembersManager';
 import { useBureauDialog, type BureauSection } from './BureauDialog';
 import { RenewDialog } from './RenewDialog';
 import { PriceTableDialog } from './PriceTableDialog';
+import { FileManagerDialog } from '../documents/FileManager';
 
 type View = 'active' | 'all' | 'unpaid' | 'unlinked';
 type Filters = { type: string; status: string; branch: string; field: string; subscription: string };
@@ -58,6 +59,7 @@ export function BureausPage() {
   const [sort, setSort] = useState('-keu_id');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number | null>(null);
+  const [docsFor, setDocsFor] = useState<BureauRow | null>(null);
   const [showFilters, setShowFilters] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
   const [deleting, setDeleting] = useState<BureauRow | null>(null);
@@ -131,7 +133,7 @@ export function BureausPage() {
       { label: t('rbMembers'), icon: 'users', onSelect: () => openMembers(b.id) },
       { label: t('rbSubs'), icon: 'calendar', onSelect: () => openRow(b, 'subscriptions') },
       { label: t('rbProjects'), icon: 'project', onSelect: () => openRow(b, 'projects') },
-      { label: t('documents'), icon: 'folder', disabled: !can('documents.view'), onSelect: () => openRow(b, 'documents') },
+      { label: t('documents'), icon: 'folder', disabled: !can('documents.view'), onSelect: () => setDocsFor(b) },
       { separator: true },
       { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => payments.newPayment({ bureau: { id: b.id, keu_id: b.keu_id, name: b.name } }), disabled: !can('payments.bureaus.create') },
       { separator: true },
@@ -185,7 +187,7 @@ export function BureausPage() {
           <RibbonColumn>
             <RibbonSmall icon="calendar" label={t('rbSubs')} onClick={() => chosen && openRow(chosen, 'subscriptions')} disabled={!chosen} />
             <RibbonSmall icon="project" label={t('rbProjects')} onClick={() => chosen && openRow(chosen, 'projects')} disabled={!chosen} />
-            <RibbonSmall icon="folder" label={t('rbDocs')} onClick={() => chosen && openRow(chosen, 'documents')} disabled={!chosen || !can('documents.view')} />
+            <RibbonSmall icon="folder" label={t('rbDocs')} onClick={() => chosen && setDocsFor(chosen)} disabled={!chosen || !can('documents.view')} />
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('yearlySubscription')}>
@@ -268,6 +270,7 @@ export function BureausPage() {
       )}
 
       <Menu state={menu.state} onClose={menu.close} />
+      {docsFor && <FileManagerDialog owner={{ owner: 'bureau', id: docsFor.id, name: docsFor.name, no: docsFor.keu_id }} onClose={() => setDocsFor(null)} />}
       {pricing && <PriceTableDialog onClose={() => setPricing(false)} />}
       {renewing && <RenewDialog defaultYear={year} onClose={() => setRenewing(false)} />}
       {deleting && (
