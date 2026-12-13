@@ -265,32 +265,113 @@ async fn scan_pages(options: ScanOptions) -> Result<Vec<String>, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// A dialog moved into its own window (window.open('/popout.html') from the app).
-/// The window stays linked to the main window, which draws the dialog into it,
-/// so it shares the sign-in and data. Any other address is refused.
-fn pop_out_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<tauri::Wry> {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    static NEXT: AtomicU32 = AtomicU32::new(1);
+/* ---- Dialog windows ------------------------------------------------------ */
+
+/// Modal dialog windows and the window they block, so closing one enables its owner again.
+static DIALOG_OWNERS: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+fn is_dialog_label(label: &str) -> bool {
+    label.strip_prefix("pop-").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+}
+
+/// A dialog opened as its own window (window.open('/popout.html?…') from the app).
+/// The window stays linked to the main window, whose code draws the dialog into it,
+/// so it shares the sign-in and data. Like a Windows form: a modal dialog is owned by
+/// the window it came from, has no taskbar button and disables that window until it
+/// closes; a modeless one (big managers) is a normal window. Any other address is refused.
+fn dialog_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webview::NewWindowFeatures) -> tauri::webview::NewWindowResponse<tauri::Wry> {
+    use tauri::Manager;
+    let deny = tauri::webview::NewWindowResponse::Deny;
     let own_host = matches!(url.host_str(), Some("tauri.localhost" | "localhost" | "127.0.0.1"));
     if !own_host || url.path() != "/popout.html" {
-        return tauri::webview::NewWindowResponse::Deny;
+        return deny;
     }
-    let label = format!("pop-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+    let q: std::collections::HashMap<String, String> = url.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect();
+    let flag = |k: &str| q.get(k).is_some_and(|v| v == "1");
+    let Some(label) = q.get("label").filter(|l| is_dialog_label(l)).cloned() else { return deny };
+    if app.get_webview_window(&label).is_some() {
+        return deny;
+    }
+    let owner = q.get("owner").filter(|o| *o == "main" || is_dialog_label(o)).and_then(|o| app.get_webview_window(o));
+    let modal = flag("modal");
     // The window must start empty (about:blank): WebView2 then loads the page itself and keeps
     // the link to the main window. A window that already loaded a page cannot be linked, and nothing opens.
     let blank = tauri::WebviewUrl::External("about:blank".parse().expect("about:blank"));
-    let built = tauri::WebviewWindowBuilder::new(app, label, blank)
+    let mut builder = tauri::WebviewWindowBuilder::new(app, label.clone(), blank)
         .window_features(features)
-        .title("KEU")
-        .min_inner_size(420.0, 300.0)
+        .title(q.get("title").map(String::as_str).unwrap_or("KEU"))
+        // The app draws its own title bar (buttons on the left in Kurdish).
+        .decorations(false)
+        .shadow(true)
+        .resizable(flag("resizable"))
+        .minimizable(!modal)
+        .maximizable(flag("resizable"))
+        .skip_taskbar(modal)
+        .min_inner_size(320.0, 160.0)
         .disable_drag_drop_handler()
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(if title.is_empty() { "KEU" } else { &title });
-        })
-        .build();
-    match built {
-        Ok(window) => tauri::webview::NewWindowResponse::Create { window },
-        Err(_) => tauri::webview::NewWindowResponse::Deny,
+        });
+    if modal {
+        if let Some(owner) = &owner {
+            #[cfg(windows)]
+            let tied = builder.owner(owner);
+            #[cfg(not(windows))]
+            let tied = builder.parent(owner);
+            builder = match tied {
+                Ok(b) => b,
+                Err(_) => return deny,
+            };
+        }
+    }
+    match builder.build() {
+        Ok(window) => {
+            if modal {
+                if let Some(owner) = owner {
+                    let _ = owner.set_enabled(false);
+                    DIALOG_OWNERS.lock().unwrap().push((label, owner.label().to_string()));
+                }
+            }
+            tauri::webview::NewWindowResponse::Create { window }
+        }
+        Err(_) => deny,
+    }
+}
+
+/// Window actions for the app's own title bar of a dialog window.
+#[tauri::command]
+fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width: Option<f64>, height: Option<f64>) -> Result<(), String> {
+    use tauri::Manager;
+    if !is_dialog_label(&label) {
+        return Err("not a dialog window".into());
+    }
+    let Some(w) = app.get_webview_window(&label) else { return Ok(()) };
+    let r = match action.as_str() {
+        "minimize" => w.minimize(),
+        "maximize" => if w.is_maximized().unwrap_or(false) { w.unmaximize() } else { w.maximize() },
+        "close" => w.close(),
+        "focus" => w.set_focus(),
+        "drag" => w.start_dragging(),
+        "size" => match (width, height) {
+            (Some(width), Some(height)) => w.set_size(tauri::LogicalSize::new(width, height)),
+            _ => Ok(()),
+        },
+        _ => Ok(()),
+    };
+    r.map_err(|e| e.to_string())
+}
+
+/// When a modal dialog window goes, its owner is usable again and comes to the front.
+fn dialog_window_gone(app: &tauri::AppHandle, label: &str) {
+    use tauri::Manager;
+    let owner = {
+        let mut list = DIALOG_OWNERS.lock().unwrap();
+        let i = list.iter().position(|(l, _)| l == label);
+        i.map(|i| list.remove(i).1)
+    };
+    if let Some(owner) = owner.and_then(|o| app.get_webview_window(&o)) {
+        let _ = owner.set_enabled(true);
+        let _ = owner.set_focus();
     }
 }
 
@@ -301,21 +382,24 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![save_export, show_in_folder, open_file, open_url, save_url, save_urls, list_scanners, scan_pages])
+        .invoke_handler(tauri::generate_handler![save_export, show_in_folder, open_file, open_url, save_url, save_urls, list_scanners, scan_pages, dialog_window_do])
         .setup(|app| {
             // The main window is built here (not from the config alone) so that it can open pop-out windows.
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("no main window in the config")?;
             let handle = app.handle().clone();
             tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
-                .on_new_window(move |url, features| pop_out_window(&handle, url, features))
+                .on_new_window(move |url, features| dialog_window(&handle, url, features))
                 .build()?;
             Ok(())
         })
         .on_window_event(|window, event| {
             // Closing the main window closes the whole app, pop-out windows included.
-            if window.label() == "main" {
-                if let tauri::WindowEvent::Destroyed = event {
-                    tauri::Manager::app_handle(window).exit(0);
+            if let tauri::WindowEvent::Destroyed = event {
+                let app = tauri::Manager::app_handle(window);
+                if window.label() == "main" {
+                    app.exit(0);
+                } else if is_dialog_label(window.label()) {
+                    dialog_window_gone(app, window.label());
                 }
             }
         })
