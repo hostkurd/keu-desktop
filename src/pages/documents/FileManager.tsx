@@ -186,6 +186,31 @@ function Thumb({ d, typeName, selected, checked, small, onClick, onOpen, onMenu,
   );
 }
 
+/**
+ * Large icons, as in Windows Explorer: a big file icon (a small picture for
+ * images and PDFs that have a thumbnail) with the name under it, no card.
+ */
+function IconTile({ d, selected, checked, onClick, onOpen, onMenu }: {
+  d: DocumentRow; selected?: boolean; checked?: boolean;
+  onClick: (e: React.MouseEvent) => void; onOpen: () => void; onMenu: (e: React.MouseEvent) => void;
+}) {
+  const ic = docIcon(d);
+  const [broken, setBroken] = useState(false);
+  const src = d.thumb_url ?? (isImage(d) ? d.view_url : null);
+  return (
+    <div className={`fm-icon ${selected ? 'on' : ''} ${checked ? 'checked' : ''}`} onClick={onClick} onDoubleClick={onOpen} onContextMenu={onMenu}
+      title={d.title ? `${d.title}\n${d.original_name}` : d.original_name} role="button" tabIndex={-1}>
+      <span className="fm-icon-art">
+        {src && !broken
+          ? <img src={src} alt="" loading="lazy" draggable={false} className={`rot${d.rotation}`} onError={() => setBroken(true)} />
+          : <Icon name={ic.icon} size={52} className={ic.tone} />}
+        {isPdf(d) && src && !broken && <span className="fm-icon-badge">PDF</span>}
+      </span>
+      <span className="fm-icon-name">{d.title || d.original_name}</span>
+    </div>
+  );
+}
+
 /** Click selects one; Ctrl+click adds or removes; Shift+click selects a range. */
 function useSelection(rows: DocumentRow[]) {
   const [current, setCurrent] = useState<number | null>(null);
@@ -304,7 +329,7 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
     else if (['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault();
       const i = rows.indexOf(current);
-      const cols = view !== 'list' ? Math.max(1, Math.floor((gridRef.current?.clientWidth ?? 600) / (view === 'large' ? 292 : 162))) : 1;
+      const cols = view !== 'list' ? Math.max(1, Math.floor((gridRef.current?.clientWidth ?? 600) / (view === 'large' ? 116 : 162))) : 1;
       const rtl = document.documentElement.dir === 'rtl';
       const step = e.key === 'ArrowDown' ? cols : e.key === 'ArrowUp' ? -cols : (e.key === 'ArrowRight') !== rtl ? 1 : -1;
       const next = rows[Math.min(rows.length - 1, Math.max(0, i + step))];
@@ -361,8 +386,12 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
           </div>
           <div ref={gridRef} className="fm-scroll">
             {data.isLoading ? <Spinner /> : data.error ? <Empty>{data.error.message}</Empty> : rows.length === 0 ? <Empty>{t('noDocuments')}</Empty> : view !== 'list' ? (
-              <div className={`fm-grid ${view === 'large' ? 'large' : ''}`}>
-                {rows.map((d) => (
+              <div className={view === 'large' ? 'fm-icons' : 'fm-grid'}>
+                {rows.map((d) => view === 'large' ? (
+                  <IconTile key={d.id} d={d} selected={current?.id === d.id} checked={sel.checked.includes(d.id)}
+                    onClick={(e) => sel.click(e, d)} onOpen={() => actions.show(d, rows)}
+                    onMenu={(e) => { if (!sel.checked.includes(d.id)) sel.click(e, d); actions.menuFor(e, d, sel.selected, rows); }} />
+                ) : (
                   <Thumb key={d.id} d={d} typeName={typeName(d)} selected={current?.id === d.id} checked={sel.checked.includes(d.id)} onCheck={() => sel.toggle(d.id)}
                     onClick={(e) => sel.click(e, d)} onOpen={() => actions.show(d, rows)}
                     onMenu={(e) => { if (!sel.checked.includes(d.id)) sel.click(e, d); actions.menuFor(e, d, sel.selected, rows); }} />
