@@ -95,9 +95,9 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
   const left = Math.round(ow.screenX + Math.max(0, (ow.outerWidth - width) / 2));
   const top = Math.round(ow.screenY + Math.max(0, (ow.outerHeight - height) / 2));
   const q = new URLSearchParams({ label, owner: o.owner.label, modal: o.modal ? '1' : '0', resizable: o.resizable ? '1' : '0', title: o.title });
-  const win = window.open(`${POP_PAGE}?${q}`, label, `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
+  const win = window.open(`${POP_PAGE}?${q}`, '', `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
   if (!win) return null;
-  if (!(await loaded(win))) { if (!win.closed) win.close(); return null; }
+  if (!(await loaded(win))) { if (!win.closed) win.close(); windowDo(label, 'close'); return null; }
   const doc = win.document;
   doc.title = o.title;
   const stopLook = mirrorLook(document, doc);

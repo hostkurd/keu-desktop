@@ -297,43 +297,22 @@ fn dialog_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webvi
     // The window must start empty (about:blank): WebView2 then loads the page itself and keeps
     // the link to the main window. A window that already loaded a page cannot be linked, and nothing opens.
     let blank = tauri::WebviewUrl::External("about:blank".parse().expect("about:blank"));
-    let mut builder = tauri::WebviewWindowBuilder::new(app, label.clone(), blank)
+    // Kept as close as possible to a plain window: an undecorated, owned window that disabled
+    // its owner left a blank window behind on Windows and froze the app (2026-12-13).
+    let _ = (owner, modal);
+    let built = tauri::WebviewWindowBuilder::new(app, label, blank)
         .window_features(features)
         .title(q.get("title").map(String::as_str).unwrap_or("KEU"))
-        // The app draws its own title bar (buttons on the left in Kurdish).
-        .decorations(false)
-        .shadow(true)
         .resizable(flag("resizable"))
-        .minimizable(!modal)
         .maximizable(flag("resizable"))
-        .skip_taskbar(modal)
         .min_inner_size(320.0, 160.0)
         .disable_drag_drop_handler()
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(if title.is_empty() { "KEU" } else { &title });
-        });
-    if modal {
-        if let Some(owner) = &owner {
-            #[cfg(windows)]
-            let tied = builder.owner(owner);
-            #[cfg(not(windows))]
-            let tied = builder.parent(owner);
-            builder = match tied {
-                Ok(b) => b,
-                Err(_) => return deny,
-            };
-        }
-    }
-    match builder.build() {
-        Ok(window) => {
-            if modal {
-                if let Some(owner) = owner {
-                    let _ = owner.set_enabled(false);
-                    DIALOG_OWNERS.lock().unwrap().push((label, owner.label().to_string()));
-                }
-            }
-            tauri::webview::NewWindowResponse::Create { window }
-        }
+        })
+        .build();
+    match built {
+        Ok(window) => tauri::webview::NewWindowResponse::Create { window },
         Err(_) => deny,
     }
 }

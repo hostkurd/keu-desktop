@@ -117,7 +117,7 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
     const r = el.getBoundingClientRect();
     const text = [el.querySelector('.dialog-title')?.textContent, el.querySelector('.dialog-subtitle')?.textContent].filter(Boolean).join(' — ');
     const w = large ? Math.min(1480, host.win.innerWidth - 24) : r.width;
-    // Measured with the window title bar in place of the dialog's own header.
+    // Measured without the dialog's own header: the window has a Windows title bar.
     const h = large ? host.win.innerHeight - 24 : r.height;
     const j: { dead: boolean; w: DialogWindow | null; timer?: number } = { dead: false, w: null };
     job.current = j;

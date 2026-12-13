@@ -600,9 +600,9 @@ body.keu-pop { margin: 0; overflow: hidden; background: var(--surface); }
 .overlay.shade { background: rgba(16,24,40,.12); }
 .dialog.popped { width: 100vw; height: 100vh; max-width: none; max-height: none; border-radius: 0; box-shadow: none; transform: none; }
 .dialog.popped > .dialog-head { display: none; }
-/* The app's own title bar on a dialog window; in Kurdish its buttons sit on the left, like a mirrored Windows form. */
+/* An app-drawn title bar for dialog windows (not used yet: dialog windows have the Windows title bar). */
 .wtitle { display: none; }
-.overlay.measuring .wtitle, .dialog.popped > .wtitle { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; padding-inline-start: 12px; background: var(--title); color: #fff; user-select: none; cursor: default; }
+.dialog.with-wtitle > .wtitle { display: flex; align-items: center; gap: 8px; height: 36px; flex-shrink: 0; padding-inline-start: 12px; background: var(--title); color: #fff; user-select: none; cursor: default; }
 .overlay.measuring .dialog-head { display: none; }
 .wtitle-icon { flex-shrink: 0; color: #fff !important; }
 .wtitle-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
