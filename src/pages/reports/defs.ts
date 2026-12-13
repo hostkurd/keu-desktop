@@ -196,7 +196,7 @@ export function catalog(c: Ctx): ReportGroup[] {
           ],
           async build(v) {
             const r = await api.get<Single<EngineerRow[]>>('/engineers/export', {
-              sort: v.sort || 'keu_id', ...filterParams([['branch_id', v.branch], ['field_id', v.field], ['rank_id', v.rank]]),
+              fields: 'id,keu_id,full_name,gender,phone,branch_id,field_id,rank_id', sort: v.sort || 'keu_id', ...filterParams([['branch_id', v.branch], ['field_id', v.field], ['rank_id', v.rank]]),
               ...(v.status === 'alive' ? { deceased: 0 } : v.status === 'deceased' ? { deceased: 1 } : {}),
             });
             const rows = r.data;
@@ -223,7 +223,7 @@ export function catalog(c: Ctx): ReportGroup[] {
           required: ['from', 'to'],
           async build(v) {
             const r = await api.get<Single<EngineerRow[]>>('/engineers/export', {
-              sort: 'join_date_suly', ...filterParams([['join_date_suly][gte', v.from], ['join_date_suly][lte', v.to], ['branch_id', v.branch]]),
+              fields: 'id,keu_id,full_name,gender,branch_id,field_id,university_id,graduation_year,join_date_suly', sort: 'join_date_suly', ...filterParams([['join_date_suly][gte', v.from], ['join_date_suly][lte', v.to], ['branch_id', v.branch]]),
             });
             const rows = r.data;
             return {

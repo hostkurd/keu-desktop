@@ -632,6 +632,7 @@ body.keu-pop { margin: 0; overflow: hidden; background: var(--surface); }
 .rp-t tbody tr:nth-child(even) td { background: #f8fafc; }
 .rp-t tfoot td { font-weight: 700; background: #eef2f7; border-top: 2px solid var(--title); }
 .rp-t .n { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rp-t td.ltr { white-space: nowrap; }
 .rp-t .b, .rp-kv .b { font-weight: 600; }
 .rp-t .bad, .rp-kv .bad { color: var(--c-red); font-weight: 600; }
 .rp-t .ok, .rp-kv .ok { color: var(--c-green); font-weight: 600; }
