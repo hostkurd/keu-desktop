@@ -13,6 +13,8 @@ import { Icon } from '../ui/Icon';
  */
 export type LicenseStatus = 'active' | 'expired' | 'suspended' | 'invalid' | 'unchecked' | 'missing';
 export type License = {
+  /** False when licensing is not set up on this server (development, tests): the app simply works. */
+  enabled: boolean;
   status: LicenseStatus;
   /** False once the license stopped the app: expired, suspended, invalid, or not checked for longer than the grace days. */
   usable: boolean;
@@ -29,6 +31,8 @@ export type License = {
   offline: boolean;
   /** Until when the last good answer is trusted (offline only). */
   grace_until: string | null;
+  /** WHMCS's own words for the last refusal, if any. */
+  message?: string | null;
   support: { name: string; phone: string | null; email: string | null; url: string | null };
 };
 
@@ -85,7 +89,7 @@ export function LicenseBar() {
   const l = useLicense().data;
   const w = useLicenseText();
   const { number } = useI18n();
-  if (!l || !l.usable) return null;
+  if (!l || !l.enabled || !l.usable) return null;
   const soon = l.days_left !== null && l.days_left <= WARN_DAYS;
   if (!soon && !l.offline) return null;
   const red = (l.days_left ?? 99) <= 3;
@@ -149,7 +153,7 @@ export function LicenseStopped({ license, onCheck, checking }: { license: Licens
 }
 
 /** The license key box: first start of a new server, or a renewed key while the app is stopped. */
-export function LicenseActivate({ first, onBack, onDone, value = '', inDialog }: { first: boolean; onBack?: () => void; onDone: () => void; value?: string; inDialog?: boolean }) {
+export function LicenseActivate({ first, onBack, onDone, value = '', inDialog, change }: { first: boolean; onBack?: () => void; onDone: () => void; value?: string; inDialog?: boolean; /** Signed-in Super Admin changing a working key (PUT /license/key). */ change?: boolean }) {
   const w = useLicenseText();
   const [key, setKey] = useState(value);
   const [busy, setBusy] = useState(false);
@@ -159,10 +163,11 @@ export function LicenseActivate({ first, onBack, onDone, value = '', inDialog }:
     setBusy(true);
     setError('');
     try {
-      await api.post('/license/activate', { license_key: key.trim() });
+      if (change) await api.put('/license/key', { license_key: key.trim() });
+      else await api.post('/license/activate', { license_key: key.trim() });
       onDone();
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 422 ? w('keyBad') : err instanceof ApiError ? err.message : w('keyBad'));
+      setError(err instanceof ApiError ? (err.status === 422 ? err.field('license_key') ?? w('keyBad') : err.message) : w('keyBad'));
     } finally {
       setBusy(false);
     }

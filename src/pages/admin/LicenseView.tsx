@@ -105,7 +105,7 @@ export function LicenseView({ nav }: { nav: ReactNode }) {
       {changing && (
         <Dialog title={w('changeKey')} icon="key" iconTone="amber" width={460} closeOnOverlay={false} onClose={() => setChanging(false)}>
           <div style={{ display: 'flex', justifyContent: 'center' }}>
-            <LicenseActivate inDialog first={false} onBack={() => setChanging(false)} onDone={() => { setChanging(false); toast(w('activated')); void license.refetch(); }} />
+            <LicenseActivate inDialog change first={false} onBack={() => setChanging(false)} onDone={() => { setChanging(false); toast(w('activated')); void license.refetch(); }} />
           </div>
         </Dialog>
       )}

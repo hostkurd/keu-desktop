@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
+import { useLicense } from '../../lib/license';
 import { useDocument } from '../../shell/docs';
 import type { IconName } from '../../ui/Icon';
 import { NavItem, PaneTitle } from '../../ui/layout';
@@ -19,7 +20,7 @@ const SECTIONS: { key: AdminSection; label: AdKey; icon: IconName; permission: s
   { key: 'lists', label: 'adLists', icon: 'list', permission: 'lookups.manage' },
   { key: 'activity', label: 'adActivity', icon: 'clock', permission: 'activity.view' },
   // Only roles holding "*" (Super Admin): no other role grants this name.
-  { key: 'license', label: 'adLicense', icon: 'key', permission: 'license.view' },
+  { key: 'license', label: 'adLicense', icon: 'key', permission: 'license.manage' },
 ];
 
 /** What the Activity log should open on, when another section sends the user there. */
@@ -34,7 +35,9 @@ export function AdminPage() {
   const { t } = useI18n();
   const a = useAdminText();
   const { can } = useAuth();
-  const allowed = SECTIONS.filter((s) => can(s.permission));
+  const license = useLicense();
+  // Servers without licensing set up (development) have no License section.
+  const allowed = SECTIONS.filter((s) => can(s.permission) && (s.key !== 'license' || license.data?.enabled !== false));
   const [section, setSection] = useState<AdminSection>(allowed[0]?.key ?? 'users');
   const [focus, setFocus] = useState<ActivityFocus>(null);
   useDocument(t('admin'), 'shield');
