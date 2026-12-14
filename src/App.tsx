@@ -8,7 +8,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { EngineersPage } from './pages/engineers/EngineersPage';
 import { BureausPage } from './pages/bureaus/BureausPage';
 import { ProjectsPage } from './pages/projects/ProjectsPage';
-import { ComingSoon } from './pages/ComingSoon';
+import { AdminPage } from './pages/admin/AdminPage';
 import { PaymentsPage } from './pages/payments/PaymentsPage';
 import { Spinner } from './ui/controls';
 
@@ -20,7 +20,7 @@ const routes: RouteObject[] = [
   { path: '/projects', element: <ProjectsPage /> },
   { path: '/payments', element: <PaymentsPage /> },
   { path: '/reports/*', element: <ReportsPage /> },
-  { path: '/admin/*', element: <ComingSoon title="admin" icon="shield" /> },
+  { path: '/admin/*', element: <AdminPage /> },
   { path: '*', element: <Navigate to="/" replace /> },
 ];
 
