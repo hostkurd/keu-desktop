@@ -12,6 +12,7 @@ import { Icon } from '../../ui/Icon';
 import { NavItem, Pane, PaneTitle, Toolbar } from '../../ui/layout';
 import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
 import { shortTime } from './UsersView';
+import { copyText } from '../../lib/clipboard';
 
 /** One activated computer (GET /license/devices). */
 export type Computer = {
@@ -326,7 +327,7 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
             <div className="ltr" style={{ fontFamily: 'Consolas, monospace', fontSize: 30, fontWeight: 700, letterSpacing: 4, padding: '10px 18px', border: '1px dashed var(--line)', borderRadius: 8, userSelect: 'all' }}>{made.code}</div>
             <div className="row small" style={{ gap: 10 }}>
               <span className="muted">{x('expires')} <span className="ltr">{shortTime(made.expires_at)}</span></span>
-              <Button size="sm" icon="copy" onClick={() => { void navigator.clipboard?.writeText(made.code); toast(x('copied')); }}>{x('copy')}</Button>
+              <Button size="sm" icon="copy" onClick={() => copyText(made.code).then(() => toast(x('copied')), (e) => toast(String(e), 'bad'))}>{x('copy')}</Button>
             </div>
             {made.note && <div className="muted small">{made.note}</div>}
           </div>
