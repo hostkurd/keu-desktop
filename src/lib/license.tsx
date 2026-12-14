@@ -74,7 +74,8 @@ const W = {
   activateTitle: ['چالاککردنی سیستەمی KEU', 'Activate KEU System'],
   activateHint: ['کلیلی مۆڵەتەکە بنووسە کە لە HostKurd وەرتگرتووە. لەسەر ڕاژەکار پاشەکەوت دەکرێت.', 'Type the license key you received from HostKurd. It is kept on the server.'],
   pcTitle: ['چالاککردنی ئەم کۆمپیوتەرە', 'Activate this computer'],
-  pcHint: ['هەر کۆمپیوتەرێک یەکجار چالاک دەکرێت. ئەو کۆدە یەکجارییە بنووسە کە بەڕێوەبەری باڵا پێی داویت، یان داوا لە بەڕێوەبەر بکە ڕەزامەندی بدات.', 'Each computer is activated once. Type the one-time code a Super Admin gave you, or ask a Super Admin to approve this computer.'],
+  pcHint: ['هەر کۆمپیوتەرێک یەکجار چالاک دەکرێت. کلیلی مۆڵەت یان ئەو کۆدە یەکجارییە بنووسە کە بەڕێوەبەری باڵا پێی داویت، یان داوا لە بەڕێوەبەر بکە ڕەزامەندی بدات.', 'Each computer is activated once. Type the license key or a one-time code from a Super Admin, or ask a Super Admin to approve this computer.'],
+  pcKeyOrCode: ['کلیلی مۆڵەت یان کۆدی یەکجاری', 'License key or one-time code'],
   pcFirst: ['ئەمە یەکەم کۆمپیوتەرە. کلیلی مۆڵەتەکە بنووسە کە لە HostKurd وەرتگرتووە؛ لەسەر ڕاژەکار پاشەکەوت دەکرێت. کۆمپیوتەرەکانی تر بە کۆدی یەکجاری چالاک دەکرێن.', 'This is the first computer. Type the license key you received from HostKurd; it is kept on the server. Other computers are activated with one-time codes.'],
   pcCode: ['کۆدی یەکجاری', 'One-time code'],
   pcCodeBad: ['ئەم کۆدە هەڵەیە، بەکارهاتووە یان بەسەرچووە. کۆدێکی نوێ لە بەڕێوەبەری باڵا وەربگرە.', 'This code is wrong, already used or expired. Ask a Super Admin for a new one.'],
@@ -271,7 +272,9 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
   const max = license.computers?.max ?? null;
   // The license key only on the first computer (also after an update, when the server has a key but no computers yet).
   const withKey = first || used === 0;
-  const field = withKey ? 'license_key' : 'code';
+  // XXXX-XXXX is a one-time code; anything else is the license key.
+  const isCode = !withKey && /^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(value.trim());
+  const field = isCode ? 'code' : 'license_key';
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!device) return;
@@ -282,7 +285,7 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
       await setDeviceToken(r.data.token);
       onDone();
     } catch (err) {
-      setError(err instanceof ApiError ? (err.status === 422 ? err.field(field) ?? err.field('code') ?? err.field('license_key') ?? w(withKey ? 'keyBad' : 'pcCodeBad') : err.message) : String(err));
+      setError(err instanceof ApiError ? (err.status === 422 ? err.field(field) ?? err.field('code') ?? err.field('license_key') ?? w(isCode ? 'pcCodeBad' : 'keyBad') : err.message) : String(err));
     } finally {
       setBusy(false);
     }
@@ -302,13 +305,8 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
       setAsking(false);
     }
   };
-  // XXXX-XXXX as it is typed.
-  const typeCode = (raw: string) => {
-    const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
-    setValue(clean.length > 4 ? clean.slice(0, 4) + '-' + clean.slice(4) : clean);
-  };
   const facts: [string, string][] = device ? [[w('pcName'), device.name], [w('pcUser'), device.user], [w('pcOs'), device.os], [w('pcApp'), device.app_version]] : [];
-  const ready = withKey ? value.trim().length >= 8 : value.replace('-', '').length === 8;
+  const ready = value.trim().length >= 8;
   return (
     <form className="login-form" style={{ width: 400, gap: 10 }} onSubmit={submit}>
       <div className="row" style={{ gap: 12 }}>
@@ -322,7 +320,7 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
       </div>
       <p className="muted" style={{ margin: 0 }}>{withKey ? w('pcFirst') : w('pcHint')}</p>
       <div style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '10px 12px', fontSize: 12.5 }}>
-        <div className="row" style={{ gap: 6, fontWeight: 600, marginBottom: 6 }}><Icon name="monitor" size={14} className="c-blue" />{w('pcThis')}</div>
+        <div className="row" style={{ gap: 6, fontWeight: 600, marginBottom: 6 }} title={w('pcRecorded')}><Icon name="monitor" size={14} className="c-blue" />{w('pcThis')}</div>
         <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr)', gap: '3px 10px' }}>
           {facts.map(([k, v]) => (
             <div key={k} style={{ display: 'contents' }}>
@@ -331,15 +329,11 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
             </div>
           ))}
         </dl>
-        <div className="muted small" style={{ marginTop: 8 }}>{w('pcRecorded')}</div>
       </div>
       <span className="login-input">
         <Icon name="key" size={16} />
-        {withKey
-          ? <input className="input" dir="ltr" spellCheck={false} autoFocus value={value} placeholder={w('keyPlaceholder')} aria-label={w('key')}
-              style={{ fontFamily: 'Consolas, monospace', letterSpacing: 0.5 }} onChange={(e) => setValue(e.target.value)} />
-          : <input className="input" dir="ltr" spellCheck={false} autoFocus value={value} placeholder="XXXX-XXXX" aria-label={w('pcCode')}
-              style={{ fontFamily: 'Consolas, monospace', letterSpacing: 2, fontSize: 16 }} onChange={(e) => typeCode(e.target.value)} />}
+        <input className="input" dir="ltr" spellCheck={false} autoFocus value={value} placeholder={withKey ? w('keyPlaceholder') : 'KEU-xxxx-xxxx  /  XXXX-XXXX'} aria-label={withKey ? w('key') : w('pcKeyOrCode')}
+          style={{ fontFamily: 'Consolas, monospace', letterSpacing: 0.5 }} onChange={(e) => setValue(e.target.value)} />
       </span>
       {error && <div role="alert" className="login-alert"><Icon name="alert" size={16} /><span>{error}</span></div>}
       <Button type="submit" variant="primary" size="lg" icon="check" busy={busy} disabled={!ready || !device}>{w('activate')}</Button>

@@ -81,7 +81,7 @@ const T = {
   inactive: ['بەکارنەهاتوو', 'Not used'],
   inactiveHint: ['زیاتر لە {days} ڕۆژە بەکارنەهاتووە؛ لەوانەیە ئیتر بەکارنەیەت. دەتوانیت لایببەیت بۆ ئەوەی شوێنەکەی بەتاڵ بێت.', 'Not used for more than {days} days; it may no longer be in use. You can remove it to free its place.'],
   via: ['چالاککرا بە', 'Activated with'],
-  viaKey: ['کلیلی مۆڵەت (یەکەم کۆمپیوتەر)', 'License key (first computer)'],
+  viaKey: ['کلیلی مۆڵەت', 'License key'],
   viaCode: ['کۆدی یەکجاری', 'One-time code'],
   viaApproval: ['ڕەزامەندی بەڕێوەبەر', 'Approval by an admin'],
   codes: ['کۆدی یەکجاری', 'One-time codes'],
