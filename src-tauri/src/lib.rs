@@ -296,6 +296,20 @@ async fn scan_pages(options: ScanOptions) -> Result<Vec<String>, String> {
 
 /// Dialog windows: (label, owner label, blocks the owner now).
 static DIALOGS: Mutex<Vec<(String, String, bool)>> = Mutex::new(Vec::new());
+/// Dialog windows already shown (they open hidden; see show_dialog).
+static SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn mark_shown(label: &str) -> bool {
+    let mut list = SHOWN.lock().unwrap();
+    if list.iter().any(|l| l == label) {
+        return false;
+    }
+    list.push(label.to_string());
+    if list.len() > 200 {
+        list.remove(0);
+    }
+    true
+}
 
 fn is_dialog_label(label: &str) -> bool {
     label.strip_prefix("pop-").is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
@@ -320,6 +334,28 @@ fn tie_to_owner(window: &tauri::WebviewWindow, owner: Option<&tauri::WebviewWind
         }
         let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
+}
+
+/// Show a dialog window that was created hidden. Shown with Win32 directly: tao's own
+/// show() rewrites the window's extended style from its own flags and so dropped the
+/// right-to-left title bar (WS_EX_LAYOUTRTL) set by tie_to_owner (2026-12-14).
+#[cfg(windows)]
+fn show_dialog(window: &tauri::WebviewWindow) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    let Ok(h) = window.hwnd() else { return };
+    let hwnd = HWND(h.0 as _);
+    unsafe {
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = SetForegroundWindow(hwnd);
+    }
+    let _ = window.set_focus();
+}
+
+#[cfg(not(windows))]
+fn show_dialog(window: &tauri::WebviewWindow) {
+    let _ = window.show();
+    let _ = window.set_focus();
 }
 
 #[cfg(not(windows))]
@@ -375,8 +411,8 @@ fn dialog_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webvi
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(2500));
                 if let Some(w) = later.get_webview_window(&label) {
-                    if !w.is_visible().unwrap_or(true) {
-                        let _ = w.show();
+                    if mark_shown(&label) {
+                        show_dialog(&w);
                     }
                 }
             });
@@ -400,7 +436,12 @@ fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width:
         "maximize" => if w.is_maximized().unwrap_or(false) { w.unmaximize() } else { w.maximize() },
         "close" => w.close(),
         "focus" => w.set_focus(),
-        "show" => w.show().and_then(|_| w.set_focus()),
+        "show" => {
+            if mark_shown(&label) {
+                show_dialog(&w);
+            }
+            Ok(())
+        }
         "size" => match (width, height) {
             (Some(width), Some(height)) => w.set_size(tauri::LogicalSize::new(width, height)),
             _ => Ok(()),

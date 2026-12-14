@@ -20,8 +20,19 @@ export function mirrorLook(from: Document, to: Document): () => void {
   const copyStyles = () => {
     to.head.querySelectorAll('[data-keu-look]').forEach((n) => n.remove());
     from.head.querySelectorAll('style, link[rel="stylesheet"]').forEach((n) => {
-      const c = to.importNode(n, true) as HTMLElement;
-      if (n instanceof from.defaultView!.HTMLLinkElement) (c as HTMLLinkElement).href = n.href;
+      let c: HTMLElement;
+      const sheet = n instanceof from.defaultView!.HTMLLinkElement ? n.sheet : null;
+      let rules = '';
+      try { rules = sheet ? [...sheet.cssRules].map((r) => r.cssText).join('\n') : ''; } catch { rules = ''; }
+      if (rules) {
+        // The app's own style sheet, copied as text: applies at once, no file to load
+        // (a new window waited for it and showed late or unstyled).
+        c = to.createElement('style');
+        c.textContent = rules;
+      } else {
+        c = to.importNode(n, true) as HTMLElement;
+        if (n instanceof from.defaultView!.HTMLLinkElement) (c as HTMLLinkElement).href = n.href;
+      }
       c.setAttribute('data-keu-look', '');
       to.head.appendChild(c);
     });
@@ -53,13 +64,13 @@ export type DialogWindow = {
   dispose: () => void;
 };
 
-/** Wait (at most 600 ms) for the style sheets copied into a dialog window, so it never shows unstyled. */
+/** Wait (at most 300 ms) for any style sheet that had to be copied as a file, so the window never shows unstyled. */
 function stylesLoaded(doc: Document): Promise<void> {
   const links = [...doc.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter((l) => !l.sheet);
   if (links.length === 0) return Promise.resolve();
   return Promise.race([
     Promise.all(links.map((l) => new Promise<void>((ok) => { l.addEventListener('load', () => ok(), { once: true }); l.addEventListener('error', () => ok(), { once: true }); }))).then(() => {}),
-    new Promise<void>((ok) => setTimeout(ok, 600)),
+    new Promise<void>((ok) => setTimeout(ok, 300)),
   ]);
 }
 
@@ -155,14 +166,11 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
       if (revealed) return;
       revealed = true;
       void stylesLoaded(doc).then(() => {
-        // One more moment for the first paint, then show the finished dialog.
-        setTimeout(() => {
-          if (win.closed) return;
-          windowDo(label, 'show');
-          win.focus();
-          // Only now, with the dialog drawn, does a modal dialog block the window behind it.
-          if (o.modal) windowDo(label, 'modal');
-        }, 30);
+        if (win.closed) return;
+        windowDo(label, 'show');
+        win.focus();
+        // Only now, with the dialog drawn, does a modal dialog block the window behind it.
+        if (o.modal) windowDo(label, 'modal');
       });
     },
     dispose: () => {
