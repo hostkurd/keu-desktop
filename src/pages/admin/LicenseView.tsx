@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { ApiError, api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
-import { useLicense, useLicenseText, WARN_DAYS, type License } from '../../lib/license';
+import { LicenseActivate, useLicense, useLicenseText, WARN_DAYS, type License } from '../../lib/license';
 import { Ribbon, RibbonButton, RibbonGroup } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
 import { Button, Chip, Spinner } from '../../ui/controls';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Pane } from '../../ui/layout';
-import { useToast } from '../../ui/popups';
+import { Dialog, useToast } from '../../ui/popups';
 
 const T = {
   title: ['مۆڵەتی بەرنامە', 'Software license'],
@@ -16,6 +16,7 @@ const T = {
   suspended: ['ڕاگیراوە', 'Suspended'],
   invalid: ['دروست نییە', 'Not valid'],
   unchecked: ['نەپشکنراوە', 'Not checked'],
+  missing: ['نەنووسراوە', 'No key'],
   daysLeft: ['ڕۆژی ماوە', 'days left'],
   checkNow: ['پشکنین', 'Check now'],
   checked: ['مۆڵەتەکە پشکنرا', 'License checked'],
@@ -34,6 +35,7 @@ export function LicenseView({ nav }: { nav: ReactNode }) {
   const toast = useToast();
   const license = useLicense();
   const [checking, setChecking] = useState(false);
+  const [changing, setChanging] = useState(false);
   const x = (k: keyof typeof T, vars: Record<string, string | number> = {}) =>
     Object.entries(vars).reduce<string>((s, [key, v]) => s.replace(`{${key}}`, String(v)), T[k][lang === 'ku' ? 0 : 1]);
 
@@ -56,6 +58,7 @@ export function LicenseView({ nav }: { nav: ReactNode }) {
       <Ribbon>
         <RibbonGroup label={x('title')}>
           <RibbonButton icon="refresh" label={x('checkNow')} onClick={() => void check()} disabled={checking} />
+          <RibbonButton icon="key" tone="amber" label={w('changeKey')} onClick={() => setChanging(true)} />
         </RibbonGroup>
       </Ribbon>
       <StatusText>{x('title')}{l ? ` · ${x(l.status)}` : ''}</StatusText>
@@ -99,6 +102,13 @@ export function LicenseView({ nav }: { nav: ReactNode }) {
           </div>
         )}
       </div>
+      {changing && (
+        <Dialog title={w('changeKey')} icon="key" iconTone="amber" width={460} closeOnOverlay={false} onClose={() => setChanging(false)}>
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <LicenseActivate inDialog first={false} onBack={() => setChanging(false)} onDone={() => { setChanging(false); toast(w('activated')); void license.refetch(); }} />
+          </div>
+        </Dialog>
+      )}
     </>
   );
 }

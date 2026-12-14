@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { api, type Single } from './api';
+import { ApiError, api, type Single } from './api';
 import { useI18n } from './i18n';
 import { Button, Spinner } from '../ui/controls';
 import { Icon } from '../ui/Icon';
@@ -10,7 +11,7 @@ import { Icon } from '../ui/Icon';
  * window can say why the app is stopped. Any other request answers 402 while
  * the license is not active.
  */
-export type LicenseStatus = 'active' | 'expired' | 'suspended' | 'invalid' | 'unchecked';
+export type LicenseStatus = 'active' | 'expired' | 'suspended' | 'invalid' | 'unchecked' | 'missing';
 export type License = {
   status: LicenseStatus;
   /** False once the license stopped the app: expired, suspended, invalid, or not checked for longer than the grace days. */
@@ -58,6 +59,16 @@ const W = {
   dueDate: ['بەرواری نوێکردنەوە', 'Renewal date'],
   server: ['ڕاژەکار', 'Server'],
   lastChecked: ['دوایین پشکنین', 'Last checked'],
+  missing: ['هێشتا مۆڵەتی بەرنامە نەنووسراوە.', 'No license key has been entered yet.'],
+  activateTitle: ['چالاککردنی سیستەمی KEU', 'Activate KEU System'],
+  activateHint: ['کلیلی مۆڵەتەکە بنووسە کە لە HostKurd وەرتگرتووە. تەنها یەکجار دەنووسرێت و هەموو کۆمپیوتەرەکان دەگرێتەوە.', 'Type the license key you received from HostKurd. It is entered once and covers every computer.'],
+  activate: ['چالاککردن', 'Activate'],
+  newKey: ['نووسینی کلیلی نوێ', 'Enter a new key'],
+  changeKey: ['گۆڕینی کلیل', 'Change key'],
+  keyPlaceholder: ['KEU-xxxx-xxxx-xxxx', 'KEU-xxxx-xxxx-xxxx'],
+  keyBad: ['ئەم کلیلە دروست نییە یان بۆ ئەم ڕاژەکارە نییە.', 'This key is not valid for this server.'],
+  activated: ['بەرنامەکە چالاک کرا', 'The app is activated'],
+  back: ['گەڕانەوە', 'Back'],
   warn: ['مۆڵەتی بەرنامەکە لە {date} بەسەردەچێت ({days} ڕۆژی ماوە). بۆ نوێکردنەوە پەیوەندی بکە بە HostKurd.', 'The software license expires on {date} ({days} days left). Contact HostKurd to renew it.'],
   warnOffline: ['ڕاژەکار ناتوانێت مۆڵەتەکە بپشکنێت. بەرنامەکە تا {date} کار دەکات؛ پەیوەندی بکە بە HostKurd.', 'The server cannot check the license. The app keeps working until {date}; contact HostKurd.'],
 } as const;
@@ -91,6 +102,8 @@ export function LicenseBar() {
 /** What the sign-in window shows instead of the form while the license stops the app. */
 export function LicenseStopped({ license, onCheck, checking }: { license: License; onCheck: () => void; checking: boolean }) {
   const w = useLicenseText();
+  const [entering, setEntering] = useState(false);
+  if (license.status === 'missing' || entering) return <LicenseActivate first={license.status === 'missing'} onBack={entering ? () => setEntering(false) : undefined} onDone={onCheck} />;
   const reason: WKey = license.status === 'active' ? 'unchecked' : license.status;
   const facts: [string, string | null][] = [
     [w('registeredTo'), license.registered_to],
@@ -127,8 +140,56 @@ export function LicenseStopped({ license, onCheck, checking }: { license: Licens
           {license.support.email && <span className="row" style={{ gap: 5 }}><Icon name="mail" size={13} />{license.support.email}</span>}
         </div>
       </div>
-      <Button variant="primary" size="lg" icon="refresh" busy={checking} onClick={onCheck}>{w('checkAgain')}</Button>
+      <div className="row" style={{ gap: 8 }}>
+        <Button size="lg" icon="key" onClick={() => setEntering(true)}>{w('newKey')}</Button>
+        <Button variant="primary" size="lg" icon="refresh" busy={checking} onClick={onCheck} className="grow">{w('checkAgain')}</Button>
+      </div>
     </div>
+  );
+}
+
+/** The license key box: first start of a new server, or a renewed key while the app is stopped. */
+export function LicenseActivate({ first, onBack, onDone, value = '', inDialog }: { first: boolean; onBack?: () => void; onDone: () => void; value?: string; inDialog?: boolean }) {
+  const w = useLicenseText();
+  const [key, setKey] = useState(value);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await api.post('/license/activate', { license_key: key.trim() });
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError && err.status === 422 ? w('keyBad') : err instanceof ApiError ? err.message : w('keyBad'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form className="login-form" style={{ width: inDialog ? '100%' : 380 }} onSubmit={submit}>
+      {!inDialog && <div className="row" style={{ gap: 12 }}>
+        <span style={{ width: 46, height: 46, borderRadius: 12, background: '#e7f0fb', color: '#0b5cad', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+          <Icon name="key" size={24} />
+        </span>
+        <div>
+          <h1 style={{ fontSize: 20 }}>{w('activateTitle')}</h1>
+          {first && <p className="muted" style={{ margin: 0 }}>{w('missing')}</p>}
+        </div>
+      </div>}
+      <p className="muted" style={{ margin: 0 }}>{w('activateHint')}</p>
+      <span className="login-input">
+        <Icon name="key" size={16} />
+        <input className="input" dir="ltr" spellCheck={false} autoFocus value={key} placeholder={w('keyPlaceholder')} aria-label={w('key')}
+          style={{ fontFamily: 'Consolas, monospace', letterSpacing: 0.5 }} onChange={(e) => setKey(e.target.value.toUpperCase())} />
+      </span>
+      {error && <div role="alert" className="login-alert"><Icon name="alert" size={16} /><span>{error}</span></div>}
+      <div className="row" style={{ gap: 8 }}>
+        {onBack && <Button size="lg" onClick={onBack}>{w('back')}</Button>}
+        <Button type="submit" variant="primary" size="lg" icon="check" busy={busy} disabled={key.trim().length < 8} className="grow">{w('activate')}</Button>
+      </div>
+    </form>
   );
 }
 
