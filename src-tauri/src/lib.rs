@@ -356,6 +356,10 @@ fn dialog_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webvi
         .resizable(flag("resizable"))
         .maximizable(flag("resizable"))
         .min_inner_size(320.0, 160.0)
+        // Hidden until the app has drawn the dialog ("show" below), on a white background:
+        // no empty white or black window first.
+        .visible(false)
+        .background_color(tauri::window::Color(255, 255, 255, 255))
         .disable_drag_drop_handler()
         .on_document_title_changed(|window, title| {
             let _ = window.set_title(if title.is_empty() { "KEU" } else { &title });
@@ -365,7 +369,17 @@ fn dialog_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webvi
         Ok(window) => {
             let _ = window.set_skip_taskbar(true);
             tie_to_owner(&window, app.get_webview_window(&owner_label).as_ref(), flag("rtl"));
-            DIALOGS.lock().unwrap().push((label, owner_label, false));
+            DIALOGS.lock().unwrap().push((label.clone(), owner_label, false));
+            // Never stay hidden: show it anyway if the app has not said it is drawn.
+            let later = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(2500));
+                if let Some(w) = later.get_webview_window(&label) {
+                    if !w.is_visible().unwrap_or(true) {
+                        let _ = w.show();
+                    }
+                }
+            });
             tauri::webview::NewWindowResponse::Create { window }
         }
         Err(_) => deny,
@@ -386,6 +400,7 @@ fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width:
         "maximize" => if w.is_maximized().unwrap_or(false) { w.unmaximize() } else { w.maximize() },
         "close" => w.close(),
         "focus" => w.set_focus(),
+        "show" => w.show().and_then(|_| w.set_focus()),
         "size" => match (width, height) {
             (Some(width), Some(height)) => w.set_size(tauri::LogicalSize::new(width, height)),
             _ => Ok(()),

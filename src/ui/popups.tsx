@@ -128,6 +128,7 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
         made.root.appendChild(holder);
         setDw(made);
         setMode('window');
+        made.reveal();
       });
     return end;
   // eslint-disable-next-line react-hooks/exhaustive-deps

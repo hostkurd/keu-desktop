@@ -44,7 +44,24 @@ export function mirrorLook(from: Document, to: Document): () => void {
   return () => { rootWatch.disconnect(); headWatch.disconnect(); };
 }
 
-export type DialogWindow = { label: string; win: Window; root: HTMLDivElement; dispose: () => void };
+export type DialogWindow = {
+  label: string;
+  win: Window;
+  root: HTMLDivElement;
+  /** Call once the dialog is in the window: shows it (it opens hidden), focuses it, and blocks the owner when modal. */
+  reveal: () => void;
+  dispose: () => void;
+};
+
+/** Wait (at most 600 ms) for the style sheets copied into a dialog window, so it never shows unstyled. */
+function stylesLoaded(doc: Document): Promise<void> {
+  const links = [...doc.head.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].filter((l) => !l.sheet);
+  if (links.length === 0) return Promise.resolve();
+  return Promise.race([
+    Promise.all(links.map((l) => new Promise<void>((ok) => { l.addEventListener('load', () => ok(), { once: true }); l.addEventListener('error', () => ok(), { once: true }); }))).then(() => {}),
+    new Promise<void>((ok) => setTimeout(ok, 600)),
+  ]);
+}
 
 /** The empty same-site page a dialog window shows (public/popout.html). */
 export const POP_PAGE = '/popout.html';
@@ -76,7 +93,7 @@ function loaded(win: Window): Promise<boolean> {
 }
 
 /** Ask the desktop app to do something with a dialog window (title bar buttons, size, focus). */
-export function windowDo(label: string, action: 'minimize' | 'maximize' | 'close' | 'focus' | 'size' | 'modal', size?: { width: number; height: number }) {
+export function windowDo(label: string, action: 'minimize' | 'maximize' | 'close' | 'focus' | 'size' | 'modal' | 'show', size?: { width: number; height: number }) {
   if (!inTauri) return;
   void invoke('dialog_window_do', { label, action, width: size?.width ?? null, height: size?.height ?? null }).catch(() => {});
 }
@@ -129,14 +146,25 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
   window.addEventListener('pagehide', mainGone);
 
   openWindows.add(win);
-  win.focus();
-  windowDo(label, 'focus');
-  // Only now, with the dialog about to be drawn, does a modal dialog block the window behind it.
-  if (o.modal) windowDo(label, 'modal');
+  let revealed = false;
   return {
     label,
     win,
     root,
+    reveal: () => {
+      if (revealed) return;
+      revealed = true;
+      void stylesLoaded(doc).then(() => {
+        // One more moment for the first paint, then show the finished dialog.
+        setTimeout(() => {
+          if (win.closed) return;
+          windowDo(label, 'show');
+          win.focus();
+          // Only now, with the dialog drawn, does a modal dialog block the window behind it.
+          if (o.modal) windowDo(label, 'modal');
+        }, 30);
+      });
+    },
     dispose: () => {
       closing = true;
       openWindows.delete(win);
