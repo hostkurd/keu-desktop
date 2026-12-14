@@ -5,18 +5,21 @@ import { useDocument } from '../../shell/docs';
 import type { IconName } from '../../ui/Icon';
 import { NavItem, PaneTitle } from '../../ui/layout';
 import { ActivityView } from './ActivityView';
+import { LicenseView } from './LicenseView';
 import { ListsView } from './ListsView';
 import { RolesView } from './RolesView';
 import { UsersView } from './UsersView';
 import { useAdminText, type AdKey } from './text';
 
-export type AdminSection = 'users' | 'roles' | 'lists' | 'activity';
+export type AdminSection = 'users' | 'roles' | 'lists' | 'activity' | 'license';
 
 const SECTIONS: { key: AdminSection; label: AdKey; icon: IconName; permission: string }[] = [
   { key: 'users', label: 'adUsers', icon: 'users', permission: 'users.manage' },
   { key: 'roles', label: 'adRoles', icon: 'shield', permission: 'roles.manage' },
   { key: 'lists', label: 'adLists', icon: 'list', permission: 'lookups.manage' },
   { key: 'activity', label: 'adActivity', icon: 'clock', permission: 'activity.view' },
+  // Only roles holding "*" (Super Admin): no other role grants this name.
+  { key: 'license', label: 'adLicense', icon: 'key', permission: 'license.view' },
 ];
 
 /** What the Activity log should open on, when another section sends the user there. */
@@ -54,6 +57,7 @@ export function AdminPage() {
       {section === 'users' && <UsersView nav={nav} onActivity={showActivity} />}
       {section === 'roles' && <RolesView nav={nav} />}
       {section === 'lists' && <ListsView nav={nav} />}
+      {section === 'license' && <LicenseView nav={nav} />}
       {section === 'activity' && <ActivityView nav={nav} focus={focus} onFocus={setFocus} />}
     </>
   );

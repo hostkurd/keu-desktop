@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ApiError, inTauri, serverUrl } from '../lib/api';
+import { ApiError, api, inTauri, serverUrl } from '../lib/api';
+import { LicenseStopped, useLicense } from '../lib/license';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { closeWindow, dragWindow, minimizeWindow } from '../lib/window';
@@ -43,6 +44,20 @@ export function LoginPage() {
     }
   };
 
+  const license = useLicense();
+  const [checking, setChecking] = useState(false);
+  const recheck = async () => {
+    setChecking(true);
+    try {
+      await api.post('/license/check');
+    } catch {
+      // The answer below says what is wrong.
+    } finally {
+      await license.refetch();
+      setChecking(false);
+    }
+  };
+
   const message = error || (notice === 'sessionEnded' ? t('sessionEnded') : notice === 'idle' ? t('lockedIdle') : '');
 
   return (
@@ -72,6 +87,7 @@ export function LoginPage() {
           )}
         </div>
 
+        {license.data && !license.data.usable ? <LicenseStopped license={license.data} checking={checking} onCheck={() => void recheck()} /> : (
         <form className="login-form" onSubmit={submit}>
           <div>
             <h1>{t('signIn')}</h1>
@@ -120,6 +136,7 @@ export function LoginPage() {
 
           <Button type="submit" variant="primary" size="lg" busy={busy}>{t('signIn')}</Button>
         </form>
+        )}
 
         <div className="login-server">
           <span className="dot" />
