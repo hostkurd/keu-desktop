@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { api, ApiError, getToken, request, setToken, setUnauthorizedHandler, type Single } from './api';
+import { api, ApiError, getToken, request, setLicenseStopHandler, setToken, setUnauthorizedHandler, type Single } from './api';
 import type { Me } from './types';
 
 type Auth = {
@@ -38,6 +38,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setNotice('sessionEnded');
+      forget();
+    });
+    setLicenseStopHandler(() => {
+      setNotice(null);
       forget();
     });
     if (getToken() === null) return;

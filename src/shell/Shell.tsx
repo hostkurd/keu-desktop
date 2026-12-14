@@ -1,3 +1,4 @@
+import { LicenseBar } from '../lib/license';
 import { useEffect, useState } from 'react';
 import { type RouteObject, useRoutes } from 'react-router';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -91,6 +92,7 @@ function Window({ routes }: { routes: RouteObject[] }) {
       <TitleBar title={docTitle} onSearch={() => setPalette(true)} />
       <RibbonTabs collapsed={collapsed} onToggle={toggleRibbon} />
       <RibbonHost collapsed={collapsed}>
+        <LicenseBar />
         <div className="doctabs" role="tablist" aria-label={t('openTabs')}>
           {docs.map((d) => {
             const title = d.title || t(moduleOf(d.path).label);

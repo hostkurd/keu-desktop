@@ -63,6 +63,12 @@ export function setUnauthorizedHandler(handler: () => void): void {
   onUnauthorized = handler;
 }
 
+/** Called on 402 so the app goes back to the sign-in window, which says why. */
+let onLicenseStop: () => void = () => {};
+export function setLicenseStopHandler(handler: () => void): void {
+  onLicenseStop = handler;
+}
+
 export type Query = Record<string, string | number | boolean | null | undefined>;
 
 function withQuery(path: string, query?: Query): string {
@@ -104,6 +110,8 @@ export async function request<T>(method: string, path: string, options: { query?
   }
   if (!response.ok) {
     if (response.status === 401 && token && !options.quiet401) onUnauthorized();
+    // 402: the union's software license stops the app (see lib/license.tsx).
+    if (response.status === 402) onLicenseStop();
     throw new ApiError(payload?.message ?? `HTTP ${response.status}`, response.status, payload?.errors ?? {});
   }
   return payload as T;

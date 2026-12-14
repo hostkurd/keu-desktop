@@ -16,6 +16,9 @@ const WORDS = {
   adListsHint: ['ئەو لیستانەی لە فۆرمەکاندا هەڵدەبژێردرێن', 'The lists picked from in forms'],
   adActivityHint: ['هەموو گۆڕانکارییەک: کێ، کەی، چی', 'Every change: who, when, what'],
 
+  adLicense: ['مۆڵەتی بەرنامە', 'Software license'],
+  adLicenseHint: ['مۆڵەتی بەکارهێنانی بەرنامەکە لە HostKurd', 'The union\'s software license from HostKurd'],
+
   // Users
   adUser: ['بەکارهێنەر', 'User'],
   adNewUser: ['بەکارهێنەری نوێ', 'New user'],
