@@ -19,6 +19,8 @@ export type LookupEntry = Named & {
   branch_id?: number | null;
   /** bureau-member-roles: the Head of Department role. */
   is_head?: boolean;
+  /** bureau-types: every field of such a bureau must have a Head of Department (Consultant). */
+  needs_head?: boolean;
   /** payment-types: who pays it (a project type needs a project). document-categories: whose files (null = all). */
   applies_to?: 'engineer' | 'bureau' | 'project' | null;
   /** payment-types: amount filled in on a new payment (2-decimal string), and its currency. */
@@ -185,8 +187,10 @@ export type BureauRow = {
   phone: string | null;
   owner: EngineerRef | null;
   fields: number[];
-  /** Bureau fields with no current Head of Department. */
+  /** Bureau fields with no current Head of Department (always empty when the type needs none). */
   fields_without_head?: number[];
+  /** The bureau's type needs a Head of Department in every field (Consultant). */
+  needs_head?: boolean;
   subscription: SubscriptionBrief | null;
 };
 

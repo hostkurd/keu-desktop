@@ -104,6 +104,8 @@ const WORDS = {
   adEntries: ['دانە', 'entries'],
   adSearchList: ['گەڕان لە لیست', 'Search this list'],
   adPartOf: ['سەر بە', 'Part of'],
+  adNeedsHead: ['سەرۆکی پسپۆری پێویستە', 'Needs a Head of Department'],
+  adNeedsHeadHint: ['هەر بوارێکی ئەم جۆرە نووسینگەیە دەبێت سەرۆکی پسپۆری هەبێت.', 'Every field of this kind of bureau must have a Head of Department.'],
   adNone: ['هیچ', 'None'],
   adOpenManager: ['کردنەوەی بەڕێوەبەر', 'Open manager'],
   adOwnManager: ['ئەم لیستە بەڕێوەبەری تایبەتی خۆی هەیە.', 'This list has its own manager.'],

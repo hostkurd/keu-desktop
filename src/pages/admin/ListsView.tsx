@@ -158,6 +158,7 @@ export function ListsView({ nav }: { nav: ReactNode }) {
           onChange={(ev) => setDrafts({ ...drafts, [e.id]: ev.target.value })} />
       : missingEn(e) ? <Chip tone="warn">{a('adMissingEn')}</Chip> : e.name_en) },
     ...(type === 'fields' && !fill ? [{ key: 'parent', label: a('adPartOf'), width: '15%', render: (e: LookupEntry) => name(all.find((p) => p.id === e.parent_id)) || <span className="muted">—</span> }] : []),
+    ...(type === 'bureau-types' && !fill ? [{ key: 'head', label: t('headOfDept'), width: '18%', render: (e: LookupEntry) => (e.needs_head ? <Chip tone="head"><Icon name="crown" size={12} />{t('required')}</Chip> : <span className="muted">—</span>) }] : []),
     ...(type === 'cities' && !fill ? [{ key: 'branch', label: t('branch'), width: '15%', render: (e: LookupEntry) => name(branches.find((b) => b.id === e.branch_id)) || <span className="muted">—</span> }] : []),
     ...(fill ? [] : [
       { key: 'sort', label: t('sortOrder'), width: '9%', ltr: true, render: (e: LookupEntry) => number(e.sort_order) },
@@ -276,6 +277,7 @@ function EntryDialog({ type, title, entry, parents, branches, onSaved, onClose }
   const [active, setActive] = useState(entry?.is_active ?? true);
   const [branch, setBranch] = useState(entry?.branch_id ? String(entry.branch_id) : '');
   const [parent, setParent] = useState(entry?.parent_id ? String(entry.parent_id) : '');
+  const [needsHead, setNeedsHead] = useState(entry?.needs_head ?? false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -286,6 +288,7 @@ function EntryDialog({ type, title, entry, parents, branches, onSaved, onClose }
       if (!entry?.system_key) body.is_active = active;
       if (type === 'cities') body.branch_id = branch ? Number(branch) : null;
       if (type === 'fields') body.parent_id = parent ? Number(parent) : null;
+      if (type === 'bureau-types') body.needs_head = needsHead;
       if (type === 'subscription-plans' && !entry) Object.assign(body, { yearly_amount: 0, currency: 'IQD' });
       if (entry) await api.put(`/lookups/${type}/${entry.id}`, body);
       else await api.post(`/lookups/${type}`, body);
@@ -317,6 +320,12 @@ function EntryDialog({ type, title, entry, parents, branches, onSaved, onClose }
         {type === 'fields' && (
           <SelectField label={a('adPartOf')} value={parent} onValue={setParent} placeholder={a('adNone')} fieldClass="span-2"
             options={parents.filter((p) => p.id !== entry?.id).map((p) => ({ value: String(p.id), label: name(p) }))} />
+        )}
+        {type === 'bureau-types' && (
+          <div className="span-2 col" style={{ gap: 2 }}>
+            <Checkbox label={a('adNeedsHead')} checked={needsHead} onValue={setNeedsHead} />
+            <span className="muted small">{a('adNeedsHeadHint')}</span>
+          </div>
         )}
         <TextField label={t('sortOrder')} value={sort} onValue={(v) => setSort(v.replace(/[^\d-]/g, ''))} error={errors.sort_order} ltr />
         <div style={{ alignSelf: 'end', paddingBottom: 8 }}>
