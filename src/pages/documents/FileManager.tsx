@@ -125,7 +125,7 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (
   );
 
   return {
-    can: { upload, delete: can('documents.delete'), types: can('lookups.manage') },
+    can: { upload, delete: can('documents.delete'), types: can('lists.document-types') },
     menuFor, dialogs, run, save, rotate, show,
     open: (p: Exclude<Pending, null>) => setPending(p),
     drop: (files: File[]) => { if (upload && files.length) { setDropped(files); setPending('upload'); } },

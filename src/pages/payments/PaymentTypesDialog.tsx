@@ -17,7 +17,7 @@ import { formatAmount } from './amount';
  * Payment types: what engineers, bureaus and supervision projects pay. A type
  * can carry a default amount that the New payment form fills in. Types are
  * never deleted (old payments point at them): they are switched off.
- * Changing needs lookups.manage; everyone else sees the list read-only.
+ * Changing needs lists.payment-types; everyone else sees the list read-only.
  */
 
 type Side = NonNullable<LookupEntry['applies_to']>;
@@ -34,7 +34,7 @@ export function PaymentTypesDialog({ first = 'engineer', onClose }: { first?: Si
   const menu = useMenu();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const manage = can('lookups.manage');
+  const manage = can('lists.payment-types');
   const [side, setSide] = useState<Side>(first);
   const [showOff, setShowOff] = useState(false);
   const [editing, setEditing] = useState<{ entry: LookupEntry | null } | null>(null);

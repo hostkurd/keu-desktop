@@ -1,3 +1,4 @@
+import { LIST_PERMISSIONS } from '../lib/listPermissions';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -142,7 +143,7 @@ function PickerDropdown({ anchor, type, current, initialQuery, optional, emptyLa
   };
 
   const exact = entries.some((e) => fold(e.name_ku) === fold(q));
-  const canAdd = can('lookups.manage') && q.trim() !== '' && !exact;
+  const canAdd = can(LIST_PERMISSIONS[type]) && q.trim() !== '' && !exact;
 
   const add = async () => {
     setAdding(true);

@@ -106,7 +106,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const { can } = useAuth();
   const { paymentTypes } = usePayments();
   const openEngineer = useEngineerDialog();
-  const canManageTypes = can('lookups.manage');
+  const canManageTypes = can('lists.payment-types');
   const lookups = useLookups();
   const money = useMoney();
   const toast = useToast();
