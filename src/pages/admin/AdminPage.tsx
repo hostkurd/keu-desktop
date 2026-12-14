@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLicense } from '../../lib/license';
@@ -40,7 +41,12 @@ export function AdminPage() {
   const license = useLicense();
   // Servers without licensing set up (development) have no License section.
   const allowed = SECTIONS.filter((s) => (s.permission === 'lists.*' ? ALL_LIST_PERMISSIONS.some(can) : can(s.permission)) && ((s.key !== 'license' && s.key !== 'computers') || license.data?.enabled !== false));
-  const [section, setSection] = useState<AdminSection>(allowed[0]?.key ?? 'users');
+  // /admin/computers (from the "waiting for approval" bar) opens that section.
+  const fromPath = useLocation().pathname.split('/')[2] as AdminSection | undefined;
+  const [section, setSection] = useState<AdminSection>(allowed.find((s) => s.key === fromPath)?.key ?? allowed[0]?.key ?? 'users');
+  useEffect(() => {
+    if (fromPath && SECTIONS.some((s) => s.key === fromPath)) setSection(fromPath);
+  }, [fromPath]);
   const [focus, setFocus] = useState<ActivityFocus>(null);
   useDocument(t('admin'), 'shield');
 

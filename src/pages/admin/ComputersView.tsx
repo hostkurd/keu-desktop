@@ -22,7 +22,9 @@ export type Computer = {
   app_version: string;
   ip: string | null;
   machine_id: string;
-  status: 'active' | 'blocked';
+  status: 'active' | 'blocked' | 'pending';
+  /** When the computer asked an admin to activate it (pending only). */
+  requested_at: string | null;
   blocked_reason: string | null;
   activated_at: string;
   activated_by: string | null;
@@ -36,6 +38,13 @@ const T = {
   all: ['هەموو کۆمپیوتەرەکان', 'All computers'],
   active: ['چالاک', 'Active'],
   blocked: ['ڕاگیراو', 'Blocked'],
+  pending: ['چاوەڕێ', 'Waiting'],
+  approve: ['ڕەزامەندی', 'Approve'],
+  reject: ['ڕەتکردنەوە', 'Reject'],
+  requestedAt: ['داواکرا لە', 'Requested on'],
+  approveTitle: ['ڕەزامەندی بۆ کۆمپیوتەر', 'Approve computer'],
+  approveText: ['بۆ چالاککردنی ئەم کۆمپیوتەرە کلیلی مۆڵەتەکە بنووسە. کۆمپیوتەرەکە خۆکارانە دەچێتە پەنجەرەی چوونەژوورەوە.', 'Type the license key to activate this computer. It then opens the sign-in window by itself.'],
+  key: ['کلیلی مۆڵەت', 'License key'],
   name: ['ناوی کۆمپیوتەر', 'Computer name'],
   user: ['بەکارهێنەری ویندۆز', 'Windows user'],
   os: ['ویندۆز', 'Windows'],
@@ -76,11 +85,31 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
   const menu = useMenu();
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: ['license-devices'], queryFn: () => api.get<Single<Computer[]>>('/license/devices').then((r) => r.data) });
-  const [status, setStatus] = useState<'all' | 'active' | 'blocked'>('all');
+  const [status, setStatus] = useState<'all' | 'active' | 'blocked' | 'pending'>(() => 'all');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
   const [blocking, setBlocking] = useState<Computer | null>(null);
   const [removing, setRemoving] = useState<Computer | null>(null);
+  const [approving, setApproving] = useState<Computer | null>(null);
+  const [key, setKey] = useState('');
+  const [keyError, setKeyError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const startApprove = (c: Computer) => { setKey(''); setKeyError(''); setApproving(c); };
+  const approve = async () => {
+    if (!approving) return;
+    setBusy(true);
+    setKeyError('');
+    try {
+      await api.post(`/license/devices/${approving.id}/approve`, { license_key: key.trim() });
+      setApproving(null);
+      await refresh();
+      toast(x('done'));
+    } catch (err) {
+      setKeyError(err instanceof ApiError ? (err.field('license_key') ?? err.message) : String(err));
+    } finally {
+      setBusy(false);
+    }
+  };
   const [reason, setReason] = useState('');
 
   const all = list.data ?? [];
@@ -114,12 +143,15 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
     { key: 'ip', label: x('ip'), width: '11%', render: (c) => <span className="ltr">{c.ip ?? '—'}</span> },
     { key: 'staff', label: x('lastStaff'), width: '15%', render: (c) => c.last_staff ?? <span className="muted">—</span> },
     { key: 'seen', label: x('lastSeen'), width: '13%', render: (c) => <span className="ltr">{shortTime(c.last_seen_at) || '—'}</span> },
-    { key: 'status', label: x('status'), width: '10%', render: (c) => (c.status === 'active' ? <Chip tone="ok">{x('active')}</Chip> : <Chip tone="bad">{x('blocked')}</Chip>) },
+    { key: 'status', label: x('status'), width: '10%', render: (c) => <StatusChip c={c} x={x} /> },
   ];
 
   const rowMenu = (c: Computer, px: number, py: number) => {
     setSelected(c.id);
-    menu.open({ x: px, y: py, head: c.name, items: [
+    menu.open({ x: px, y: py, head: c.name, items: c.status === 'pending' ? [
+      { label: x('approve'), icon: 'check', tone: 'green', disabled: !manage, onSelect: () => startApprove(c) },
+      { label: x('reject'), icon: 'x', tone: 'red', disabled: !manage, onSelect: () => void act(c, () => api.delete(`/license/devices/${c.id}`)) },
+    ] : [
       c.status === 'active'
         ? { label: x('block'), icon: 'pause', tone: 'red', disabled: !manage, onSelect: () => { setReason(''); setBlocking(c); } }
         : { label: x('unblock'), icon: 'check', tone: 'green', disabled: !manage, onSelect: () => void act(c, () => api.put(`/license/devices/${c.id}`, { status: 'active' })) },
@@ -131,10 +163,15 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
     <>
       <Ribbon>
         <RibbonGroup label={x('computer')}>
-          {chosen?.status === 'blocked'
+          {chosen?.status === 'pending' ? (
+            <>
+              <RibbonButton icon="check" tone="green" label={x('approve')} disabled={!manage} onClick={() => startApprove(chosen)} />
+              <RibbonButton icon="x" tone="red" label={x('reject')} disabled={!manage} onClick={() => void act(chosen, () => api.delete(`/license/devices/${chosen.id}`))} />
+            </>
+          ) : chosen?.status === 'blocked'
             ? <RibbonButton icon="check" tone="green" label={x('unblock')} disabled={!manage} onClick={() => void act(chosen, () => api.put(`/license/devices/${chosen.id}`, { status: 'active' }))} />
             : <RibbonButton icon="pause" tone="red" label={x('block')} disabled={!chosen || !manage} onClick={() => { setReason(''); setBlocking(chosen); }} />}
-          <RibbonButton icon="trash" tone="red" label={x('remove')} disabled={!chosen || !manage} onClick={() => setRemoving(chosen)} />
+          {chosen?.status !== 'pending' && <RibbonButton icon="trash" tone="red" label={x('remove')} disabled={!chosen || !manage} onClick={() => setRemoving(chosen)} />}
         </RibbonGroup>
         <RibbonGroup label={x('title')}>
           <RibbonButton icon="refresh" label={x('refresh')} onClick={() => void refresh()} shortcut="F5" />
@@ -146,6 +183,9 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
         {nav}
         <PaneTitle>{x('status')}</PaneTitle>
         <div style={{ padding: '0 6px' }} className="col">
+          {all.some((c) => c.status === 'pending') && (
+            <NavItem icon="clock" label={x('pending')} count={<span className="c-amber" style={{ fontWeight: 700 }}>{number(all.filter((c) => c.status === 'pending').length)}</span>} active={status === 'pending'} onClick={() => setStatus('pending')} />
+          )}
           <NavItem icon="monitor" label={x('all')} count={number(all.length)} active={status === 'all'} onClick={() => setStatus('all')} />
           <NavItem icon="check" label={x('active')} count={number(all.filter((c) => c.status === 'active').length)} active={status === 'active'} onClick={() => setStatus('active')} />
           <NavItem icon="pause" label={x('blocked')} count={number(all.filter((c) => c.status === 'blocked').length)} active={status === 'blocked'} onClick={() => setStatus('blocked')} />
@@ -186,6 +226,19 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
           <TextField label={x('reason')} value={reason} onValue={setReason} />
         </Dialog>
       )}
+      {approving && (
+        <Dialog title={x('approveTitle')} icon="monitor" iconTone="green" width={480} closeOnOverlay={false} onClose={() => setApproving(null)}
+          footer={<><span className="grow" /><Button onClick={() => setApproving(null)}>{lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel'}</Button>
+            <Button variant="primary" icon="check" busy={busy} disabled={key.trim().length < 8} onClick={() => void approve()}>{x('approve')}</Button></>}>
+          <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '130px minmax(0, 1fr)', gap: '6px 10px', fontSize: 12.5, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 8 }}>
+            {([[x('name'), approving.name], [x('user'), approving.user], [x('os'), approving.os], [x('ip'), approving.ip ?? '—'], [x('requestedAt'), shortTime(approving.requested_at)]] as [string, string][]).map(([k, v]) => (
+              <div key={k} style={{ display: 'contents' }}><dt className="muted">{k}</dt><dd style={{ margin: 0 }} className="ltr">{v}</dd></div>
+            ))}
+          </dl>
+          <p style={{ margin: '12px 0' }}>{x('approveText')}</p>
+          <TextField label={x('key')} value={key} onValue={setKey} ltr error={keyError} autoFocus />
+        </Dialog>
+      )}
       {removing && (
         <Dialog title={x('removeTitle')} icon="trash" iconTone="red" width={480} onClose={() => setRemoving(null)}
           footer={<><span className="grow" /><Button onClick={() => setRemoving(null)}>{lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel'}</Button>
@@ -198,6 +251,11 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
   );
 }
 
+function StatusChip({ c, x }: { c: Computer; x: (k: K) => string }) {
+  if (c.status === 'pending') return <Chip tone="warn">{x('pending')}</Chip>;
+  return c.status === 'active' ? <Chip tone="ok">{x('active')}</Chip> : <Chip tone="bad">{x('blocked')}</Chip>;
+}
+
 function ComputerPreview({ c, x }: { c: Computer; x: (k: K) => string }) {
   const facts: [string, ReactNode][] = [
     [x('user'), <span className="ltr">{c.user}</span>],
@@ -206,8 +264,9 @@ function ComputerPreview({ c, x }: { c: Computer; x: (k: K) => string }) {
     [x('ip'), <span className="ltr">{c.ip ?? '—'}</span>],
     [x('lastStaff'), c.last_staff],
     [x('lastSeen'), <span className="ltr">{shortTime(c.last_seen_at)}</span>],
-    [x('activatedAt'), <span className="ltr">{shortTime(c.activated_at)}</span>],
-    [x('activatedBy'), c.activated_by],
+    ...(c.status === 'pending'
+      ? [[x('requestedAt'), <span className="ltr">{shortTime(c.requested_at)}</span>] as [string, ReactNode]]
+      : [[x('activatedAt'), <span className="ltr">{shortTime(c.activated_at)}</span>], [x('activatedBy'), c.activated_by]] as [string, ReactNode][]),
     [x('machine'), <span className="ltr" style={{ fontFamily: 'Consolas, monospace', fontSize: 11.5 }}>{c.machine_id}</span>],
     ...(c.status === 'blocked' ? [[x('reason'), c.blocked_reason] as [string, ReactNode]] : []),
   ];
@@ -218,7 +277,7 @@ function ComputerPreview({ c, x }: { c: Computer; x: (k: K) => string }) {
           <Icon name="monitor" size={28} />
         </span>
         <div className="ltr" style={{ fontSize: 15, fontWeight: 700 }}>{c.name}</div>
-        {c.status === 'active' ? <Chip tone="ok">{x('active')}</Chip> : <Chip tone="bad">{x('blocked')}</Chip>}
+        <StatusChip c={c} x={x} />
       </div>
       <dl style={{ margin: 0, padding: '12px 18px', display: 'grid', gridTemplateColumns: '112px minmax(0, 1fr)', gap: '9px 10px', fontSize: 12.5 }}>
         {facts.map(([k, v]) => (

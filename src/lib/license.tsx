@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, type Single } from './api';
 import { setDeviceToken, useDeviceInfo } from './device';
+import { useAuth } from './auth';
+import { useNavigate } from 'react-router';
 import { useI18n } from './i18n';
 import { Button, Spinner } from '../ui/controls';
 import { Icon } from '../ui/Icon';
@@ -36,9 +38,9 @@ export type License = {
   message?: string | null;
   support: { name: string; phone: string | null; email: string | null; url: string | null };
   /** Activated computers, and the most the license allows (null = no limit). */
-  computers?: { used: number; max: number | null };
+  computers?: { used: number; max: number | null; /** Computers that asked an admin to activate them. */ pending?: number };
   /** This computer: active = activated; missing = never activated here; blocked = a Super Admin blocked it; removed = taken off the list. */
-  device?: { status: 'active' | 'missing' | 'blocked' | 'removed'; name: string | null; blocked_reason?: string | null };
+  device?: { status: 'active' | 'missing' | 'pending' | 'rejected' | 'blocked' | 'removed'; name: string | null; blocked_reason?: string | null; requested_at?: string | null };
 };
 
 /** Days before the due date when everybody sees a warning bar. */
@@ -87,6 +89,16 @@ const W = {
   pcBlockedTitle: ['ئەم کۆمپیوتەرە ڕاگیراوە', 'This computer is blocked'],
   pcBlockedText: ['بەڕێوەبەری باڵا ئەم کۆمپیوتەرەی لە بەکارهێنانی بەرنامەکە ڕاگرتووە. بۆ زانیاری پەیوەندی بە بەڕێوەبەری سیستەمەوە بکە.', 'A Super Admin has blocked this computer from using the app. Ask your system administrator.'],
   pcReason: ['هۆکار', 'Reason'],
+  pcAsk: ['داواکردن لە بەڕێوەبەر', 'Ask an admin to activate'],
+  pcWaitingBar: ['{n} کۆمپیوتەر چاوەڕێی ڕەزامەندین بۆ بەکارهێنانی بەرنامەکە.', 'Computers waiting for approval to use the app: {n}'],
+  pcOpen: ['کردنەوە', 'Open'],
+  pcOr: ['یان', 'or'],
+  pcPendingTitle: ['چاوەڕێی ڕەزامەندی', 'Waiting for approval'],
+  pcPendingText: ['داواکارییەکە نێردرا. بەڕێوەبەری باڵا دەتوانێت لە بەڕێوەبردن > کۆمپیوتەرەکان ڕەزامەندی بدات. دوای ڕەزامەندی، پەنجەرەی چوونەژوورەوە خۆکارانە دەکرێتەوە.', 'The request was sent. A Super Admin can approve it in Admin > Computers. Once approved, the sign-in window opens by itself.'],
+  pcSentAt: ['نێردرا لە', 'Sent at'],
+  pcCancel: ['هەڵوەشاندنەوەی داواکاری', 'Cancel request'],
+  pcRejectedTitle: ['داواکارییەکە ڕەتکرایەوە', 'The request was refused'],
+  pcRejectedText: ['بەڕێوەبەری باڵا داواکاریی ئەم کۆمپیوتەرەی ڕەتکردەوە. دەتوانیت کلیلی مۆڵەت بنووسیت یان داواکارییەکی نوێ بنێریت.', 'A Super Admin refused the request for this computer. You can type the license key or send a new request.'],
   activate: ['چالاککردن', 'Activate'],
   newKey: ['نووسینی کلیلی نوێ', 'Enter a new key'],
   changeKey: ['گۆڕینی کلیل', 'Change key'],
@@ -110,7 +122,19 @@ export function LicenseBar() {
   const l = useLicense().data;
   const w = useLicenseText();
   const { number } = useI18n();
+  const { can } = useAuth();
+  const navigate = useNavigate();
   if (!l || !l.enabled || !l.usable) return null;
+  const waiting = l.computers?.pending ?? 0;
+  if (waiting > 0 && can('license.manage')) {
+    return (
+      <div role="status" className="row small" style={{ gap: 8, padding: '5px 14px', background: '#fff4e5', color: '#93370d', borderBottom: '1px solid #f8dcb6' }}>
+        <Icon name="monitor" size={15} />
+        <span className="grow">{w('pcWaitingBar', { n: number(waiting) })}</span>
+        <Button size="sm" onClick={() => navigate('/admin/computers')}>{w('pcOpen')}</Button>
+      </div>
+    );
+  }
   const soon = l.days_left !== null && l.days_left <= WARN_DAYS;
   if (!soon && !l.offline) return null;
   const red = (l.days_left ?? 99) <= 3;
@@ -245,6 +269,21 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
       setBusy(false);
     }
   };
+  const [asking, setAsking] = useState(false);
+  const ask = async () => {
+    if (!device) return;
+    setAsking(true);
+    setError('');
+    try {
+      const r = await api.post<Single<{ token: string }>>('/license/devices/request', device);
+      setDeviceToken(r.data.token);
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : String(err));
+    } finally {
+      setAsking(false);
+    }
+  };
   const facts: [string, string][] = device ? [[w('pcName'), device.name], [w('pcUser'), device.user], [w('pcOs'), device.os], [w('pcApp'), device.app_version]] : [];
   return (
     <form className="login-form" style={{ width: 400, gap: 12 }} onSubmit={submit}>
@@ -277,7 +316,39 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
       </span>
       {error && <div role="alert" className="login-alert"><Icon name="alert" size={16} /><span>{error}</span></div>}
       <Button type="submit" variant="primary" size="lg" icon="check" busy={busy} disabled={key.trim().length < 8 || !device}>{w('activate')}</Button>
+      {!first && (
+        <>
+          <div className="row muted small" style={{ gap: 10 }}><span className="grow" style={{ borderTop: '1px solid var(--line)' }} />{w('pcOr')}<span className="grow" style={{ borderTop: '1px solid var(--line)' }} /></div>
+          <Button size="lg" icon="userplus" busy={asking} disabled={!device} onClick={() => void ask()}>{w('pcAsk')}</Button>
+        </>
+      )}
     </form>
+  );
+}
+
+/** Sent "Ask an admin to activate": waits, and asks the server every few seconds. */
+export function ComputerPending({ license, onCheck, onCancel }: { license: License; onCheck: () => void; onCancel: () => void }) {
+  const w = useLicenseText();
+  const device = useDeviceInfo().data;
+  useEffect(() => {
+    const timer = window.setInterval(onCheck, 5000);
+    return () => window.clearInterval(timer);
+  }, [onCheck]);
+  return (
+    <div className="login-form" style={{ width: 380, gap: 12 }}>
+      <div className="row" style={{ gap: 12 }}>
+        <span style={{ width: 46, height: 46, borderRadius: 12, background: '#fff4e5', color: '#b54708', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+          <Icon name="clock" size={24} />
+        </span>
+        <div>
+          <h1 style={{ fontSize: 20 }}>{w('pcPendingTitle')}</h1>
+          <p className="ltr muted" style={{ margin: 0 }}>{license.device?.name ?? device?.name}</p>
+        </div>
+      </div>
+      <p style={{ margin: 0 }}>{w('pcPendingText')}</p>
+      <div className="row muted small" style={{ gap: 8 }}><Spinner size={14} />{w('pcSentAt')} <span className="ltr">{license.device?.requested_at?.slice(0, 16).replace('T', ' ')}</span></div>
+      <Button size="lg" icon="x" onClick={onCancel}>{w('pcCancel')}</Button>
+    </div>
   );
 }
 
