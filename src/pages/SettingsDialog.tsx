@@ -7,7 +7,6 @@ import { canScan, listScanners, type Scanner } from './documents/docs';
 import { Button, Checkbox, Chip, Segmented, SelectField, Spinner, TextArea, TextField } from '../ui/controls';
 import { footerLines, useReportSettings, useSaveReportSettings, type ReportSettings } from '../lib/reportSettings';
 import { Foot } from './reports/Pages';
-import type { ReportDoc } from './reports/model';
 import { type IconName } from '../ui/Icon';
 import { Avatar, NavItem } from '../ui/layout';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
@@ -190,7 +189,7 @@ function ReportsSettings() {
   const lines = (v: string | null) => (v ?? '').split('\n').filter((l) => l.trim() !== '').length;
   const tooMany = (v: string | null) => (lines(v) > 3 ? t('footerTooManyLines') : undefined);
   const saved = query.data;
-  const changed = !!saved && (['footer_ku', 'footer_en', 'footer_title', 'footer_page'] as const).some((k) => (form[k] || null) !== (saved[k] || null));
+  const changed = !!saved && (['footer_ku', 'footer_en', 'footer_page'] as const).some((k) => (form[k] || null) !== (saved[k] || null));
   const set = (patch: Partial<ReportSettings>) => setForm({ ...form, ...patch });
   const submit = async () => {
     setBusy(true);
@@ -212,7 +211,6 @@ function ReportsSettings() {
         <TextArea label={t('footerEn')} rows={3} style={{ resize: 'none' }} dir="ltr" value={form.footer_en ?? ''} onValue={(v) => set({ footer_en: v })} error={tooMany(form.footer_en)} />
         <span className="muted small">{t('footerHint')}</span>
         <div className="row" style={{ gap: 18 }}>
-          <Checkbox label={t('footerTitle')} checked={form.footer_title} onValue={(v) => set({ footer_title: v })} />
           <Checkbox label={t('footerPage')} checked={form.footer_page} onValue={(v) => set({ footer_page: v })} />
           <span className="grow" />
           <Button variant="primary" busy={busy} disabled={!changed || !!tooMany(form.footer_ku) || !!tooMany(form.footer_en)} onClick={() => void submit()}>{t('save')}</Button>
@@ -226,8 +224,7 @@ function ReportsSettings() {
         </div>
       </div>
       <div className="rp-foot-sample" dir={preview === 'ku' ? 'rtl' : 'ltr'}>
-        <Foot doc={{ title: preview === 'ku' ? 'لیستی ئەندازیاران' : 'Engineers list', blocks: [] } as unknown as ReportDoc}
-          meta={{ date: '', preparedBy: '', dateLabel: '', preparedLabel: '', pageWord: preview === 'ku' ? 'پەڕەی' : 'Page', ofWord: preview === 'ku' ? 'لە' : 'of', footer: shown, footerTitle: form.footer_title, footerPage: form.footer_page }}
+        <Foot meta={{ date: '', preparedBy: '', dateLabel: '', preparedLabel: '', pageWord: preview === 'ku' ? 'پەڕەی' : 'Page', ofWord: preview === 'ku' ? 'لە' : 'of', footer: shown, footerPage: form.footer_page }}
           page={1} pages={3} />
       </div>
     </>

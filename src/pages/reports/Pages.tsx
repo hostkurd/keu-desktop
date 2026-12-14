@@ -7,8 +7,8 @@ import { cellObj, cellText, type Block, type Cell, type Column, type ReportDoc }
 export type PageSetup = { orientation: 'portrait' | 'landscape'; margins: 'normal' | 'narrow' | 'wide' };
 export type PageMeta = {
   date: string; preparedBy: string; dateLabel: string; preparedLabel: string; pageWord: string; ofWord: string;
-  /** Settings > Reports: the union's own lines (address, phones...), the report name, "Page x of y". */
-  footer?: string[]; footerTitle?: boolean; footerPage?: boolean;
+  /** Settings > Reports: the union's own lines (address, phones...) and "Page x of y". */
+  footer?: string[]; footerPage?: boolean;
 };
 
 /** A4 at 96 dpi. */
@@ -138,20 +138,15 @@ function ltrNumbers(line: string): ReactNode[] {
   return line.split(/(\+?\d[\d\s-]*\d)/).map((part, i) => (i % 2 ? <bdi key={i} dir="ltr">{part}</bdi> : part));
 }
 
-export function Foot({ doc, meta, page, pages }: { doc: ReportDoc; meta: PageMeta; page: number; pages: number }) {
+export function Foot({ meta, page, pages }: { meta: PageMeta; page: number; pages: number }) {
   const lines = meta.footer ?? [];
-  const title = meta.footerTitle ?? true;
   const number = meta.footerPage ?? true;
-  if (!lines.length && !title && !number) return <div className="rp-foot rp-foot-empty" data-part="foot" />;
+  if (!lines.length && !number) return <div className="rp-foot rp-foot-empty" data-part="foot" />;
+  // Khalat 2026-12-14: the union's own lines at the start side, the page number at the end.
   return (
     <div className="rp-foot" data-part="foot">
-      {lines.length > 0 && <div className="rp-foot-text">{lines.map((l, i) => <span key={i}>{ltrNumbers(l)}</span>)}</div>}
-      {(title || number) && (
-        <div className="rp-foot-row">
-          <span>{title ? `KEU · ${doc.title}` : ''}</span>
-          {number && <span>{meta.pageWord} {page} {meta.ofWord} {pages}</span>}
-        </div>
-      )}
+      <div className="rp-foot-text">{lines.map((l, i) => <span key={i}>{ltrNumbers(l)}</span>)}</div>
+      {number && <span className="rp-foot-page">{meta.pageWord} {page} {meta.ofWord} {pages}</span>}
     </div>
   );
 }
@@ -393,7 +388,7 @@ export const ReportPages = forwardRef<HTMLDivElement, {
       <Head meta={meta} />
       {i === 0 && <Title doc={doc} find={hits} />}
       {p.map((f, j) => frag(f, j, hits))}
-      <Foot doc={doc} meta={meta} page={i + 1} pages={pages!.length} />
+      <Foot meta={meta} page={i + 1} pages={pages!.length} />
     </div>
   );
   const blank = (i: number) => <div key={i} className="rp-page rp-blank" data-page={i + 1} style={{ width: size.w, height: size.h }} />;
@@ -418,7 +413,7 @@ export const ReportPages = forwardRef<HTMLDivElement, {
         {doc.blocks.map((b, i) => (b.kind === 'table'
           ? <div key={i} data-b={i} dangerouslySetInnerHTML={html[i]!} />
           : <div key={i} data-b={i}><BlockView block={b} find="" /></div>))}
-        <Foot doc={doc} meta={meta} page={1} pages={1} />
+        <Foot meta={meta} page={1} pages={1} />
       </div>
       <div ref={(el) => { own.current = el; if (typeof ref === 'function') ref(el); else if (ref) ref.current = el; }} className="rp-pages" style={{ zoom: z }}>
         {(pages ?? []).map((p, i) => (near(i) ? drawPage(p, i, find) : blank(i)))}

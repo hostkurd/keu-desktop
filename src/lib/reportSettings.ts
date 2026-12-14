@@ -2,9 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type Single } from './api';
 
 /** Report settings shared by every computer (GET /report-settings): the footer of every report page. */
-export type ReportSettings = { footer_ku: string | null; footer_en: string | null; footer_title: boolean; footer_page: boolean };
+export type ReportSettings = { footer_ku: string | null; footer_en: string | null; footer_page: boolean };
 
-export const REPORT_SETTINGS_DEFAULT: ReportSettings = { footer_ku: null, footer_en: null, footer_title: true, footer_page: true };
+export const REPORT_SETTINGS_DEFAULT: ReportSettings = { footer_ku: null, footer_en: null, footer_page: true };
 const KEY = ['report-settings'];
 
 export function useReportSettings() {

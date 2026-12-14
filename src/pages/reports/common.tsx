@@ -56,7 +56,6 @@ export function useMeta(): PageMeta {
     pageWord: w('پەڕەی', 'Page'),
     ofWord: w('لە', 'of'),
     footer: footerLines(settings, lang),
-    footerTitle: settings.footer_title,
     footerPage: settings.footer_page,
   };
 }
