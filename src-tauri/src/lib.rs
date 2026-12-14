@@ -298,6 +298,9 @@ async fn scan_pages(options: ScanOptions) -> Result<Vec<String>, String> {
 static DIALOGS: Mutex<Vec<(String, String, bool)>> = Mutex::new(Vec::new());
 /// Dialog windows already shown (they open hidden; see show_dialog).
 static SHOWN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Dialog windows with a right-to-left title bar (Kurdish), to set it again after tao
+/// rewrites the window style (set_resizable does).
+static RTL: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn mark_shown(label: &str) -> bool {
     let mut list = SHOWN.lock().unwrap();
@@ -419,6 +422,9 @@ fn dialog_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webvi
         Ok(window) => {
             let _ = window.set_skip_taskbar(true);
             tie_to_owner(&window, app.get_webview_window(&owner_label).as_ref(), flag("rtl"));
+            if flag("rtl") {
+                RTL.lock().unwrap().push(label.clone());
+            }
             DIALOGS.lock().unwrap().push((label.clone(), owner_label, false));
             // A spare window (made ahead of time, see src/ui/popout.ts) stays hidden until a
             // dialog takes it ("place"); any other window is shown anyway if the app has not
@@ -452,6 +458,10 @@ fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width:
             let r = resizable.unwrap_or(false);
             let _ = w.set_resizable(r);
             let _ = w.set_maximizable(r);
+            // tao rewrote the style: right-to-left again (the window is still hidden, no flicker).
+            if RTL.lock().unwrap().iter().any(|l| *l == label) {
+                tie_to_owner(&w, None, true);
+            }
             if let (Some(x), Some(y)) = (x, y) {
                 let _ = w.set_position(tauri::LogicalPosition::new(x, y));
             }
@@ -490,6 +500,7 @@ fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width:
 /// blocks it) and comes to the front.
 fn dialog_window_gone(app: &tauri::AppHandle, label: &str) {
     use tauri::Manager;
+    RTL.lock().unwrap().retain(|l| l != label);
     let (owner, still_blocked) = {
         let mut list = DIALOGS.lock().unwrap();
         let Some(i) = list.iter().position(|d| d.0 == label) else { return };

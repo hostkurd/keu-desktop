@@ -58,6 +58,8 @@ export function mirrorLook(from: Document, to: Document): () => void {
 export type DialogWindow = {
   label: string;
   win: Window;
+  /** The inner width the dialog asked for (a reused window reports its old width for a moment). */
+  width: number;
   root: HTMLDivElement;
   /** Call once the dialog is in the window: shows it (it opens hidden), focuses it, and blocks the owner when modal. */
   reveal: () => void;
@@ -123,6 +125,8 @@ export function prewarmDialogWindow(delay = 600) {
   if (!inTauri || warming || (spare && !spare.win.closed)) return;
   warming = true;
   window.setTimeout(() => {
+    // Never while a dialog is open (it would lose the focus); closing it tries again.
+    if ([...openWindows].some((w) => !w.closed)) { warming = false; return; }
     const label = `pop-${nextId++}${String(Date.now() % 100000).padStart(5, '0')}`;
     const rtl = document.documentElement.dir === 'rtl';
     const q = new URLSearchParams({ label, owner: 'main', modal: '0', resizable: '0', rtl: rtl ? '1' : '0', title: 'KEU', spare: '1' });
@@ -132,6 +136,8 @@ export function prewarmDialogWindow(delay = 600) {
       warming = false;
       if (!ok) { if (!win.closed) win.close(); windowDo(label, 'close'); return; }
       spare = { label, win, rtl };
+      // Making the window moved the keyboard focus to it: give it back to the main window.
+      if (![...openWindows].some((w) => !w.closed)) window.focus();
     });
   }, delay);
 }
@@ -189,8 +195,7 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
     win = opened;
     if (!(await loaded(win))) { if (!win.closed) win.close(); windowDo(label, 'close'); return null; }
   }
-  // Get the next spare ready while this dialog is open.
-  prewarmDialogWindow(800);
+
   const doc = win.document;
   doc.title = o.title;
   const stopLook = mirrorLook(document, doc);
@@ -216,6 +221,7 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
   return {
     label,
     win,
+    width,
     root,
     reveal: () => {
       if (revealed) return;
@@ -237,6 +243,9 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
       // WebView2 ignores window.close() on a window Tauri created, so the app closes it too.
       if (!win.closed) win.close();
       windowDo(label, 'close');
+      // The next spare is made only once no dialog is open: making a window takes the
+      // keyboard focus, which an open dialog must keep.
+      prewarmDialogWindow(700);
     },
   };
 }

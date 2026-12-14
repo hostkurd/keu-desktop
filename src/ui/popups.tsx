@@ -166,7 +166,8 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
       frame = requestAnimationFrame(() => {
         const foot = el.querySelector<HTMLElement>('.dialog-foot')?.offsetHeight ?? 0;
         const want = Math.min(body.scrollHeight + foot, dw.win.screen.availHeight - 40);
-        if (Math.abs(want - dw.win.innerHeight) > 2) windowDo(dw.label, 'size', { width: dw.win.innerWidth, height: want });
+        // The width the dialog asked for, not the window's: a reused window reports its old width for a moment.
+        if (Math.abs(want - dw.win.innerHeight) > 2) windowDo(dw.label, 'size', { width: dw.width, height: want });
       });
     };
     const sizes = new ResizeObserver(fit);
