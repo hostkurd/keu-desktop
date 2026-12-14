@@ -16,6 +16,9 @@ import { App } from './App';
 import { SettingsProvider } from './lib/settings';
 import { AppCrashGuard } from './ui/CrashGuard';
 import { initDevice } from './lib/device';
+import { watchKeyboard } from './ui/popout';
+
+watchKeyboard(window);
 
 const queryClient = new QueryClient({
   defaultOptions: {

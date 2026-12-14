@@ -38,7 +38,10 @@ body { margin: 0; font-family: var(--font); font-size: 13px; color: var(--text);
 button, input, select, textarea { font: inherit; color: inherit; }
 a { color: var(--accent); }
 a:hover { color: var(--accent-dark); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:focus-visible { outline: none; }
+/* Like Windows: the focus ring shows only once the keyboard (Tab, arrows) is used,
+   never after a click or when a dialog opens and focuses its first button. */
+html.kbd :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 ::selection { background: var(--accent-ring); }
 
 .ltr { direction: ltr; unicode-bidi: isolate; }
