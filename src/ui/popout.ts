@@ -104,9 +104,53 @@ function loaded(win: Window): Promise<boolean> {
 }
 
 /** Ask the desktop app to do something with a dialog window (title bar buttons, size, focus). */
-export function windowDo(label: string, action: 'minimize' | 'maximize' | 'close' | 'focus' | 'size' | 'modal' | 'show', size?: { width: number; height: number }) {
+export function windowDo(label: string, action: 'minimize' | 'maximize' | 'close' | 'focus' | 'size' | 'modal' | 'show' | 'place', size?: { width: number; height: number; x?: number; y?: number; resizable?: boolean }) {
   if (!inTauri) return;
-  void invoke('dialog_window_do', { label, action, width: size?.width ?? null, height: size?.height ?? null }).catch(() => {});
+  void invoke('dialog_window_do', { label, action, width: size?.width ?? null, height: size?.height ?? null, x: size?.x ?? null, y: size?.y ?? null, resizable: size?.resizable ?? null }).catch(() => {});
+}
+
+/**
+ * One hidden dialog window made ahead of time ("pre-warmed"). Making a
+ * WebView2 window takes 0.2-0.4 s on an office PC; a dialog opened from the
+ * main window takes this one instead and appears at once. A new spare is made
+ * in the background after each use. Desktop app only.
+ */
+type Spare = { label: string; win: Window; rtl: boolean };
+let spare: Spare | null = null;
+let warming = false;
+
+export function prewarmDialogWindow(delay = 600) {
+  if (!inTauri || warming || (spare && !spare.win.closed)) return;
+  warming = true;
+  window.setTimeout(() => {
+    const label = `pop-${nextId++}${String(Date.now() % 100000).padStart(5, '0')}`;
+    const rtl = document.documentElement.dir === 'rtl';
+    const q = new URLSearchParams({ label, owner: 'main', modal: '0', resizable: '0', rtl: rtl ? '1' : '0', title: 'KEU', spare: '1' });
+    const win = window.open(`${POP_PAGE}?${q}`, '', 'popup=yes,width=480,height=320');
+    if (!win) { warming = false; return; }
+    void loaded(win).then((ok) => {
+      warming = false;
+      if (!ok) { if (!win.closed) win.close(); windowDo(label, 'close'); return; }
+      spare = { label, win, rtl };
+    });
+  }, delay);
+}
+
+/** Close the spare window (the main window is going away). */
+function dropSpare() {
+  if (spare && !spare.win.closed) { spare.win.close(); windowDo(spare.label, 'close'); }
+  spare = null;
+}
+window.addEventListener('pagehide', dropSpare);
+
+/** The spare window, when it fits this dialog (opened from the main window, same text direction). */
+function takeSpare(ownerLabel: string): Spare | null {
+  const s = spare;
+  if (!s || s.win.closed) { spare = null; return null; }
+  if (ownerLabel !== 'main') return null;
+  if (s.rtl !== (document.documentElement.dir === 'rtl')) { dropSpare(); return null; }
+  spare = null;
+  return s;
 }
 
 export type WindowOptions = {
@@ -126,16 +170,27 @@ export type WindowOptions = {
  * promise settles when the window is ready, or with null when it could not open.
  */
 export async function openDialogWindow(o: WindowOptions, onGone: () => void): Promise<DialogWindow | null> {
-  const label = `pop-${nextId++}${String(Date.now() % 100000).padStart(5, '0')}`;
   const ow = o.owner.win;
   const width = Math.round(o.width), height = Math.round(o.height);
   const left = Math.round(ow.screenX + Math.max(0, (ow.outerWidth - width) / 2));
   const top = Math.round(ow.screenY + Math.max(0, (ow.outerHeight - height) / 2));
-  const rtl = document.documentElement.dir === 'rtl';
-  const q = new URLSearchParams({ label, owner: o.owner.label, modal: o.modal ? '1' : '0', resizable: o.resizable ? '1' : '0', rtl: rtl ? '1' : '0', title: o.title });
-  const win = window.open(`${POP_PAGE}?${q}`, '', `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
-  if (!win) return null;
-  if (!(await loaded(win))) { if (!win.closed) win.close(); windowDo(label, 'close'); return null; }
+  const ready = takeSpare(o.owner.label);
+  let label: string, win: Window;
+  if (ready) {
+    // The pre-warmed window: give it this dialog's place, size and title.
+    ({ label, win } = ready);
+    windowDo(label, 'place', { width, height, x: left, y: top, resizable: o.resizable });
+  } else {
+    label = `pop-${nextId++}${String(Date.now() % 100000).padStart(5, '0')}`;
+    const rtl = document.documentElement.dir === 'rtl';
+    const q = new URLSearchParams({ label, owner: o.owner.label, modal: o.modal ? '1' : '0', resizable: o.resizable ? '1' : '0', rtl: rtl ? '1' : '0', title: o.title });
+    const opened = window.open(`${POP_PAGE}?${q}`, '', `popup=yes,width=${width},height=${height},left=${left},top=${top}`);
+    if (!opened) return null;
+    win = opened;
+    if (!(await loaded(win))) { if (!win.closed) win.close(); windowDo(label, 'close'); return null; }
+  }
+  // Get the next spare ready while this dialog is open.
+  prewarmDialogWindow(800);
   const doc = win.document;
   doc.title = o.title;
   const stopLook = mirrorLook(document, doc);

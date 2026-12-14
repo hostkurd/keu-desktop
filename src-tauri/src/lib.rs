@@ -336,6 +336,20 @@ fn tie_to_owner(window: &tauri::WebviewWindow, owner: Option<&tauri::WebviewWind
     }
 }
 
+/// Never let a dialog window stay hidden: show it after 2.5 s if the app has not.
+fn show_later(app: &tauri::AppHandle, label: String) {
+    use tauri::Manager;
+    let later = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(2500));
+        if let Some(w) = later.get_webview_window(&label) {
+            if mark_shown(&label) {
+                show_dialog(&w);
+            }
+        }
+    });
+}
+
 /// Show a dialog window that was created hidden. Shown with Win32 directly: tao's own
 /// show() rewrites the window's extended style from its own flags and so dropped the
 /// right-to-left title bar (WS_EX_LAYOUTRTL) set by tie_to_owner (2026-12-14).
@@ -406,16 +420,12 @@ fn dialog_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webvi
             let _ = window.set_skip_taskbar(true);
             tie_to_owner(&window, app.get_webview_window(&owner_label).as_ref(), flag("rtl"));
             DIALOGS.lock().unwrap().push((label.clone(), owner_label, false));
-            // Never stay hidden: show it anyway if the app has not said it is drawn.
-            let later = app.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(2500));
-                if let Some(w) = later.get_webview_window(&label) {
-                    if mark_shown(&label) {
-                        show_dialog(&w);
-                    }
-                }
-            });
+            // A spare window (made ahead of time, see src/ui/popout.ts) stays hidden until a
+            // dialog takes it ("place"); any other window is shown anyway if the app has not
+            // said it is drawn.
+            if !flag("spare") {
+                show_later(app, label);
+            }
             tauri::webview::NewWindowResponse::Create { window }
         }
         Err(_) => deny,
@@ -425,7 +435,8 @@ fn dialog_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webvi
 /// Things the app asks of a dialog window: focus, size, and "modal" (block the owner,
 /// asked only after the dialog is drawn, so a window that fails can never lock the app).
 #[tauri::command]
-fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width: Option<f64>, height: Option<f64>) -> Result<(), String> {
+#[allow(clippy::too_many_arguments)]
+fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width: Option<f64>, height: Option<f64>, x: Option<f64>, y: Option<f64>, resizable: Option<bool>) -> Result<(), String> {
     use tauri::Manager;
     if !is_dialog_label(&label) {
         return Err("not a dialog window".into());
@@ -436,6 +447,20 @@ fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width:
         "maximize" => if w.is_maximized().unwrap_or(false) { w.unmaximize() } else { w.maximize() },
         "close" => w.close(),
         "focus" => w.set_focus(),
+        // A dialog takes the spare window: its place, size and whether it can be resized.
+        "place" => {
+            let r = resizable.unwrap_or(false);
+            let _ = w.set_resizable(r);
+            let _ = w.set_maximizable(r);
+            if let (Some(x), Some(y)) = (x, y) {
+                let _ = w.set_position(tauri::LogicalPosition::new(x, y));
+            }
+            if let (Some(width), Some(height)) = (width, height) {
+                let _ = w.set_size(tauri::LogicalSize::new(width, height));
+            }
+            show_later(&app, label.clone());
+            Ok(())
+        }
         "show" => {
             if mark_shown(&label) {
                 show_dialog(&w);

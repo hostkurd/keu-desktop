@@ -15,6 +15,7 @@ import { MODULES, moduleOf } from './modules';
 import { RibbonHost } from './ribbon';
 import { ServerDialog } from './ServerDialog';
 import { useSettings } from '../lib/settings';
+import { prewarmDialogWindow } from '../ui/popout';
 import { ScreenCrashGuard } from '../ui/CrashGuard';
 import { EngineerDialogProvider } from '../pages/engineers/EngineerDialog';
 import { BureauDialogProvider } from '../pages/bureaus/BureauDialog';
@@ -60,9 +61,11 @@ function Window({ routes }: { routes: RouteObject[] }) {
   const { t } = useI18n();
   const { docs, active, open, close, pendingClose, cancelClose } = useDocs();
   const openSettings = useSettingsDialog();
-  const { ribbonCollapsed: collapsed, update, idleLock } = useSettings();
+  const { ribbonCollapsed: collapsed, update, idleLock, separateWindows } = useSettings();
   const { lock } = useAuth();
   useIdleLock(idleLock, lock);
+  // A dialog window made ahead of time, so the first dialog opens at once (ui/popout.ts).
+  useEffect(() => { if (separateWindows) prewarmDialogWindow(1500); }, [separateWindows]);
   const [palette, setPalette] = useState(false);
 
   useEffect(() => {
