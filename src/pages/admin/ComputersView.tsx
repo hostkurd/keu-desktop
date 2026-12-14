@@ -1,0 +1,233 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError, api, type Single } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { useI18n } from '../../lib/i18n';
+import { useLicense } from '../../lib/license';
+import { Ribbon, RibbonButton, RibbonGroup } from '../../shell/ribbon';
+import { StatusText } from '../../shell/StatusText';
+import { Button, Chip, SearchBox, Spinner, TextField } from '../../ui/controls';
+import { DataTable, type Column } from '../../ui/DataTable';
+import { Icon } from '../../ui/Icon';
+import { NavItem, Pane, PaneTitle, Toolbar } from '../../ui/layout';
+import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
+import { shortTime } from './UsersView';
+
+/** One activated computer (GET /license/devices). */
+export type Computer = {
+  id: number;
+  name: string;
+  user: string;
+  os: string;
+  app_version: string;
+  ip: string | null;
+  machine_id: string;
+  status: 'active' | 'blocked';
+  blocked_reason: string | null;
+  activated_at: string;
+  activated_by: string | null;
+  last_seen_at: string | null;
+  last_staff: string | null;
+};
+
+const T = {
+  title: ['کۆمپیوتەرەکان', 'Computers'],
+  computer: ['کۆمپیوتەر', 'Computer'],
+  all: ['هەموو کۆمپیوتەرەکان', 'All computers'],
+  active: ['چالاک', 'Active'],
+  blocked: ['ڕاگیراو', 'Blocked'],
+  name: ['ناوی کۆمپیوتەر', 'Computer name'],
+  user: ['بەکارهێنەری ویندۆز', 'Windows user'],
+  os: ['ویندۆز', 'Windows'],
+  app: ['وەشان', 'App'],
+  ip: ['IP', 'IP address'],
+  lastStaff: ['دوایین کارمەند', 'Last staff user'],
+  lastSeen: ['دوایین بەکارهێنان', 'Last used'],
+  activatedAt: ['چالاککرا لە', 'Activated on'],
+  activatedBy: ['چالاککرا لەلایەن', 'Activated by'],
+  machine: ['ناسنامەی ئامێر', 'Machine ID'],
+  status: ['دۆخ', 'Status'],
+  reason: ['هۆکار', 'Reason'],
+  block: ['ڕاگرتن', 'Block'],
+  unblock: ['چالاککردنەوە', 'Unblock'],
+  remove: ['لابردن', 'Remove'],
+  refresh: ['نوێکردنەوە', 'Refresh'],
+  search: ['گەڕان بە ناو، بەکارهێنەر یان IP', 'Search by name, user or IP'],
+  used: ['{used} لە {max} کۆمپیوتەر', '{used} of {max} computers'],
+  usedNoMax: ['{used} کۆمپیوتەر', '{used} computers'],
+  limitHint: ['ژمارەی کۆمپیوتەرەکان لە مۆڵەتەکەوە دێت (HostKurd).', 'The number of computers comes from the license (HostKurd).'],
+  blockTitle: ['ڕاگرتنی کۆمپیوتەر', 'Block computer'],
+  blockText: ['ئەم کۆمپیوتەرە یەکسەر لە بەرنامەکە دەردەکرێت و ناتوانێت بچێتە ژوورەوە تا چالاک دەکرێتەوە. هێشتا لە ژمارەی کۆمپیوتەرەکاندا دەژمێردرێت.', 'This computer is signed out at once and cannot sign in until it is unblocked. It still counts towards the number of computers.'],
+  removeTitle: ['لابردنی کۆمپیوتەر', 'Remove computer'],
+  removeText: ['کۆمپیوتەرەکە لە لیستەکە لادەبرێت و شوێنەکەی بۆ کۆمپیوتەرێکی تر بەتاڵ دەبێت. ئەگەر دووبارە بەکاربهێنرێت، دەبێت کلیلی مۆڵەت دووبارە بنووسرێتەوە.', 'The computer is taken off the list and its place is free for another computer. To use it again, the license key must be typed on it again.'],
+  thisPc: ['ئەم کۆمپیوتەرە', 'This computer'],
+  details: ['وردەکاری', 'Details'],
+  done: ['پاشەکەوت کرا', 'Saved'],
+} as const;
+type K = keyof typeof T;
+
+export function ComputersView({ nav }: { nav: ReactNode }) {
+  const { lang, number } = useI18n();
+  const x = (k: K, vars: Record<string, string | number> = {}) =>
+    Object.entries(vars).reduce<string>((s, [key, v]) => s.replace(`{${key}}`, String(v)), T[k][lang === 'ku' ? 0 : 1]);
+  const manage = useAuth().can('license.manage');
+  const license = useLicense().data;
+  const toast = useToast();
+  const menu = useMenu();
+  const queryClient = useQueryClient();
+  const list = useQuery({ queryKey: ['license-devices'], queryFn: () => api.get<Single<Computer[]>>('/license/devices').then((r) => r.data) });
+  const [status, setStatus] = useState<'all' | 'active' | 'blocked'>('all');
+  const [q, setQ] = useState('');
+  const [selected, setSelected] = useState<number | null>(null);
+  const [blocking, setBlocking] = useState<Computer | null>(null);
+  const [removing, setRemoving] = useState<Computer | null>(null);
+  const [reason, setReason] = useState('');
+
+  const all = list.data ?? [];
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return all.filter((c) => (status === 'all' || c.status === status) && (!needle || [c.name, c.user, c.ip ?? '', c.last_staff ?? ''].some((v) => v.toLowerCase().includes(needle))));
+  }, [all, status, q]);
+  const chosen = all.find((c) => c.id === selected) ?? null;
+  const used = license?.computers?.used ?? all.length;
+  const max = license?.computers?.max ?? null;
+  const usedText = max !== null ? x('used', { used: number(used), max: number(max) }) : x('usedNoMax', { used: number(used) });
+
+  const refresh = async () => {
+    await Promise.all([queryClient.invalidateQueries({ queryKey: ['license-devices'] }), queryClient.invalidateQueries({ queryKey: ['license'] })]);
+  };
+  const act = async (_c: Computer, change: () => Promise<unknown>) => {
+    try {
+      await change();
+      await refresh();
+      toast(x('done'));
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : String(err), 'bad');
+    }
+  };
+
+  const columns: Column<Computer>[] = [
+    { key: 'name', label: x('name'), width: '17%', bold: true, render: (c) => <span className="row ltr" style={{ gap: 6 }}><Icon name="monitor" size={14} className={c.status === 'blocked' ? 'c-red' : 'c-blue'} />{c.name}</span> },
+    { key: 'user', label: x('user'), width: '11%', render: (c) => <span className="ltr">{c.user}</span> },
+    { key: 'os', label: x('os'), width: '15%', render: (c) => <span className="ltr">{c.os}</span> },
+    { key: 'app', label: x('app'), width: '7%', render: (c) => <span className="ltr">{c.app_version}</span> },
+    { key: 'ip', label: x('ip'), width: '11%', render: (c) => <span className="ltr">{c.ip ?? '—'}</span> },
+    { key: 'staff', label: x('lastStaff'), width: '15%', render: (c) => c.last_staff ?? <span className="muted">—</span> },
+    { key: 'seen', label: x('lastSeen'), width: '13%', render: (c) => <span className="ltr">{shortTime(c.last_seen_at) || '—'}</span> },
+    { key: 'status', label: x('status'), width: '10%', render: (c) => (c.status === 'active' ? <Chip tone="ok">{x('active')}</Chip> : <Chip tone="bad">{x('blocked')}</Chip>) },
+  ];
+
+  const rowMenu = (c: Computer, px: number, py: number) => {
+    setSelected(c.id);
+    menu.open({ x: px, y: py, head: c.name, items: [
+      c.status === 'active'
+        ? { label: x('block'), icon: 'pause', tone: 'red', disabled: !manage, onSelect: () => { setReason(''); setBlocking(c); } }
+        : { label: x('unblock'), icon: 'check', tone: 'green', disabled: !manage, onSelect: () => void act(c, () => api.put(`/license/devices/${c.id}`, { status: 'active' })) },
+      { label: x('remove'), icon: 'trash', tone: 'red', disabled: !manage, onSelect: () => setRemoving(c) },
+    ] });
+  };
+
+  return (
+    <>
+      <Ribbon>
+        <RibbonGroup label={x('computer')}>
+          {chosen?.status === 'blocked'
+            ? <RibbonButton icon="check" tone="green" label={x('unblock')} disabled={!manage} onClick={() => void act(chosen, () => api.put(`/license/devices/${chosen.id}`, { status: 'active' }))} />
+            : <RibbonButton icon="pause" tone="red" label={x('block')} disabled={!chosen || !manage} onClick={() => { setReason(''); setBlocking(chosen); }} />}
+          <RibbonButton icon="trash" tone="red" label={x('remove')} disabled={!chosen || !manage} onClick={() => setRemoving(chosen)} />
+        </RibbonGroup>
+        <RibbonGroup label={x('title')}>
+          <RibbonButton icon="refresh" label={x('refresh')} onClick={() => void refresh()} shortcut="F5" />
+        </RibbonGroup>
+      </Ribbon>
+      <StatusText>{x('title')} · {usedText}</StatusText>
+
+      <Pane width={236}>
+        {nav}
+        <PaneTitle>{x('status')}</PaneTitle>
+        <div style={{ padding: '0 6px' }} className="col">
+          <NavItem icon="monitor" label={x('all')} count={number(all.length)} active={status === 'all'} onClick={() => setStatus('all')} />
+          <NavItem icon="check" label={x('active')} count={number(all.filter((c) => c.status === 'active').length)} active={status === 'active'} onClick={() => setStatus('active')} />
+          <NavItem icon="pause" label={x('blocked')} count={number(all.filter((c) => c.status === 'blocked').length)} active={status === 'blocked'} onClick={() => setStatus('blocked')} />
+        </div>
+        <div style={{ margin: '14px 12px', padding: 12, border: '1px solid var(--line)', borderRadius: 8, background: 'var(--panel, #fff)' }}>
+          <div className="row" style={{ gap: 8, fontWeight: 700 }}><Icon name="monitor" size={16} className="c-blue" />{usedText}</div>
+          {max !== null && (
+            <div style={{ height: 6, borderRadius: 3, background: 'var(--line-2)', marginTop: 8, overflow: 'hidden' }}>
+              <div style={{ width: `${Math.min(100, (used / Math.max(1, max)) * 100)}%`, height: '100%', background: used >= max ? '#d92d20' : '#0b5cad' }} />
+            </div>
+          )}
+          <div className="muted small" style={{ marginTop: 8 }}>{x('limitHint')}</div>
+        </div>
+      </Pane>
+
+      <div className="col grow">
+        <Toolbar>
+          <SearchBox value={q} onValue={setQ} placeholder={x('search')} width={340} />
+          <span className="grow" />
+          {list.isFetching && <Spinner size={16} />}
+          <span className="muted small">{number(rows.length)}</span>
+        </Toolbar>
+        <DataTable label={x('title')} columns={columns} rows={rows} rowKey={(c) => c.id} selected={selected} onSelect={(c) => setSelected(c.id)}
+          onContextMenu={rowMenu} loading={list.isLoading} dim={(c) => c.status === 'blocked'} empty="—" />
+      </div>
+
+      <Pane width={300} side="end">
+        {chosen ? <ComputerPreview c={chosen} x={x} /> : <div className="empty">—</div>}
+      </Pane>
+
+      <Menu state={menu.state} onClose={menu.close} />
+      {blocking && (
+        <Dialog title={x('blockTitle')} icon="pause" iconTone="red" width={480} onClose={() => setBlocking(null)}
+          footer={<><span className="grow" /><Button onClick={() => setBlocking(null)}>{lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel'}</Button>
+            <Button variant="danger" icon="pause" onClick={() => { const c = blocking; setBlocking(null); void act(c, () => api.put(`/license/devices/${c.id}`, { status: 'blocked', reason: reason.trim() || null })); }}>{x('block')}</Button></>}>
+          <p style={{ margin: 0 }}><b className="ltr">{blocking.name}</b> <span className="muted ltr">{blocking.user} · {blocking.ip}</span></p>
+          <p style={{ margin: '10px 0 12px' }}>{x('blockText')}</p>
+          <TextField label={x('reason')} value={reason} onValue={setReason} />
+        </Dialog>
+      )}
+      {removing && (
+        <Dialog title={x('removeTitle')} icon="trash" iconTone="red" width={480} onClose={() => setRemoving(null)}
+          footer={<><span className="grow" /><Button onClick={() => setRemoving(null)}>{lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel'}</Button>
+            <Button variant="danger" icon="trash" onClick={() => { const c = removing; setRemoving(null); void act(c, () => api.delete(`/license/devices/${c.id}`)); }}>{x('remove')}</Button></>}>
+          <p style={{ margin: 0 }}><b className="ltr">{removing.name}</b> <span className="muted ltr">{removing.user} · {removing.ip}</span></p>
+          <p style={{ margin: '10px 0 0' }}>{x('removeText')}</p>
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function ComputerPreview({ c, x }: { c: Computer; x: (k: K) => string }) {
+  const facts: [string, ReactNode][] = [
+    [x('user'), <span className="ltr">{c.user}</span>],
+    [x('os'), <span className="ltr">{c.os}</span>],
+    [x('app'), <span className="ltr">{c.app_version}</span>],
+    [x('ip'), <span className="ltr">{c.ip ?? '—'}</span>],
+    [x('lastStaff'), c.last_staff],
+    [x('lastSeen'), <span className="ltr">{shortTime(c.last_seen_at)}</span>],
+    [x('activatedAt'), <span className="ltr">{shortTime(c.activated_at)}</span>],
+    [x('activatedBy'), c.activated_by],
+    [x('machine'), <span className="ltr" style={{ fontFamily: 'Consolas, monospace', fontSize: 11.5 }}>{c.machine_id}</span>],
+    ...(c.status === 'blocked' ? [[x('reason'), c.blocked_reason] as [string, ReactNode]] : []),
+  ];
+  return (
+    <>
+      <div className="col" style={{ padding: '20px 18px 14px', alignItems: 'center', gap: 8, borderBottom: '1px solid var(--line-2)' }}>
+        <span style={{ width: 56, height: 56, borderRadius: 14, background: c.status === 'blocked' ? '#fdeceb' : '#e7f0fb', color: c.status === 'blocked' ? '#b42318' : '#0b5cad', display: 'grid', placeItems: 'center' }}>
+          <Icon name="monitor" size={28} />
+        </span>
+        <div className="ltr" style={{ fontSize: 15, fontWeight: 700 }}>{c.name}</div>
+        {c.status === 'active' ? <Chip tone="ok">{x('active')}</Chip> : <Chip tone="bad">{x('blocked')}</Chip>}
+      </div>
+      <dl style={{ margin: 0, padding: '12px 18px', display: 'grid', gridTemplateColumns: '112px minmax(0, 1fr)', gap: '9px 10px', fontSize: 12.5 }}>
+        {facts.map(([k, v]) => (
+          <div key={k} style={{ display: 'contents' }}>
+            <dt className="muted">{k}</dt>
+            <dd style={{ margin: 0, minWidth: 0, overflowWrap: 'anywhere' }}>{v || '—'}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}

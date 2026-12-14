@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ApiError, api, inTauri, serverUrl } from '../lib/api';
-import { LicenseStopped, useLicense } from '../lib/license';
+import { ComputerActivate, ComputerBlocked, LicenseStopped, useLicense } from '../lib/license';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { closeWindow, dragWindow, minimizeWindow } from '../lib/window';
@@ -87,7 +87,10 @@ export function LoginPage() {
           )}
         </div>
 
-        {license.data && !license.data.usable ? <LicenseStopped license={license.data} checking={checking} onCheck={() => void recheck()} /> : (
+        {license.data && license.data.status !== 'missing' && !license.data.usable ? <LicenseStopped license={license.data} checking={checking} onCheck={() => void recheck()} />
+          : license.data?.enabled && license.data.device?.status === 'blocked' ? <ComputerBlocked license={license.data} checking={checking} onCheck={() => void recheck()} />
+          : license.data?.enabled && license.data.device && license.data.device.status !== 'active' ? <ComputerActivate license={license.data} onDone={() => void recheck()} />
+          : (
         <form className="login-form" onSubmit={submit}>
           <div>
             <h1>{t('signIn')}</h1>

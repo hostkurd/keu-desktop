@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, api, type Single } from './api';
+import { setDeviceToken, useDeviceInfo } from './device';
 import { useI18n } from './i18n';
 import { Button, Spinner } from '../ui/controls';
 import { Icon } from '../ui/Icon';
@@ -34,6 +35,10 @@ export type License = {
   /** WHMCS's own words for the last refusal, if any. */
   message?: string | null;
   support: { name: string; phone: string | null; email: string | null; url: string | null };
+  /** Activated computers, and the most the license allows (null = no limit). */
+  computers?: { used: number; max: number | null };
+  /** This computer: active = activated; missing = never activated here; blocked = a Super Admin blocked it; removed = taken off the list. */
+  device?: { status: 'active' | 'missing' | 'blocked' | 'removed'; name: string | null; blocked_reason?: string | null };
 };
 
 /** Days before the due date when everybody sees a warning bar. */
@@ -66,6 +71,22 @@ const W = {
   missing: ['هێشتا مۆڵەتی بەرنامە نەنووسراوە.', 'No license key has been entered yet.'],
   activateTitle: ['چالاککردنی سیستەمی KEU', 'Activate KEU System'],
   activateHint: ['کلیلی مۆڵەتەکە بنووسە کە لە HostKurd وەرتگرتووە. تەنها یەکجار دەنووسرێت و هەموو کۆمپیوتەرەکان دەگرێتەوە.', 'Type the license key you received from HostKurd. It is entered once and covers every computer.'],
+  pcTitle: ['چالاککردنی ئەم کۆمپیوتەرە', 'Activate this computer'],
+  pcHint: ['هەر کۆمپیوتەرێک پێش بەکارهێنانی بەرنامەکە دەبێت یەکجار بە کلیلی مۆڵەت چالاک بکرێت.', 'Each computer must be activated once with the license key before the app can be used on it.'],
+  pcFirst: ['ئەمە یەکەم کۆمپیوتەرە. کلیلەکە لەسەر ڕاژەکار پاشەکەوت دەکرێت و کۆمپیوتەرەکانی تر هەمان کلیل بەکاردەهێنن.', 'This is the first computer. The key is also saved on the server, and other computers use the same key.'],
+  pcThis: ['ئەم کۆمپیوتەرە', 'This computer'],
+  pcName: ['ناوی کۆمپیوتەر', 'Computer name'],
+  pcUser: ['بەکارهێنەری ویندۆز', 'Windows user'],
+  pcOs: ['ویندۆز', 'Windows'],
+  pcApp: ['وەشانی بەرنامە', 'App version'],
+  pcRecorded: ['ئەم زانیارییانە و ناونیشانی IP لە بەشی بەڕێوەبردن > کۆمپیوتەرەکان تۆمار دەکرێن.', 'These details and the IP address are recorded in Admin > Computers.'],
+  pcUsed: ['{used} لە {max} کۆمپیوتەر بەکاردێن', '{used} of {max} computers in use'],
+  pcUsedNoMax: ['{used} کۆمپیوتەر بەکاردێن', '{used} computers in use'],
+  pcLimit: ['هەموو {max} کۆمپیوتەری مۆڵەتەکە بەکاردێن. بەڕێوەبەری باڵا دەتوانێت کۆمپیوتەرێکی کۆن لە بەڕێوەبردن > کۆمپیوتەرەکان لاببات، یان ژمارەکە لە HostKurd زیاد بکرێت.', 'All {max} computers of the license are in use. A Super Admin can remove an old computer in Admin > Computers, or HostKurd can raise the number.'],
+  pcActivated: ['ئەم کۆمپیوتەرە چالاک کرا', 'This computer is activated'],
+  pcBlockedTitle: ['ئەم کۆمپیوتەرە ڕاگیراوە', 'This computer is blocked'],
+  pcBlockedText: ['بەڕێوەبەری باڵا ئەم کۆمپیوتەرەی لە بەکارهێنانی بەرنامەکە ڕاگرتووە. بۆ زانیاری پەیوەندی بە بەڕێوەبەری سیستەمەوە بکە.', 'A Super Admin has blocked this computer from using the app. Ask your system administrator.'],
+  pcReason: ['هۆکار', 'Reason'],
   activate: ['چالاککردن', 'Activate'],
   newKey: ['نووسینی کلیلی نوێ', 'Enter a new key'],
   changeKey: ['گۆڕینی کلیل', 'Change key'],
@@ -195,6 +216,94 @@ export function LicenseActivate({ first, onBack, onDone, value = '', inDialog, c
         <Button type="submit" variant="primary" size="lg" icon="check" busy={busy} disabled={key.trim().length < 8} className="grow">{w('activate')}</Button>
       </div>
     </form>
+  );
+}
+
+/** "Activate this computer": the license key typed on each computer once (POST /license/devices). */
+export function ComputerActivate({ license, onDone, error: forced }: { license: License; onDone: () => void; error?: string }) {
+  const w = useLicenseText();
+  const { number } = useI18n();
+  const device = useDeviceInfo().data;
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(forced ?? '');
+  const first = license.status === 'missing';
+  const used = license.computers?.used ?? 0;
+  const max = license.computers?.max ?? null;
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!device) return;
+    setBusy(true);
+    setError('');
+    try {
+      const r = await api.post<Single<{ token: string }>>('/license/devices', { license_key: key.trim(), ...device });
+      setDeviceToken(r.data.token);
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? (err.status === 422 ? err.field('license_key') ?? w('keyBad') : err.message) : w('keyBad'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const facts: [string, string][] = device ? [[w('pcName'), device.name], [w('pcUser'), device.user], [w('pcOs'), device.os], [w('pcApp'), device.app_version]] : [];
+  return (
+    <form className="login-form" style={{ width: 400, gap: 12 }} onSubmit={submit}>
+      <div className="row" style={{ gap: 12 }}>
+        <span style={{ width: 46, height: 46, borderRadius: 12, background: '#e7f0fb', color: '#0b5cad', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+          <Icon name="monitor" size={24} />
+        </span>
+        <div>
+          <h1 style={{ fontSize: 20 }}>{w('pcTitle')}</h1>
+          <p className="muted" style={{ margin: 0 }}>{first ? w('missing') : max !== null ? w('pcUsed', { used: number(used), max: number(max) }) : w('pcUsedNoMax', { used: number(used) })}</p>
+        </div>
+      </div>
+      <p className="muted" style={{ margin: 0 }}>{first ? w('pcFirst') : w('pcHint')}</p>
+      <div style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '10px 12px', fontSize: 12.5 }}>
+        <div className="row" style={{ gap: 6, fontWeight: 600, marginBottom: 6 }}><Icon name="monitor" size={14} className="c-blue" />{w('pcThis')}</div>
+        <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr)', gap: '5px 10px' }}>
+          {facts.map(([k, v]) => (
+            <div key={k} style={{ display: 'contents' }}>
+              <dt className="muted">{k}</dt>
+              <dd style={{ margin: 0 }} className="ltr" dir="ltr">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="muted small" style={{ marginTop: 8 }}>{w('pcRecorded')}</div>
+      </div>
+      <span className="login-input">
+        <Icon name="key" size={16} />
+        <input className="input" dir="ltr" spellCheck={false} autoFocus value={key} placeholder={w('keyPlaceholder')} aria-label={w('key')}
+          style={{ fontFamily: 'Consolas, monospace', letterSpacing: 0.5 }} onChange={(e) => setKey(e.target.value)} />
+      </span>
+      {error && <div role="alert" className="login-alert"><Icon name="alert" size={16} /><span>{error}</span></div>}
+      <Button type="submit" variant="primary" size="lg" icon="check" busy={busy} disabled={key.trim().length < 8 || !device}>{w('activate')}</Button>
+    </form>
+  );
+}
+
+/** A Super Admin blocked this computer in Admin > Computers. */
+export function ComputerBlocked({ license, onCheck, checking }: { license: License; onCheck: () => void; checking: boolean }) {
+  const w = useLicenseText();
+  const device = useDeviceInfo().data;
+  return (
+    <div className="login-form" style={{ width: 380, gap: 12 }}>
+      <div className="row" style={{ gap: 12 }}>
+        <span style={{ width: 46, height: 46, borderRadius: 12, background: '#fdeceb', color: '#b42318', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+          <Icon name="monitor" size={24} />
+        </span>
+        <div>
+          <h1 style={{ fontSize: 20 }}>{w('pcBlockedTitle')}</h1>
+          <p className="ltr muted" style={{ margin: 0 }}>{license.device?.name ?? device?.name}</p>
+        </div>
+      </div>
+      <p style={{ margin: 0 }}>{w('pcBlockedText')}</p>
+      {license.device?.blocked_reason && (
+        <div style={{ fontSize: 12.5, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 8 }}>
+          <span className="muted">{w('pcReason')}: </span>{license.device.blocked_reason}
+        </div>
+      )}
+      <Button size="lg" icon="refresh" busy={checking} onClick={onCheck}>{w('checkAgain')}</Button>
+    </div>
   );
 }
 

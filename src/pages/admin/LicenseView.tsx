@@ -28,6 +28,9 @@ const T = {
   how3: ['کاتێک مۆڵەت بەسەردەچێت یان ڕادەگیرێت، بەرنامەکە بە تەواوی دەوەستێت. هیچ زانیارییەک ناسڕێتەوە.', 'When the license expires or is suspended, the app stops completely. No data is deleted.'],
   how4: ['ئەگەر ڕاژەکار نەگاتە HostKurd، بەرنامەکە ٧ ڕۆژ بە دوایین وەڵامی دروست کار دەکات.', 'If the server cannot reach HostKurd, the app keeps working for 7 days on the last good answer.'],
   product: ['بەرهەم', 'Product'],
+  computers: ['کۆمپیوتەرەکان', 'Computers'],
+  used: ['{used} لە {max}', '{used} of {max}'],
+  how5: ['هەر کۆمپیوتەرێک یەکجار بە کلیلەکە چالاک دەکرێت. لیستی کۆمپیوتەرەکان لە بەڕێوەبردن > کۆمپیوتەرەکان دایە.', 'Each computer is activated once with the key. The list is in Admin > Computers.'],
 } as const;
 
 export function LicenseView({ nav }: { nav: ReactNode }) {
@@ -83,6 +86,7 @@ export function LicenseView({ nav }: { nav: ReactNode }) {
                   [w('dueDate'), <span className="ltr">{l.next_due_date ?? '—'}</span>],
                   [w('server'), <span className="ltr">{l.domain}</span>],
                   [w('lastChecked'), <span className="ltr">{l.last_checked_at?.slice(0, 16).replace('T', ' ') ?? '—'}</span>],
+                  [x('computers'), l.computers && (l.computers.max !== null ? x('used', { used: number(l.computers.used), max: number(l.computers.max) }) : number(l.computers.used))],
                 ] as [string, ReactNode][]).map(([k, v]) => (
                   <div key={k} style={{ display: 'contents' }}>
                     <dt className="muted">{k}</dt>
@@ -98,6 +102,7 @@ export function LicenseView({ nav }: { nav: ReactNode }) {
                 <li>{x('how2', { days: number(WARN_DAYS) })}</li>
                 <li>{x('how3')}</li>
                 <li>{x('how4')}</li>
+                <li>{x('how5')}</li>
               </ul>
               <div className="muted small" style={{ marginTop: 10 }}>{w('renew')} <b>{l.support.name}</b> <span className="ltr">{[l.support.phone, l.support.email].filter(Boolean).join(' · ')}</span></div>
             </section>

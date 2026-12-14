@@ -7,13 +7,14 @@ import { useDocument } from '../../shell/docs';
 import type { IconName } from '../../ui/Icon';
 import { NavItem, PaneTitle } from '../../ui/layout';
 import { ActivityView } from './ActivityView';
+import { ComputersView } from './ComputersView';
 import { LicenseView } from './LicenseView';
 import { ListsView } from './ListsView';
 import { RolesView } from './RolesView';
 import { UsersView } from './UsersView';
 import { useAdminText, type AdKey } from './text';
 
-export type AdminSection = 'users' | 'roles' | 'lists' | 'activity' | 'license';
+export type AdminSection = 'users' | 'roles' | 'lists' | 'activity' | 'license' | 'computers';
 
 const SECTIONS: { key: AdminSection; label: AdKey; icon: IconName; permission: string }[] = [
   { key: 'users', label: 'adUsers', icon: 'users', permission: 'users.manage' },
@@ -21,6 +22,7 @@ const SECTIONS: { key: AdminSection; label: AdKey; icon: IconName; permission: s
   { key: 'lists', label: 'adLists', icon: 'list', permission: 'lists.*' },
   { key: 'activity', label: 'adActivity', icon: 'clock', permission: 'activity.view' },
   { key: 'license', label: 'adLicense', icon: 'key', permission: 'license.view' },
+  { key: 'computers', label: 'adComputers', icon: 'monitor', permission: 'license.view' },
 ];
 
 /** What the Activity log should open on, when another section sends the user there. */
@@ -37,7 +39,7 @@ export function AdminPage() {
   const { can } = useAuth();
   const license = useLicense();
   // Servers without licensing set up (development) have no License section.
-  const allowed = SECTIONS.filter((s) => (s.permission === 'lists.*' ? ALL_LIST_PERMISSIONS.some(can) : can(s.permission)) && (s.key !== 'license' || license.data?.enabled !== false));
+  const allowed = SECTIONS.filter((s) => (s.permission === 'lists.*' ? ALL_LIST_PERMISSIONS.some(can) : can(s.permission)) && ((s.key !== 'license' && s.key !== 'computers') || license.data?.enabled !== false));
   const [section, setSection] = useState<AdminSection>(allowed[0]?.key ?? 'users');
   const [focus, setFocus] = useState<ActivityFocus>(null);
   useDocument(t('admin'), 'shield');
@@ -61,6 +63,7 @@ export function AdminPage() {
       {section === 'roles' && <RolesView nav={nav} />}
       {section === 'lists' && <ListsView nav={nav} />}
       {section === 'license' && <LicenseView nav={nav} />}
+      {section === 'computers' && <ComputersView nav={nav} />}
       {section === 'activity' && <ActivityView nav={nav} focus={focus} onFocus={setFocus} />}
     </>
   );
