@@ -13,6 +13,7 @@ import { catalog, type Ctx, type ReportDef, type ReportGroup, type Values } from
 import type { ReportDoc } from './model';
 import { excelOf, pdfOf, printPages, withAllPages } from './output';
 import type { PageMeta, PageSetup } from './Pages';
+import { REPORT_SETTINGS_DEFAULT, footerLines, useReportSettings } from '../../lib/reportSettings';
 
 /** What the report definitions need from the app: wording, lookups and permissions. */
 export function useReportCtx(): Ctx {
@@ -42,7 +43,9 @@ export function findReport(groups: ReportGroup[], key: string): ReportDef | unde
 
 export function useMeta(): PageMeta {
   const { user } = useAuth();
+  const { lang } = useI18n();
   const w = useReportCtx().w;
+  const settings = useReportSettings().data ?? REPORT_SETTINGS_DEFAULT;
   const [now] = useState(() => new Date());
   const pad = (n: number) => String(n).padStart(2, '0');
   return {
@@ -52,6 +55,9 @@ export function useMeta(): PageMeta {
     preparedLabel: w('ئامادەکار', 'Prepared by'),
     pageWord: w('پەڕەی', 'Page'),
     ofWord: w('لە', 'of'),
+    footer: footerLines(settings, lang),
+    footerTitle: settings.footer_title,
+    footerPage: settings.footer_page,
   };
 }
 

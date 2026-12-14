@@ -15,6 +15,9 @@ import type { IconName } from '../../ui/Icon';
 export type Owner = 'bureau' | 'engineer' | 'project';
 export type OwnerRef = { owner: Owner; id: number; name: string; no: number };
 
+/** Document permissions are per owner: documents.engineers.view, documents.bureaus.delete, ... */
+export const docPermission = (owner: Owner, action: 'view' | 'upload' | 'delete') => `documents.${owner}s.${action}`;
+
 export const ownerFolder = (o: OwnerRef) => `${o.owner === 'bureau' ? 'Bureaus' : o.owner === 'engineer' ? 'Engs' : 'Projects'}/${o.owner === 'project' ? o.id : o.no}/`;
 
 export const isImage = (d: Pick<DocumentRow, 'mime_type'>) => !!d.mime_type?.startsWith('image/');

@@ -5,7 +5,11 @@ import { Icon } from '../../ui/Icon';
 import { cellObj, cellText, type Block, type Cell, type Column, type ReportDoc } from './model';
 
 export type PageSetup = { orientation: 'portrait' | 'landscape'; margins: 'normal' | 'narrow' | 'wide' };
-export type PageMeta = { date: string; preparedBy: string; dateLabel: string; preparedLabel: string; pageWord: string; ofWord: string };
+export type PageMeta = {
+  date: string; preparedBy: string; dateLabel: string; preparedLabel: string; pageWord: string; ofWord: string;
+  /** Settings > Reports: the union's own lines (address, phones...), the report name, "Page x of y". */
+  footer?: string[]; footerTitle?: boolean; footerPage?: boolean;
+};
 
 /** A4 at 96 dpi. */
 export const pageSize = (o: PageSetup['orientation']) => (o === 'landscape' ? { w: 1123, h: 794 } : { w: 794, h: 1123 });
@@ -126,8 +130,30 @@ function Title({ doc, find }: { doc: ReportDoc; find: string }) {
   return <div className="rp-title" data-part="doctitle"><h2>{hl(doc.title, find)}</h2>{doc.subtitle && <span>{hl(doc.subtitle, find)}</span>}</div>;
 }
 
-function Foot({ doc, meta, page, pages }: { doc: ReportDoc; meta: PageMeta; page: number; pages: number }) {
-  return <div className="rp-foot" data-part="foot"><span>KEU · {doc.title}</span><span>{meta.pageWord} {page} {meta.ofWord} {pages}</span></div>;
+/**
+ * Phone numbers such as "0750 123 4567" keep their order in a Kurdish line:
+ * every run of digits with spaces or dashes between them is set left to right.
+ */
+function ltrNumbers(line: string): ReactNode[] {
+  return line.split(/(\+?\d[\d\s-]*\d)/).map((part, i) => (i % 2 ? <bdi key={i} dir="ltr">{part}</bdi> : part));
+}
+
+export function Foot({ doc, meta, page, pages }: { doc: ReportDoc; meta: PageMeta; page: number; pages: number }) {
+  const lines = meta.footer ?? [];
+  const title = meta.footerTitle ?? true;
+  const number = meta.footerPage ?? true;
+  if (!lines.length && !title && !number) return <div className="rp-foot rp-foot-empty" data-part="foot" />;
+  return (
+    <div className="rp-foot" data-part="foot">
+      {lines.length > 0 && <div className="rp-foot-text">{lines.map((l, i) => <span key={i}>{ltrNumbers(l)}</span>)}</div>}
+      {(title || number) && (
+        <div className="rp-foot-row">
+          <span>{title ? `KEU · ${doc.title}` : ''}</span>
+          {number && <span>{meta.pageWord} {page} {meta.ofWord} {pages}</span>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** Splits the blocks into pages by measuring them at the page's content width. */

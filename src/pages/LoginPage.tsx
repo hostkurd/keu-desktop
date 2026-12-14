@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, api, inTauri, serverUrl } from '../lib/api';
+import { ApiError, api, inTauri } from '../lib/api';
 import { ComputerActivate, ComputerBlocked, ComputerPending, LicenseStopped, useLicense, useLicenseText } from '../lib/license';
 import { deviceToken, setDeviceToken } from '../lib/device';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { closeWindow, dragWindow, minimizeWindow } from '../lib/window';
-import { ServerDialog } from '../shell/ServerDialog';
 import { Button, Checkbox, Field } from '../ui/controls';
 import { Icon } from '../ui/Icon';
 import { APP_VERSION } from '../version';
@@ -23,8 +22,6 @@ export function LoginPage() {
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [server, setServer] = useState(false);
-  const host = serverUrl().startsWith('/') ? location.host : serverUrl().replace(/^https?:\/\//, '').split('/')[0];
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,13 +164,7 @@ export function LoginPage() {
         )}
         </div>
 
-        <div className="login-server">
-          <span className="dot" />
-          <span className="grow">{t('server')}: <span className="ltr">{host}</span></span>
-          <button type="button" onClick={() => setServer(true)}>{t('change')}</button>
-        </div>
       </main>
-      {server && <ServerDialog onClose={() => setServer(false)} />}
     </div>
   );
 }

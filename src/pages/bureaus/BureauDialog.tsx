@@ -85,7 +85,7 @@ const RECORD_SECTIONS: { key: BureauSection; label: Key; icon: IconName; hint: K
   { key: 'subscriptions', label: 'subscriptions', icon: 'calendar', hint: 'subscriptionsHint' },
   { key: 'projects', label: 'supervisionProjects', icon: 'project', hint: 'projectsHint', permission: 'supervision.view' },
   { key: 'payments', label: 'payments', icon: 'money', hint: 'bureauPaymentsHint', permission: 'payments.bureaus.view' },
-  { key: 'documents', label: 'documents', icon: 'folder', hint: 'documentsHint', permission: 'documents.view' },
+  { key: 'documents', label: 'documents', icon: 'folder', hint: 'documentsHint', permission: 'documents.bureaus.view' },
 ];
 function sectionOf(field: string): BureauSection {
   const head = field.split('.')[0];
