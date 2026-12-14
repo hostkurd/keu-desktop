@@ -15,6 +15,7 @@ import { ToastProvider } from './ui/popups';
 import { App } from './App';
 import { SettingsProvider } from './lib/settings';
 import { AppCrashGuard } from './ui/CrashGuard';
+import { initDevice } from './lib/device';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -28,7 +29,8 @@ document.addEventListener('contextmenu', (e) => {
   if (!el.closest('input, textarea, [contenteditable="true"]')) e.preventDefault();
 });
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
+// This computer's activation is read first: every request sends it.
+void initDevice().then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <I18nProvider>
       <QueryClientProvider client={queryClient}>
@@ -44,4 +46,4 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       </QueryClientProvider>
     </I18nProvider>
   </React.StrictMode>,
-);
+));

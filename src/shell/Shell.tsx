@@ -1,4 +1,4 @@
-import { LicenseBar } from '../lib/license';
+import { AboutLicense, LicenseBar } from '../lib/license';
 import { useEffect, useState } from 'react';
 import { type RouteObject, useRoutes } from 'react-router';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -302,6 +302,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
             <span className="muted">{t('appAbout')}</span>
             <span className="muted small ltr" style={{ textAlign: 'start' }}>{serverUrl()}</span>
           </div>
+          <AboutLicense />
         </Dialog>
       )}
     </nav>

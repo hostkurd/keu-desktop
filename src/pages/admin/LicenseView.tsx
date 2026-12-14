@@ -30,7 +30,7 @@ const T = {
   product: ['بەرهەم', 'Product'],
   computers: ['کۆمپیوتەرەکان', 'Computers'],
   used: ['{used} لە {max}', '{used} of {max}'],
-  how5: ['هەر کۆمپیوتەرێک یەکجار بە کلیلەکە چالاک دەکرێت. لیستی کۆمپیوتەرەکان لە بەڕێوەبردن > کۆمپیوتەرەکان دایە.', 'Each computer is activated once with the key. The list is in Admin > Computers.'],
+  how5: ['هەر کۆمپیوتەرێک یەکجار چالاک دەکرێت: یەکەمیان بە کلیلی مۆڵەت، ئەوانی تر بە کۆدی یەکجاری یان ڕەزامەندی. لیستەکە و کۆدەکان لە بەڕێوەبردن > کۆمپیوتەرەکان دان.', 'Each computer is activated once: the first with the license key, the others with a one-time code or an approval. The list and the codes are in Admin > Computers.'],
 } as const;
 
 export function LicenseView({ nav }: { nav: ReactNode }) {

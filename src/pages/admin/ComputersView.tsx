@@ -30,7 +30,16 @@ export type Computer = {
   activated_by: string | null;
   last_seen_at: string | null;
   last_staff: string | null;
+  /** How it was activated. */
+  activated_via: 'key' | 'code' | 'approval' | null;
+  /** Active, but not used for inactive_days (90): probably no longer in use. */
+  inactive: boolean;
 };
+
+/** A one-time code not used yet (the code itself is shown only when it is made). */
+export type OneTimeCode = { id: number; hint: string; note: string | null; expires_at: string; created_at: string; created_by: string | null };
+
+type DevicesAnswer = { computers: Computer[]; codes: OneTimeCode[]; counts: { used: number; pending: number; max: number | null }; inactive_days: number };
 
 const T = {
   title: ['کۆمپیوتەرەکان', 'Computers'],
@@ -68,7 +77,26 @@ const T = {
   blockTitle: ['ڕاگرتنی کۆمپیوتەر', 'Block computer'],
   blockText: ['ئەم کۆمپیوتەرە یەکسەر لە بەرنامەکە دەردەکرێت و ناتوانێت بچێتە ژوورەوە تا چالاک دەکرێتەوە. هێشتا لە ژمارەی کۆمپیوتەرەکاندا دەژمێردرێت.', 'This computer is signed out at once and cannot sign in until it is unblocked. It still counts towards the number of computers.'],
   removeTitle: ['لابردنی کۆمپیوتەر', 'Remove computer'],
-  removeText: ['کۆمپیوتەرەکە لە لیستەکە لادەبرێت و شوێنەکەی بۆ کۆمپیوتەرێکی تر بەتاڵ دەبێت. ئەگەر دووبارە بەکاربهێنرێت، دەبێت کلیلی مۆڵەت دووبارە بنووسرێتەوە.', 'The computer is taken off the list and its place is free for another computer. To use it again, the license key must be typed on it again.'],
+  removeText: ['کۆمپیوتەرەکە لە لیستەکە لادەبرێت و شوێنەکەی بۆ کۆمپیوتەرێکی تر بەتاڵ دەبێت. ئەگەر دووبارە بەکاربهێنرێت، دەبێت دووبارە چالاک بکرێتەوە.', 'The computer is taken off the list and its place is free for another computer. To use it again, it must be activated again.'],
+  inactive: ['بەکارنەهاتوو', 'Not used'],
+  inactiveHint: ['زیاتر لە {days} ڕۆژە بەکارنەهاتووە؛ لەوانەیە ئیتر بەکارنەیەت. دەتوانیت لایببەیت بۆ ئەوەی شوێنەکەی بەتاڵ بێت.', 'Not used for more than {days} days; it may no longer be in use. You can remove it to free its place.'],
+  via: ['چالاککرا بە', 'Activated with'],
+  viaKey: ['کلیلی مۆڵەت (یەکەم کۆمپیوتەر)', 'License key (first computer)'],
+  viaCode: ['کۆدی یەکجاری', 'One-time code'],
+  viaApproval: ['ڕەزامەندی بەڕێوەبەر', 'Approval by an admin'],
+  codes: ['کۆدی یەکجاری', 'One-time codes'],
+  newCode: ['کۆدی نوێ', 'New code'],
+  newCodeTitle: ['کۆدی یەکجاریی نوێ', 'New one-time code'],
+  newCodeText: ['کۆدێک دروست دەکرێت کە تەنها یەک کۆمپیوتەر چالاک دەکات و دوای {hours} کاتژمێر بەسەردەچێت. کلیلی مۆڵەت لای خۆت دەمێنێتەوە.', 'Makes a code that activates one computer and expires after {hours} hours. The license key stays with you.'],
+  note: ['تێبینی (بۆ کام کۆمپیوتەر)', 'Note (which computer it is for)'],
+  make: ['دروستکردن', 'Make code'],
+  codeReady: ['ئەم کۆدە لەسەر کۆمپیوتەرە نوێیەکە بنووسە، لە پەنجەرەی «چالاککردنی ئەم کۆمپیوتەرە». تەنها ئێستا پیشان دەدرێت.', 'Type this code on the new computer, in the "Activate this computer" window. It is shown only now.'],
+  expires: ['بەسەردەچێت لە', 'Expires'],
+  copy: ['لەبەرگرتنەوە', 'Copy'],
+  copied: ['لەبەرگیرایەوە', 'Copied'],
+  cancelCode: ['هەڵوەشاندنەوەی کۆد', 'Cancel code'],
+  noCodes: ['هیچ کۆدێکی کراوە نییە', 'No open codes'],
+  close: ['داخستن', 'Close'],
   thisPc: ['ئەم کۆمپیوتەرە', 'This computer'],
   details: ['وردەکاری', 'Details'],
   done: ['پاشەکەوت کرا', 'Saved'],
@@ -84,8 +112,24 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
   const toast = useToast();
   const menu = useMenu();
   const queryClient = useQueryClient();
-  const list = useQuery({ queryKey: ['license-devices'], queryFn: () => api.get<Single<Computer[]>>('/license/devices').then((r) => r.data) });
-  const [status, setStatus] = useState<'all' | 'active' | 'blocked' | 'pending'>(() => 'all');
+  const list = useQuery({ queryKey: ['license-devices'], queryFn: () => api.get<Single<DevicesAnswer>>('/license/devices').then((r) => r.data) });
+  const [status, setStatus] = useState<'all' | 'active' | 'blocked' | 'pending' | 'inactive'>(() => 'all');
+  const [making, setMaking] = useState(false);
+  const [note, setNote] = useState('');
+  const [made, setMade] = useState<{ code: string; expires_at: string; note: string | null } | null>(null);
+  const makeCode = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post<Single<{ code: string; expires_at: string; note: string | null }>>('/license/codes', { note: note.trim() || null });
+      setMaking(false);
+      setMade(r.data);
+      await refresh();
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : String(err), 'bad');
+    } finally {
+      setBusy(false);
+    }
+  };
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
   const [blocking, setBlocking] = useState<Computer | null>(null);
@@ -112,20 +156,22 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
   };
   const [reason, setReason] = useState('');
 
-  const all = list.data ?? [];
+  const all = useMemo(() => list.data?.computers ?? [], [list.data]);
+  const codes = list.data?.codes ?? [];
+  const inactiveDays = list.data?.inactive_days ?? 90;
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return all.filter((c) => (status === 'all' || c.status === status) && (!needle || [c.name, c.user, c.ip ?? '', c.last_staff ?? ''].some((v) => v.toLowerCase().includes(needle))));
+    return all.filter((c) => (status === 'all' || (status === 'inactive' ? c.inactive : c.status === status)) && (!needle || [c.name, c.user, c.ip ?? '', c.last_staff ?? ''].some((v) => v.toLowerCase().includes(needle))));
   }, [all, status, q]);
   const chosen = all.find((c) => c.id === selected) ?? null;
-  const used = license?.computers?.used ?? all.length;
-  const max = license?.computers?.max ?? null;
+  const used = list.data?.counts.used ?? license?.computers?.used ?? all.length;
+  const max = list.data?.counts.max ?? license?.computers?.max ?? null;
   const usedText = max !== null ? x('used', { used: number(used), max: number(max) }) : x('usedNoMax', { used: number(used) });
 
   const refresh = async () => {
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['license-devices'] }), queryClient.invalidateQueries({ queryKey: ['license'] })]);
   };
-  const act = async (_c: Computer, change: () => Promise<unknown>) => {
+  const act = async (_c: Computer | null, change: () => Promise<unknown>) => {
     try {
       await change();
       await refresh();
@@ -173,6 +219,9 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
             : <RibbonButton icon="pause" tone="red" label={x('block')} disabled={!chosen || !manage} onClick={() => { setReason(''); setBlocking(chosen); }} />}
           {chosen?.status !== 'pending' && <RibbonButton icon="trash" tone="red" label={x('remove')} disabled={!chosen || !manage} onClick={() => setRemoving(chosen)} />}
         </RibbonGroup>
+        <RibbonGroup label={x('codes')}>
+          <RibbonButton icon="key" label={x('newCode')} disabled={!manage} onClick={() => { setNote(''); setMaking(true); }} />
+        </RibbonGroup>
         <RibbonGroup label={x('title')}>
           <RibbonButton icon="refresh" label={x('refresh')} onClick={() => void refresh()} shortcut="F5" />
         </RibbonGroup>
@@ -189,7 +238,30 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
           <NavItem icon="monitor" label={x('all')} count={number(all.length)} active={status === 'all'} onClick={() => setStatus('all')} />
           <NavItem icon="check" label={x('active')} count={number(all.filter((c) => c.status === 'active').length)} active={status === 'active'} onClick={() => setStatus('active')} />
           <NavItem icon="pause" label={x('blocked')} count={number(all.filter((c) => c.status === 'blocked').length)} active={status === 'blocked'} onClick={() => setStatus('blocked')} />
+          {all.some((c) => c.inactive) && (
+            <NavItem icon="clock" label={x('inactive')} count={number(all.filter((c) => c.inactive).length)} active={status === 'inactive'} onClick={() => setStatus('inactive')} />
+          )}
         </div>
+        {manage && (
+          <>
+            <PaneTitle>{x('codes')}</PaneTitle>
+            <div className="col" style={{ padding: '0 12px', gap: 6 }}>
+              {codes.length === 0 && <div className="muted small">{x('noCodes')}</div>}
+              {codes.map((code) => (
+                <div key={code.id} className="row small" style={{ gap: 8, padding: '6px 8px', border: '1px solid var(--line)', borderRadius: 6 }}>
+                  <Icon name="key" size={14} className="c-blue" />
+                  <span className="grow" style={{ minWidth: 0 }}>
+                    <span className="ltr" style={{ fontFamily: 'Consolas, monospace', fontWeight: 600 }}>••••-{code.hint}</span>
+                    {code.note && <span className="muted"> · {code.note}</span>}
+                    <div className="muted">{x('expires')} <span className="ltr">{shortTime(code.expires_at)}</span></div>
+                  </span>
+                  <button type="button" className="icon-btn" title={x('cancelCode')} aria-label={x('cancelCode')}
+                    onClick={() => void act(null, () => api.delete(`/license/codes/${code.id}`))}><Icon name="x" size={14} /></button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
         <div style={{ margin: '14px 12px', padding: 12, border: '1px solid var(--line)', borderRadius: 8, background: 'var(--panel, #fff)' }}>
           <div className="row" style={{ gap: 8, fontWeight: 700 }}><Icon name="monitor" size={16} className="c-blue" />{usedText}</div>
           {max !== null && (
@@ -213,7 +285,7 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
       </div>
 
       <Pane width={300} side="end">
-        {chosen ? <ComputerPreview c={chosen} x={x} /> : <div className="empty">—</div>}
+        {chosen ? <ComputerPreview c={chosen} x={x} inactiveDays={number(inactiveDays)} /> : <div className="empty">—</div>}
       </Pane>
 
       <Menu state={menu.state} onClose={menu.close} />
@@ -239,6 +311,28 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
           <TextField label={x('key')} value={key} onValue={setKey} ltr error={keyError} autoFocus />
         </Dialog>
       )}
+      {making && (
+        <Dialog title={x('newCodeTitle')} icon="key" iconTone="blue" width={460} onClose={() => setMaking(false)}
+          footer={<><span className="grow" /><Button onClick={() => setMaking(false)}>{lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel'}</Button>
+            <Button variant="primary" icon="key" busy={busy} onClick={() => void makeCode()}>{x('make')}</Button></>}>
+          <p style={{ margin: '0 0 12px' }}>{x('newCodeText', { hours: number(24) })}</p>
+          <TextField label={x('note')} value={note} onValue={setNote} autoFocus />
+        </Dialog>
+      )}
+      {made && (
+        <Dialog title={x('newCodeTitle')} icon="key" iconTone="green" width={460} closeOnOverlay={false} onClose={() => setMade(null)}
+          footer={<><span className="grow" /><Button variant="primary" onClick={() => setMade(null)}>{x('close')}</Button></>}>
+          <div className="col" style={{ alignItems: 'center', gap: 10, padding: '6px 0 4px' }}>
+            <div className="ltr" style={{ fontFamily: 'Consolas, monospace', fontSize: 30, fontWeight: 700, letterSpacing: 4, padding: '10px 18px', border: '1px dashed var(--line)', borderRadius: 8, userSelect: 'all' }}>{made.code}</div>
+            <div className="row small" style={{ gap: 10 }}>
+              <span className="muted">{x('expires')} <span className="ltr">{shortTime(made.expires_at)}</span></span>
+              <Button size="sm" icon="copy" onClick={() => { void navigator.clipboard?.writeText(made.code); toast(x('copied')); }}>{x('copy')}</Button>
+            </div>
+            {made.note && <div className="muted small">{made.note}</div>}
+          </div>
+          <p style={{ margin: '12px 0 0' }}>{x('codeReady')}</p>
+        </Dialog>
+      )}
       {removing && (
         <Dialog title={x('removeTitle')} icon="trash" iconTone="red" width={480} onClose={() => setRemoving(null)}
           footer={<><span className="grow" /><Button onClick={() => setRemoving(null)}>{lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel'}</Button>
@@ -253,10 +347,12 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
 
 function StatusChip({ c, x }: { c: Computer; x: (k: K) => string }) {
   if (c.status === 'pending') return <Chip tone="warn">{x('pending')}</Chip>;
+  if (c.status === 'active' && c.inactive) return <Chip tone="mute">{x('inactive')}</Chip>;
   return c.status === 'active' ? <Chip tone="ok">{x('active')}</Chip> : <Chip tone="bad">{x('blocked')}</Chip>;
 }
 
-function ComputerPreview({ c, x }: { c: Computer; x: (k: K) => string }) {
+function ComputerPreview({ c, x, inactiveDays }: { c: Computer; x: (k: K, vars?: Record<string, string | number>) => string; inactiveDays: string }) {
+  const via = c.activated_via === 'key' ? x('viaKey') : c.activated_via === 'code' ? x('viaCode') : c.activated_via === 'approval' ? x('viaApproval') : null;
   const facts: [string, ReactNode][] = [
     [x('user'), <span className="ltr">{c.user}</span>],
     [x('os'), <span className="ltr">{c.os}</span>],
@@ -266,7 +362,7 @@ function ComputerPreview({ c, x }: { c: Computer; x: (k: K) => string }) {
     [x('lastSeen'), <span className="ltr">{shortTime(c.last_seen_at)}</span>],
     ...(c.status === 'pending'
       ? [[x('requestedAt'), <span className="ltr">{shortTime(c.requested_at)}</span>] as [string, ReactNode]]
-      : [[x('activatedAt'), <span className="ltr">{shortTime(c.activated_at)}</span>], [x('activatedBy'), c.activated_by]] as [string, ReactNode][]),
+      : [[x('activatedAt'), <span className="ltr">{shortTime(c.activated_at)}</span>], [x('via'), via], [x('activatedBy'), c.activated_by]] as [string, ReactNode][]),
     [x('machine'), <span className="ltr" style={{ fontFamily: 'Consolas, monospace', fontSize: 11.5 }}>{c.machine_id}</span>],
     ...(c.status === 'blocked' ? [[x('reason'), c.blocked_reason] as [string, ReactNode]] : []),
   ];
@@ -279,6 +375,7 @@ function ComputerPreview({ c, x }: { c: Computer; x: (k: K) => string }) {
         <div className="ltr" style={{ fontSize: 15, fontWeight: 700 }}>{c.name}</div>
         <StatusChip c={c} x={x} />
       </div>
+      {c.inactive && <div className="small" style={{ margin: '12px 18px 0', padding: '8px 10px', borderRadius: 6, background: '#fff4e5', color: '#93370d' }}>{x('inactiveHint', { days: inactiveDays })}</div>}
       <dl style={{ margin: 0, padding: '12px 18px', display: 'grid', gridTemplateColumns: '112px minmax(0, 1fr)', gap: '9px 10px', fontSize: 12.5 }}>
         {facts.map(([k, v]) => (
           <div key={k} style={{ display: 'contents' }}>

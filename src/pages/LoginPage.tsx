@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, api, inTauri, serverUrl } from '../lib/api';
 import { ComputerActivate, ComputerBlocked, ComputerPending, LicenseStopped, useLicense, useLicenseText } from '../lib/license';
 import { deviceToken, setDeviceToken } from '../lib/device';
@@ -66,10 +66,20 @@ export function LoginPage() {
     try {
       if (deviceToken()) await api.delete('/license/devices/request');
     } finally {
-      setDeviceToken(null);
+      await setDeviceToken(null);
+      lastStatus.current = 'missing';
       await license.refetch();
     }
   };
+  // A request that disappears while this window waits was refused by a Super Admin.
+  const deviceStatus = license.data?.device?.status;
+  const lastStatus = useRef(deviceStatus);
+  const [refused, setRefused] = useState(false);
+  useEffect(() => {
+    if (lastStatus.current === 'pending' && deviceStatus === 'missing') setRefused(true);
+    if (deviceStatus === 'pending' || deviceStatus === 'active') setRefused(false);
+    lastStatus.current = deviceStatus;
+  }, [deviceStatus]);
 
   const message = error || (notice === 'sessionEnded' ? t('sessionEnded') : notice === 'idle' ? t('lockedIdle') : '');
 
@@ -103,7 +113,7 @@ export function LoginPage() {
         {license.data && license.data.status !== 'missing' && !license.data.usable ? <LicenseStopped license={license.data} checking={checking} onCheck={() => void recheck()} />
           : license.data?.enabled && license.data.device?.status === 'blocked' ? <ComputerBlocked license={license.data} checking={checking} onCheck={() => void recheck()} />
           : license.data?.enabled && license.data.device?.status === 'pending' ? <ComputerPending license={license.data} onCheck={pendingCheck} onCancel={() => void cancelRequest()} />
-          : license.data?.enabled && license.data.device && license.data.device.status !== 'active' ? <ComputerActivate license={license.data} onDone={() => void recheck()} error={license.data.device.status === 'rejected' ? w('pcRejectedText') : undefined} />
+          : license.data?.enabled && license.data.device && license.data.device.status !== 'active' ? <ComputerActivate license={license.data} onDone={() => void recheck()} error={refused ? w('pcRejectedText') : undefined} />
           : (
         <form className="login-form" onSubmit={submit}>
           <div>

@@ -39,8 +39,8 @@ export type License = {
   support: { name: string; phone: string | null; email: string | null; url: string | null };
   /** Activated computers, and the most the license allows (null = no limit). */
   computers?: { used: number; max: number | null; /** Computers that asked an admin to activate them. */ pending?: number };
-  /** This computer: active = activated; missing = never activated here; blocked = a Super Admin blocked it; removed = taken off the list. */
-  device?: { status: 'active' | 'missing' | 'pending' | 'rejected' | 'blocked' | 'removed'; name: string | null; blocked_reason?: string | null; requested_at?: string | null };
+  /** This computer: active = activated; missing = not activated (never, or removed or refused); pending = asked a Super Admin; blocked = a Super Admin blocked it. */
+  device?: { status: 'active' | 'missing' | 'pending' | 'blocked'; name: string | null; blocked_reason?: string | null; requested_at?: string | null };
 };
 
 /** Days before the due date when everybody sees a warning bar. */
@@ -72,10 +72,12 @@ const W = {
   lastChecked: ['دوایین پشکنین', 'Last checked'],
   missing: ['هێشتا مۆڵەتی بەرنامە نەنووسراوە.', 'No license key has been entered yet.'],
   activateTitle: ['چالاککردنی سیستەمی KEU', 'Activate KEU System'],
-  activateHint: ['کلیلی مۆڵەتەکە بنووسە کە لە HostKurd وەرتگرتووە. تەنها یەکجار دەنووسرێت و هەموو کۆمپیوتەرەکان دەگرێتەوە.', 'Type the license key you received from HostKurd. It is entered once and covers every computer.'],
+  activateHint: ['کلیلی مۆڵەتەکە بنووسە کە لە HostKurd وەرتگرتووە. لەسەر ڕاژەکار پاشەکەوت دەکرێت.', 'Type the license key you received from HostKurd. It is kept on the server.'],
   pcTitle: ['چالاککردنی ئەم کۆمپیوتەرە', 'Activate this computer'],
-  pcHint: ['هەر کۆمپیوتەرێک پێش بەکارهێنانی بەرنامەکە دەبێت یەکجار بە کلیلی مۆڵەت چالاک بکرێت.', 'Each computer must be activated once with the license key before the app can be used on it.'],
-  pcFirst: ['ئەمە یەکەم کۆمپیوتەرە. کلیلەکە لەسەر ڕاژەکار پاشەکەوت دەکرێت و کۆمپیوتەرەکانی تر هەمان کلیل بەکاردەهێنن.', 'This is the first computer. The key is also saved on the server, and other computers use the same key.'],
+  pcHint: ['هەر کۆمپیوتەرێک یەکجار چالاک دەکرێت. ئەو کۆدە یەکجارییە بنووسە کە بەڕێوەبەری باڵا پێی داویت، یان داوا لە بەڕێوەبەر بکە ڕەزامەندی بدات.', 'Each computer is activated once. Type the one-time code a Super Admin gave you, or ask a Super Admin to approve this computer.'],
+  pcFirst: ['ئەمە یەکەم کۆمپیوتەرە. کلیلی مۆڵەتەکە بنووسە کە لە HostKurd وەرتگرتووە؛ لەسەر ڕاژەکار پاشەکەوت دەکرێت. کۆمپیوتەرەکانی تر بە کۆدی یەکجاری چالاک دەکرێن.', 'This is the first computer. Type the license key you received from HostKurd; it is kept on the server. Other computers are activated with one-time codes.'],
+  pcCode: ['کۆدی یەکجاری', 'One-time code'],
+  pcCodeBad: ['ئەم کۆدە هەڵەیە، بەکارهاتووە یان بەسەرچووە. کۆدێکی نوێ لە بەڕێوەبەری باڵا وەربگرە.', 'This code is wrong, already used or expired. Ask a Super Admin for a new one.'],
   pcThis: ['ئەم کۆمپیوتەرە', 'This computer'],
   pcName: ['ناوی کۆمپیوتەر', 'Computer name'],
   pcUser: ['بەکارهێنەری ویندۆز', 'Windows user'],
@@ -98,8 +100,16 @@ const W = {
   pcSentAt: ['نێردرا لە', 'Sent at'],
   pcCancel: ['هەڵوەشاندنەوەی داواکاری', 'Cancel request'],
   pcRejectedTitle: ['داواکارییەکە ڕەتکرایەوە', 'The request was refused'],
-  pcRejectedText: ['بەڕێوەبەری باڵا داواکاریی ئەم کۆمپیوتەرەی ڕەتکردەوە. دەتوانیت کلیلی مۆڵەت بنووسیت یان داواکارییەکی نوێ بنێریت.', 'A Super Admin refused the request for this computer. You can type the license key or send a new request.'],
+  pcRejectedText: ['بەڕێوەبەری باڵا داواکاریی ئەم کۆمپیوتەرەی ڕەتکردەوە. دەتوانیت کۆدێکی یەکجاری بنووسیت یان داواکارییەکی نوێ بنێریت.', 'A Super Admin refused the request for this computer. You can type a one-time code or send a new request.'],
   activate: ['چالاککردن', 'Activate'],
+  aboutTitle: ['مۆڵەتی بەرنامە', 'Software license'],
+  product: ['بەرهەم', 'Product'],
+  state: ['دۆخ', 'Status'],
+  daysLeft: ['{days} ڕۆژی ماوە', '{days} days left'],
+  computers: ['کۆمپیوتەرەکان', 'Computers'],
+  st_active: ['چالاک', 'Active'],
+  st_offline: ['چالاک (پشکنین نەکراوە تا {date})', 'Active (not checked, works until {date})'],
+  st_stopped: ['ڕاگیراو', 'Stopped'],
   newKey: ['نووسینی کلیلی نوێ', 'Enter a new key'],
   changeKey: ['گۆڕینی کلیل', 'Change key'],
   keyPlaceholder: ['KEU-xxxx-xxxx-xxxx', 'KEU-xxxx-xxxx-xxxx'],
@@ -232,7 +242,7 @@ export function LicenseActivate({ first, onBack, onDone, value = '', inDialog, c
       <span className="login-input">
         <Icon name="key" size={16} />
         <input className="input" dir="ltr" spellCheck={false} autoFocus value={key} placeholder={w('keyPlaceholder')} aria-label={w('key')}
-          style={{ fontFamily: 'Consolas, monospace', letterSpacing: 0.5 }} onChange={(e) => setKey(e.target.value.toUpperCase())} />
+          style={{ fontFamily: 'Consolas, monospace', letterSpacing: 0.5 }} onChange={(e) => setKey(e.target.value)} />
       </span>
       {error && <div role="alert" className="login-alert"><Icon name="alert" size={16} /><span>{error}</span></div>}
       <div className="row" style={{ gap: 8 }}>
@@ -243,28 +253,36 @@ export function LicenseActivate({ first, onBack, onDone, value = '', inDialog, c
   );
 }
 
-/** "Activate this computer": the license key typed on each computer once (POST /license/devices). */
+/**
+ * "Activate this computer" (POST /license/devices). The very first computer
+ * types the license key from HostKurd; every other one types a one-time code
+ * made by a Super Admin in Admin > Computers, or asks to be approved.
+ */
 export function ComputerActivate({ license, onDone, error: forced }: { license: License; onDone: () => void; error?: string }) {
   const w = useLicenseText();
   const { number } = useI18n();
   const device = useDeviceInfo().data;
-  const [key, setKey] = useState('');
+  const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(forced ?? '');
+  useEffect(() => setError(forced ?? ''), [forced]);
   const first = license.status === 'missing';
   const used = license.computers?.used ?? 0;
   const max = license.computers?.max ?? null;
+  // The license key only on the first computer (also after an update, when the server has a key but no computers yet).
+  const withKey = first || used === 0;
+  const field = withKey ? 'license_key' : 'code';
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!device) return;
     setBusy(true);
     setError('');
     try {
-      const r = await api.post<Single<{ token: string }>>('/license/devices', { license_key: key.trim(), ...device });
-      setDeviceToken(r.data.token);
+      const r = await api.post<Single<{ token: string }>>('/license/devices', { [field]: value.trim(), ...device });
+      await setDeviceToken(r.data.token);
       onDone();
     } catch (err) {
-      setError(err instanceof ApiError ? (err.status === 422 ? err.field('license_key') ?? w('keyBad') : err.message) : w('keyBad'));
+      setError(err instanceof ApiError ? (err.status === 422 ? err.field(field) ?? err.field('code') ?? err.field('license_key') ?? w(withKey ? 'keyBad' : 'pcCodeBad') : err.message) : String(err));
     } finally {
       setBusy(false);
     }
@@ -276,7 +294,7 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
     setError('');
     try {
       const r = await api.post<Single<{ token: string }>>('/license/devices/request', device);
-      setDeviceToken(r.data.token);
+      await setDeviceToken(r.data.token);
       onDone();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : String(err));
@@ -284,7 +302,13 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
       setAsking(false);
     }
   };
+  // XXXX-XXXX as it is typed.
+  const typeCode = (raw: string) => {
+    const clean = raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+    setValue(clean.length > 4 ? clean.slice(0, 4) + '-' + clean.slice(4) : clean);
+  };
   const facts: [string, string][] = device ? [[w('pcName'), device.name], [w('pcUser'), device.user], [w('pcOs'), device.os], [w('pcApp'), device.app_version]] : [];
+  const ready = withKey ? value.trim().length >= 8 : value.replace('-', '').length === 8;
   return (
     <form className="login-form" style={{ width: 400, gap: 12 }} onSubmit={submit}>
       <div className="row" style={{ gap: 12 }}>
@@ -296,7 +320,7 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
           <p className="muted" style={{ margin: 0 }}>{first ? w('missing') : max !== null ? w('pcUsed', { used: number(used), max: number(max) }) : w('pcUsedNoMax', { used: number(used) })}</p>
         </div>
       </div>
-      <p className="muted" style={{ margin: 0 }}>{first ? w('pcFirst') : w('pcHint')}</p>
+      <p className="muted" style={{ margin: 0 }}>{withKey ? w('pcFirst') : w('pcHint')}</p>
       <div style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '10px 12px', fontSize: 12.5 }}>
         <div className="row" style={{ gap: 6, fontWeight: 600, marginBottom: 6 }}><Icon name="monitor" size={14} className="c-blue" />{w('pcThis')}</div>
         <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr)', gap: '5px 10px' }}>
@@ -311,12 +335,15 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
       </div>
       <span className="login-input">
         <Icon name="key" size={16} />
-        <input className="input" dir="ltr" spellCheck={false} autoFocus value={key} placeholder={w('keyPlaceholder')} aria-label={w('key')}
-          style={{ fontFamily: 'Consolas, monospace', letterSpacing: 0.5 }} onChange={(e) => setKey(e.target.value)} />
+        {withKey
+          ? <input className="input" dir="ltr" spellCheck={false} autoFocus value={value} placeholder={w('keyPlaceholder')} aria-label={w('key')}
+              style={{ fontFamily: 'Consolas, monospace', letterSpacing: 0.5 }} onChange={(e) => setValue(e.target.value)} />
+          : <input className="input" dir="ltr" spellCheck={false} autoFocus value={value} placeholder="XXXX-XXXX" aria-label={w('pcCode')}
+              style={{ fontFamily: 'Consolas, monospace', letterSpacing: 2, fontSize: 16 }} onChange={(e) => typeCode(e.target.value)} />}
       </span>
       {error && <div role="alert" className="login-alert"><Icon name="alert" size={16} /><span>{error}</span></div>}
-      <Button type="submit" variant="primary" size="lg" icon="check" busy={busy} disabled={key.trim().length < 8 || !device}>{w('activate')}</Button>
-      {!first && (
+      <Button type="submit" variant="primary" size="lg" icon="check" busy={busy} disabled={!ready || !device}>{w('activate')}</Button>
+      {!withKey && (
         <>
           <div className="row muted small" style={{ gap: 10 }}><span className="grow" style={{ borderTop: '1px solid var(--line)' }} />{w('pcOr')}<span className="grow" style={{ borderTop: '1px solid var(--line)' }} /></div>
           <Button size="lg" icon="userplus" busy={asking} disabled={!device} onClick={() => void ask()}>{w('pcAsk')}</Button>
@@ -380,4 +407,37 @@ export function ComputerBlocked({ license, onCheck, checking }: { license: Licen
 
 export function LicenseSpinner() {
   return <div className="login-form" style={{ alignItems: 'center' }}><Spinner size={24} /></div>;
+}
+
+/** The License part of File > About: read only, for every staff user. */
+export function AboutLicense() {
+  const l = useLicense().data;
+  const w = useLicenseText();
+  const { number } = useI18n();
+  const { can } = useAuth();
+  if (!l || !l.enabled) return null;
+  const used = l.computers?.used ?? 0;
+  const max = l.computers?.max ?? null;
+  const facts: [string, string | null][] = [
+    [w('registeredTo'), l.registered_to],
+    [w('product'), l.product],
+    [w('state'), l.usable ? (l.offline ? w('st_offline', { date: l.grace_until ?? '' }) : w('st_active')) : w('st_stopped')],
+    [w('dueDate'), l.next_due_date ? l.next_due_date + (l.days_left !== null ? ' · ' + w('daysLeft', { days: number(l.days_left) }) : '') : null],
+    [w('computers'), max !== null ? w('pcUsed', { used: number(used), max: number(max) }) : w('pcUsedNoMax', { used: number(used) })],
+    [w('pcThis'), l.device?.name ?? null],
+    ...(can('license.view') ? [[w('key'), l.key] as [string, string]] : []),
+  ];
+  return (
+    <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line-2)' }}>
+      <div className="row" style={{ gap: 6, fontWeight: 600, marginBottom: 8 }}><Icon name="key" size={14} className="c-blue" />{w('aboutTitle')}</div>
+      <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr)', gap: '6px 10px', fontSize: 12.5 }}>
+        {facts.map(([k, v]) => (
+          <div key={k} style={{ display: 'contents' }}>
+            <dt className="muted">{k}</dt>
+            <dd style={{ margin: 0 }}><bdi>{v || '—'}</bdi></dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
 }
