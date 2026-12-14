@@ -17,6 +17,7 @@ const WORDS = {
   adActivityHint: ['هەموو گۆڕانکارییەک: کێ، کەی، چی', 'Every change: who, when, what'],
 
   adLicense: ['مۆڵەتی بەرنامە', 'Software license'],
+  adComputers: ['کۆمپیوتەرەکان', 'Computers'],
   adLicenseHint: ['مۆڵەتی بەکارهێنانی بەرنامەکە لە HostKurd', 'The union\'s software license from HostKurd'],
 
   // Users

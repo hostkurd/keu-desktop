@@ -39,6 +39,15 @@ export function setToken(token: string | null): void {
   else localStorage.removeItem(TOKEN_KEY);
 }
 
+/**
+ * This computer's activation (lib/device.ts), sent with every request: the
+ * server answers 402 to a computer that is not activated.
+ */
+let deviceHeaders: Record<string, string> = {};
+export function setDeviceHeaders(machineId: string, token: string | null): void {
+  deviceHeaders = machineId ? { 'X-KEU-Machine': machineId, ...(token ? { 'X-KEU-Device': token } : {}) } : {};
+}
+
 /** An answer from the API that is not a success. */
 export class ApiError extends Error {
   constructor(
@@ -83,7 +92,7 @@ function withQuery(path: string, query?: Query): string {
 }
 
 export async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown; headers?: Record<string, string>; quiet401?: boolean } = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
+  const headers: Record<string, string> = { Accept: 'application/json', ...deviceHeaders, ...options.headers };
   const token = getToken();
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -110,7 +119,8 @@ export async function request<T>(method: string, path: string, options: { query?
   }
   if (!response.ok) {
     if (response.status === 401 && token && !options.quiet401) onUnauthorized();
-    // 402: the union's software license stops the app (see lib/license.tsx).
+    // 402: the union's software license stops the app, or this computer is
+    // not activated (see lib/license.tsx).
     if (response.status === 402) onLicenseStop();
     throw new ApiError(payload?.message ?? `HTTP ${response.status}`, response.status, payload?.errors ?? {});
   }
