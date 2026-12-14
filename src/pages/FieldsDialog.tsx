@@ -15,7 +15,7 @@ import { Dialog, Menu, SectionTitle, useMenu, useToast } from '../ui/popups';
  * specialisations (sub-fields) under each one. The engineer form offers a
  * field's specialisations once the field is chosen. Entries are never deleted:
  * switching one off hides it in forms and keeps it on old records.
- * Changing needs lookups.manage; everyone else sees the lists read-only.
+ * Changing needs lists.fields; everyone else sees the lists read-only.
  */
 
 type Open = (fieldId?: number) => void;
@@ -44,7 +44,7 @@ function FieldsDialog({ first, onClose }: { first?: number; onClose: () => void 
   const menu = useMenu();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const manage = can('lookups.manage');
+  const manage = can('lists.fields');
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<number | null>(first ?? null);
   const [showOff, setShowOff] = useState(false);

@@ -1,3 +1,4 @@
+import { ALL_LIST_PERMISSIONS } from '../lib/listPermissions';
 import type { Key } from '../lib/i18n';
 import type { IconName } from '../ui/Icon';
 
@@ -11,7 +12,7 @@ export const MODULES: Module[] = [
   { key: 'projects', label: 'projects', icon: 'project', path: '/projects', permissions: ['supervision.view'] },
   { key: 'payments', label: 'payments', icon: 'money', path: '/payments', permissions: ['payments.engineers.view', 'payments.bureaus.view'] },
   { key: 'reports', label: 'reports', icon: 'chart', path: '/reports', permissions: ['reports.view'] },
-  { key: 'admin', label: 'admin', icon: 'shield', path: '/admin', permissions: ['users.manage', 'roles.manage', 'lookups.manage', 'activity.view'] },
+  { key: 'admin', label: 'admin', icon: 'shield', path: '/admin', permissions: ['users.manage', 'roles.manage', ...ALL_LIST_PERMISSIONS, 'activity.view', 'license.view'] },
 ];
 
 export function moduleOf(path: string): Module {

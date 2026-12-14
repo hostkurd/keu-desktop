@@ -14,7 +14,7 @@ import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
  * Document types (Support letter, National ID card...). A type can be for
  * bureaus, engineers or projects only, and keeps a few words: a document
  * without a type whose title has one of them gets the type when the old data
- * is imported. Types are switched off, never deleted. Needs lookups.manage.
+ * is imported. Types are switched off, never deleted. Needs lists.document-types.
  */
 
 type Whose = '' | 'bureau' | 'engineer' | 'project';
@@ -25,7 +25,7 @@ export function DocTypesDialog({ onClose }: { onClose: () => void }) {
   const menu = useMenu();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const manage = can('lookups.manage');
+  const manage = can('lists.document-types');
   const [showOff, setShowOff] = useState(false);
   const [editing, setEditing] = useState<{ entry: LookupEntry | null } | null>(null);
   const data = useQuery({

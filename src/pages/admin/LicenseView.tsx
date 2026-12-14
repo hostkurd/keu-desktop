@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { ApiError, api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { LicenseActivate, useLicense, useLicenseText, WARN_DAYS, type License } from '../../lib/license';
+import { useAuth } from '../../lib/auth';
 import { Ribbon, RibbonButton, RibbonGroup } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
 import { Button, Chip, Spinner } from '../../ui/controls';
@@ -34,6 +35,7 @@ export function LicenseView({ nav }: { nav: ReactNode }) {
   const w = useLicenseText();
   const toast = useToast();
   const license = useLicense();
+  const manage = useAuth().can('license.manage');
   const [checking, setChecking] = useState(false);
   const [changing, setChanging] = useState(false);
   const x = (k: keyof typeof T, vars: Record<string, string | number> = {}) =>
@@ -57,8 +59,8 @@ export function LicenseView({ nav }: { nav: ReactNode }) {
     <>
       <Ribbon>
         <RibbonGroup label={x('title')}>
-          <RibbonButton icon="refresh" label={x('checkNow')} onClick={() => void check()} disabled={checking} />
-          <RibbonButton icon="key" tone="amber" label={w('changeKey')} onClick={() => setChanging(true)} />
+          <RibbonButton icon="refresh" label={x('checkNow')} onClick={() => void check()} disabled={checking || !manage} />
+          <RibbonButton icon="key" tone="amber" label={w('changeKey')} onClick={() => setChanging(true)} disabled={!manage} />
         </RibbonGroup>
       </Ribbon>
       <StatusText>{x('title')}{l ? ` · ${x(l.status)}` : ''}</StatusText>

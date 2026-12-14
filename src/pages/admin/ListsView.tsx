@@ -17,6 +17,8 @@ import { useFieldsDialog } from '../FieldsDialog';
 import { DocTypesDialog } from '../documents/DocTypesDialog';
 import { PaymentTypesDialog } from '../payments/PaymentTypesDialog';
 import { useAdminText, type AdKey } from './text';
+import { useAuth } from '../../lib/auth';
+import { LIST_PERMISSIONS } from '../../lib/listPermissions';
 
 type Special = 'fields' | 'payment-types' | 'document-categories';
 const LISTS: { group: AdKey; items: { type: LookupType; label: AdKey; icon: IconName }[] }[] = [
@@ -56,7 +58,7 @@ const normalize = (s: string) => latinDigits(s).toLowerCase().replace(/ك/g, 'ک
 const missingEn = (e: LookupEntry) => !e.name_en || e.name_en.trim() === '';
 
 /**
- * Every lookup list in one place (lookups.manage): names in Kurdish and
+ * Every lookup list the user may change (one lists.* permission per list): names in Kurdish and
  * English, order, on/off. "Type English names" turns the English column into
  * text boxes, to fill in the names English reports need. Lists with more to
  * them (fields with specialisations, payment and document types) add new
@@ -69,7 +71,10 @@ export function ListsView({ nav }: { nav: ReactNode }) {
   const menu = useMenu();
   const queryClient = useQueryClient();
   const openFields = useFieldsDialog();
-  const [type, setType] = useState<LookupType>('cities');
+  const { can } = useAuth();
+  // Only the lists this user may change (LIST_PERMISSIONS).
+  const groups = LISTS.map((g) => ({ ...g, items: g.items.filter((i) => can(LIST_PERMISSIONS[i.type])) })).filter((g) => g.items.length > 0);
+  const [type, setType] = useState<LookupType>(() => (groups.flatMap((g) => g.items).find((i) => i.type === 'cities') ?? groups[0]?.items[0])?.type ?? 'cities');
   const [q, setQ] = useState('');
   const [onlyMissing, setOnlyMissing] = useState(false);
   const [showOff, setShowOff] = useState(false);
@@ -208,7 +213,7 @@ export function ListsView({ nav }: { nav: ReactNode }) {
 
       <Pane width={250}>
         {nav}
-        {LISTS.map((g) => (
+        {groups.map((g) => (
           <div key={g.group}>
             <PaneTitle>{a(g.group)}</PaneTitle>
             <div style={{ padding: '0 6px' }} className="col">

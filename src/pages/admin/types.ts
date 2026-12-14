@@ -26,7 +26,8 @@ export type Role = {
   users: number;
 };
 
-export type Permission = { name: string; group: string; label_ku: string; label_en: string };
+/** group: first part of the name (for "group.*"); area: the roles-screen heading it is shown under. */
+export type Permission = { name: string; group: string; area?: string; label_ku: string; label_en: string };
 
 export type ActivityRow = {
   id: number;

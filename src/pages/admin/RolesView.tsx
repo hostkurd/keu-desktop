@@ -15,16 +15,19 @@ import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
 import { useAdminText, type AdKey } from './text';
 import { grants, type Permission, type Role } from './types';
 
-/** How the permission list is shown: API groups gathered under a few headings. */
-const AREAS: { label: AdKey; icon: IconName; groups: string[] }[] = [
-  { label: 'pgEngineers', icon: 'users', groups: ['engineers'] },
-  { label: 'pgBureaus', icon: 'building', groups: ['bureaus'] },
-  { label: 'pgSupervision', icon: 'project', groups: ['supervision'] },
-  { label: 'pgPayments', icon: 'money', groups: ['payments'] },
-  { label: 'pgDocuments', icon: 'folder', groups: ['documents'] },
-  { label: 'pgReports', icon: 'chart', groups: ['reports'] },
-  { label: 'pgAdmin', icon: 'shield', groups: ['lookups', 'users', 'roles', 'activity'] },
+/** How the permission list is shown: each permission under its area (from the API; list permissions sit with the part of the app they belong to). */
+const AREAS: { key: string; label: AdKey; icon: IconName }[] = [
+  { key: 'engineers', label: 'pgEngineers', icon: 'users' },
+  { key: 'bureaus', label: 'pgBureaus', icon: 'building' },
+  { key: 'supervision', label: 'pgSupervision', icon: 'project' },
+  { key: 'payments', label: 'pgPayments', icon: 'money' },
+  { key: 'documents', label: 'pgDocuments', icon: 'folder' },
+  { key: 'reports', label: 'pgReports', icon: 'chart' },
+  { key: 'admin', label: 'pgAdmin', icon: 'shield' },
 ];
+const ADMIN_GROUPS = ['lookups', 'lists', 'users', 'roles', 'activity', 'license'];
+const areaOf = (p: Permission) => p.area ?? (ADMIN_GROUPS.includes(p.group) ? 'admin' : p.group);
+const inArea = (p: Permission, area: (typeof AREAS)[number]) => areaOf(p) === area.key;
 
 export function useRoles() {
   return useQuery({ queryKey: ['admin-roles'], queryFn: () => api.get<Single<Role[]>>('/roles').then((r) => r.data), staleTime: 60_000 });
@@ -41,7 +44,7 @@ export function PermissionSummary({ role, inline }: { role: Role; inline?: boole
   const all = usePermissions().data ?? [];
   if (role.permissions.includes('*')) return <div style={{ marginTop: 6 }}><Chip tone="head">{a('adEverything')}</Chip></div>;
   const parts = AREAS.map((area) => {
-    const names = all.filter((p) => area.groups.includes(p.group));
+    const names = all.filter((p) => inArea(p, area));
     const have = names.filter((p) => grants(role.permissions, p.name)).length;
     return { area, have, of: names.length };
   }).filter((p) => p.have > 0);
@@ -192,7 +195,7 @@ function RolePreview({ role, onEdit }: { role: Role; onEdit: () => void }) {
       <div style={{ padding: '8px 14px 18px', overflow: 'auto' }}>
         {role.permissions.includes('*') && <p className="muted small" style={{ margin: '6px 4px' }}>{a('adLockedHint')}</p>}
         {AREAS.map((area) => {
-          const items = all.filter((p) => area.groups.includes(p.group));
+          const items = all.filter((p) => inArea(p, area));
           const have = items.filter((p) => grants(role.permissions, p.name));
           return (
             <div key={area.label} style={{ padding: '8px 4px', borderBottom: '1px solid var(--line-2)' }}>
@@ -241,20 +244,30 @@ function RoleDialog({ role, copyOf, readOnly, maxLevel, onSaved, onClose }: {
   const disabled = readOnly || everything;
   const label = (p: Permission) => (lang === 'ku' ? p.label_ku : p.label_en);
 
-  const groupsOf = (area: (typeof AREAS)[number]) => area.groups.filter((g) => all.some((p) => p.group === g));
   /** Unticking one permission of a whole group ("payments.*") keeps the rest of the group by name. */
   const toggleOne = (p: Permission, on: boolean) => setPerms((now) => {
-    if (on) return [...now, p.name];
+    if (on) return compress([...now, p.name]);
     if (now.includes(`${p.group}.*`)) {
       const others = all.filter((x) => x.group === p.group && x.name !== p.name).map((x) => x.name);
       return [...now.filter((x) => x !== `${p.group}.*`), ...others];
     }
     return now.filter((x) => x !== p.name);
   });
+  /** A group held in full is saved as "group.*", so new permissions of that group come with it. */
+  const compress = (list: string[]) => {
+    let out = Array.from(new Set(list));
+    for (const g of new Set(all.map((p) => p.group))) {
+      const names = all.filter((p) => p.group === g).map((p) => p.name);
+      if (names.length > 1 && names.every((n) => out.includes(n) || out.includes(`${g}.*`))) out = [...out.filter((x) => !names.includes(x) && x !== `${g}.*`), `${g}.*`];
+    }
+    return out;
+  };
+  /** Ticks or unticks every permission of an area. A group that is only partly in the area ("lists.*") is split into names first. */
   const toggleArea = (area: (typeof AREAS)[number], on: boolean) => setPerms((now) => {
-    const groups = groupsOf(area);
-    const rest = now.filter((x) => !groups.some((g) => x === `${g}.*` || x.startsWith(`${g}.`)));
-    return on ? [...rest, ...groups.map((g) => (all.filter((p) => p.group === g).length > 1 ? `${g}.*` : all.find((p) => p.group === g)!.name))] : rest;
+    const names = all.filter((p) => inArea(p, area)).map((p) => p.name);
+    const expanded = now.flatMap((x) => (x.endsWith('.*') ? all.filter((p) => p.group === x.slice(0, -2)).map((p) => p.name) : [x]));
+    const rest = expanded.filter((x) => !names.includes(x));
+    return compress(on ? [...rest, ...names] : rest);
   });
 
   const save = async () => {
@@ -307,7 +320,7 @@ function RoleDialog({ role, copyOf, readOnly, maxLevel, onSaved, onClose }: {
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 10 }}>
         {AREAS.map((area) => {
-          const items = all.filter((p) => area.groups.includes(p.group));
+          const items = all.filter((p) => inArea(p, area));
           const on = items.filter((p) => everything || grants(perms, p.name)).length;
           return (
             <section key={area.label} className="card" style={{ padding: '8px 12px 10px' }}>
