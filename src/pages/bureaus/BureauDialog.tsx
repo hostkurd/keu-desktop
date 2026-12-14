@@ -272,7 +272,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
           <>
             {FORM_SECTIONS.map((s) => {
               const n = errorsIn(s.key);
-              const warn = (s.key === 'owner' && ownerMissing) || (s.key === 'fields' && !!b?.fields.some((f) => f.heads.length === 0));
+              const warn = (s.key === 'owner' && ownerMissing) || (s.key === 'fields' && !!b?.needs_head && b.fields.some((f) => f.heads.length === 0));
               return (
                 <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)}
                   count={n > 0 ? <Chip tone="bad">{n}</Chip> : warn ? <Icon name="alert" size={14} className="c-amber" /> : s.key === 'fields' && values.fields.length > 0 ? <span className="muted small">{values.fields.length}</span> : undefined} />
@@ -356,7 +356,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
                     <div key={row.field_id} className="field-row on">
                       <span className="field-name"><Icon name="grad" size={16} className="c-blue" />{lookups.label('fields', row.field_id)}</span>
                       <span className="muted small" style={{ whiteSpace: 'nowrap' }}>{members.data ? `${number(n)} ${t('membersInField')}` : ''}</span>
-                      <span className="field-head grow">{saved ? <FieldHeads field={saved} /> : <span className="muted small">{t('saveFieldFirst')}</span>}</span>
+                      <span className="field-head grow">{saved ? <FieldHeads field={saved} optional={!b?.needs_head} /> : <span className="muted small">{t('saveFieldFirst')}</span>}</span>
                       {saved && can('bureaus.members') && (
                         <Button icon="crown" onClick={() => setChoosingHead(row.field_id)}>{saved.heads.length ? t('changeHead') : t('chooseHead')}</Button>
                       )}

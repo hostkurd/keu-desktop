@@ -84,7 +84,8 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
     return w;
   };
   const attention = current.filter((m) => warnings(m).length > 0);
-  const headless = (b?.fields ?? []).filter((f) => f.heads.length === 0);
+  // Only bureau types that need a Head of Department (Consultant) warn about a field without one.
+  const headless = b?.needs_head ? b.fields.filter((f) => f.heads.length === 0) : [];
   const attentionCount = attention.length + headless.length;
   const others = current.filter((m) => m.engineer?.field_id == null || !fieldIds.includes(m.engineer.field_id));
 
@@ -183,8 +184,9 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
           current.filter((m) => m.engineer?.field_id === f.field_id).length,
           view.kind === 'field' && view.id === f.field_id, () => setView({ kind: 'field', id: f.field_id }),
           f.heads.length === 1 ? <><Icon name="crown" size={11} className="c-amber" /> {f.heads[0].full_name}</>
+            : f.heads.length === 0 && !b?.needs_head ? <span className="muted">{t('noHead')}</span>
             : <span className="c-amber">{f.heads.length > 1 ? t('warnTwoHeads') : t('noHead')}</span>,
-          f.heads.length === 1 ? undefined : 'c-amber',
+          f.heads.length === 1 || (f.heads.length === 0 && !b?.needs_head) ? undefined : 'c-amber',
         ))}
         {others.length > 0 && nav('other', 'alert', t('otherFields'), others.length, view.kind === 'other', () => setView({ kind: 'other' }), t('otherFieldsHint'), 'c-amber')}
       </nav>
@@ -214,7 +216,7 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
                 <Icon name="grad" size={18} className="c-blue" />
                 <b>{lookups.label('fields', fieldRow.field_id)}</b>
                 <span className="grow" />
-                <FieldHeads field={fieldRow} />
+                <FieldHeads field={fieldRow} optional={!b?.needs_head} />
                 <Button icon="crown" disabled={!manage} onClick={() => setChoosingHead(fieldRow.field_id)}>{fieldRow.heads.length ? t('changeHead') : t('chooseHead')}</Button>
               </div>
             )}

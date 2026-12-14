@@ -33,9 +33,10 @@ export function HeadChip({ label }: { label?: string }) {
 }
 
 /** The Head of Department of one bureau field, from its current members. Old data can have two. */
-export function FieldHeads({ field }: { field: BureauField }) {
+export function FieldHeads({ field, optional }: { field: BureauField; /** The bureau type needs no head (Engineering): no warning when there is none. */ optional?: boolean }) {
   const { t } = useI18n();
   const heads = field.heads ?? [];
+  if (heads.length === 0 && optional) return <span className="muted small">{t('noHead')}</span>;
   if (heads.length === 0) return <span className="row c-amber" style={{ gap: 6 }}><Icon name="alert" size={14} />{t('noHead')}</span>;
   if (heads.length === 1) return <><HeadChip /><b>{heads[0].full_name}</b><span className="muted ltr small">KEU {heads[0].keu_id}</span></>;
   return (

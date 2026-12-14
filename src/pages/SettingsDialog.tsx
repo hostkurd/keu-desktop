@@ -8,15 +8,13 @@ import { Button, Checkbox, Chip, Segmented, SelectField, TextField } from '../ui
 import { type IconName } from '../ui/Icon';
 import { Avatar, NavItem } from '../ui/layout';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
-import { APP_VERSION } from '../version';
 
-export type Section = 'general' | 'files' | 'connection' | 'account' | 'about';
+export type Section = 'general' | 'files' | 'connection' | 'account';
 const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key }[] = [
   { key: 'general', label: 'general', icon: 'gear', hint: 'settingsGeneralHint' },
   { key: 'files', label: 'dmFilesSettings', icon: 'scanner', hint: 'dmFilesSettingsHint' },
   { key: 'connection', label: 'connection', icon: 'link', hint: 'settingsConnectionHint' },
   { key: 'account', label: 'myAccount', icon: 'user', hint: 'settingsAccountHint' },
-  { key: 'about', label: 'about', icon: 'alert', hint: 'settingsAboutHint' },
 ];
 
 type Open = (section?: Section) => void;
@@ -60,7 +58,6 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
         {section === 'files' && <FilesSettings />}
         {section === 'connection' && <Connection />}
         {section === 'account' && <Account />}
-        {section === 'about' && <About />}
       </SideLayout>
     </Dialog>
   );
@@ -244,23 +241,5 @@ function Account() {
       )}
       <p className="muted small" style={{ margin: '14px 0 0' }}>{t('passwordByAdmin')}</p>
     </>
-  );
-}
-
-function About() {
-  const { t } = useI18n();
-  return (
-    <div className="row" style={{ gap: 18, alignItems: 'flex-start' }}>
-      <img src="/logo.svg" alt="" style={{ width: 150, height: 78, objectFit: 'contain', border: '1px solid var(--line-2)', borderRadius: 10, padding: 6 }} />
-      <div className="col" style={{ gap: 6 }}>
-        <b style={{ fontSize: 16 }}>یەکێتی ئەندازیارانی کوردستان</b>
-        <span className="muted ltr" style={{ textAlign: 'start' }}>Kurdistan Engineers Union</span>
-        <span>{t('appAbout')}</span>
-        <span className="row" style={{ gap: 6, marginTop: 6 }}>
-          <Chip tone="info"><span className="ltr">v{APP_VERSION}</span></Chip>
-          <Chip><span className="ltr">{serverUrl()}</span></Chip>
-        </span>
-      </div>
-    </div>
   );
 }

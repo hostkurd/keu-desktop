@@ -93,7 +93,7 @@ type Payment = {
 };
 type Bureau = {
   id: number; keu_id: number; name: string; owner_name: string | null; owner: { keu_id: number; full_name: string } | null;
-  type_id: number | null; status_id: number | null; branch_id: number | null; phone: string | null; fields: number[]; fields_without_head: number[];
+  type_id: number | null; status_id: number | null; branch_id: number | null; phone: string | null; fields: number[]; fields_without_head: number[]; needs_head?: boolean;
 };
 type EngineerRow = {
   id: number; keu_id: number; full_name: string; gender: number | null; phone: string | null; branch_id: number | null; field_id: number | null;
@@ -412,7 +412,7 @@ export function catalog(c: Ctx): ReportGroup[] {
               {
                 kind: 'table', title: c.w('بوارەکان و سەرۆکی پسپۆری', 'Fields and Head of Department'),
                 columns: [{ label: c.w('بوار', 'Field'), width: '35%' }, { label: c.w('سەرۆکی پسپۆری', 'Head of Department') }],
-                rows: b.fields.map((f) => [c.label('fields', f.field_id), headName(f) || { v: c.w('دیاری نەکراوە', 'Missing'), tone: 'bad' }]),
+                rows: b.fields.map((f) => [c.label('fields', f.field_id), headName(f) || (b.needs_head ? { v: c.w('دیاری نەکراوە', 'Missing'), tone: 'bad' } : '—')]),
                 empty: c.w('هیچ بوارێک نییە', 'No fields'),
               },
             ];
