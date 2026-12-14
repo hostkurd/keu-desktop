@@ -291,7 +291,9 @@ html[dir=rtl] .login-top { padding: 0 0 0 14px; }
 .login-wctl button { width: 46px; height: 40px; border: none; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }
 .login-wctl button:hover { background: var(--soft); color: var(--text); }
 .login-wctl button.close:hover { background: #c42b1c; color: #fff; }
-.login-form { width: 340px; margin: auto; display: flex; flex-direction: column; gap: 14px; user-select: text; }
+/* The form area scrolls when a tall form (computer activation with an error) does not fit the small window. */
+.login-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 4px 0 12px; }
+.login-form { width: 340px; margin: auto; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; user-select: text; }
 .login-form h1 { margin: 0 0 4px; font-size: 22px; }
 .login-form p { margin: 0; font-size: 13px; }
 .login-input { position: relative; display: block; }

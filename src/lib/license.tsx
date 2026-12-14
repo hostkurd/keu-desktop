@@ -310,7 +310,7 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
   const facts: [string, string][] = device ? [[w('pcName'), device.name], [w('pcUser'), device.user], [w('pcOs'), device.os], [w('pcApp'), device.app_version]] : [];
   const ready = withKey ? value.trim().length >= 8 : value.replace('-', '').length === 8;
   return (
-    <form className="login-form" style={{ width: 400, gap: 12 }} onSubmit={submit}>
+    <form className="login-form" style={{ width: 400, gap: 10 }} onSubmit={submit}>
       <div className="row" style={{ gap: 12 }}>
         <span style={{ width: 46, height: 46, borderRadius: 12, background: '#e7f0fb', color: '#0b5cad', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
           <Icon name="monitor" size={24} />
@@ -323,7 +323,7 @@ export function ComputerActivate({ license, onDone, error: forced }: { license: 
       <p className="muted" style={{ margin: 0 }}>{withKey ? w('pcFirst') : w('pcHint')}</p>
       <div style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '10px 12px', fontSize: 12.5 }}>
         <div className="row" style={{ gap: 6, fontWeight: 600, marginBottom: 6 }}><Icon name="monitor" size={14} className="c-blue" />{w('pcThis')}</div>
-        <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr)', gap: '5px 10px' }}>
+        <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr)', gap: '3px 10px' }}>
           {facts.map(([k, v]) => (
             <div key={k} style={{ display: 'contents' }}>
               <dt className="muted">{k}</dt>

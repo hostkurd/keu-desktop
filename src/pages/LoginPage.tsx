@@ -110,6 +110,7 @@ export function LoginPage() {
           )}
         </div>
 
+        <div className="login-body">
         {license.data && license.data.status !== 'missing' && !license.data.usable ? <LicenseStopped license={license.data} checking={checking} onCheck={() => void recheck()} />
           : license.data?.enabled && license.data.device?.status === 'blocked' ? <ComputerBlocked license={license.data} checking={checking} onCheck={() => void recheck()} />
           : license.data?.enabled && license.data.device?.status === 'pending' ? <ComputerPending license={license.data} onCheck={pendingCheck} onCancel={() => void cancelRequest()} />
@@ -164,6 +165,7 @@ export function LoginPage() {
           <Button type="submit" variant="primary" size="lg" busy={busy}>{t('signIn')}</Button>
         </form>
         )}
+        </div>
 
         <div className="login-server">
           <span className="dot" />

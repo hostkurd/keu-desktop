@@ -4,7 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { inTauri } from './api';
 
 /** Window sizes: a small fixed window for signing in, the full app window after. */
-const LOGIN = { width: 880, height: 540 };
+const LOGIN = { width: 880, height: 600 };
 const APP = { width: 1366, height: 820, minWidth: 1100, minHeight: 680 };
 
 let shown = false;
