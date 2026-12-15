@@ -171,6 +171,17 @@ export function Chip({ tone = 'mute', children, title }: { tone?: 'ok' | 'warn' 
   return <span className={`chip ${tone}`} title={title}>{children}</span>;
 }
 
+/** A form or section still loading its data: a centred spinner and "Loading…" (Khalat, 2026-12-15:
+ *  the window opens at once and says it is loading, never a blank or frozen-looking form). */
+export function LoadingPanel({ text }: { text: ReactNode }) {
+  return (
+    <div className="loading-panel" role="status" aria-live="polite">
+      <span className="spinner" style={{ width: 32, height: 32, borderWidth: 3 }} />
+      <span>{text}</span>
+    </div>
+  );
+}
+
 export function Spinner({ size = 18 }: { size?: number }) {
   return <span className="spinner" style={{ width: size, height: size }} role="status" />;
 }

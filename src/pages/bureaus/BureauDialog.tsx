@@ -7,7 +7,7 @@ import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
 import { fieldError } from '../../lib/errors';
 import type { Bureau, BureauMember, EngineerRef } from '../../lib/types';
-import { Button, Chip, Spinner, TextArea, TextField } from '../../ui/controls';
+import { LoadingPanel, Button, Chip, TextArea, TextField } from '../../ui/controls';
 import { EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
@@ -291,7 +291,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
         }
       >
         {loading ? (
-          <div className="empty"><Spinner size={24} /></div>
+          <LoadingPanel text={t('loading')} />
         ) : bureau.error ? (
           <div className="empty">{bureau.error.message}</div>
         ) : recordSection ? (

@@ -9,7 +9,7 @@ import { useSettings } from '../../lib/settings';
 import { fieldError } from '../../lib/errors';
 import type { Engineer, EngineerRow, Payment } from '../../lib/types';
 import { rememberEngineer } from '../../lib/recent';
-import { Button, Checkbox, Chip, DateField, Empty, Segmented, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
+import { LoadingPanel, Button, Checkbox, Chip, DateField, Empty, Segmented, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
@@ -301,7 +301,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
         }
       >
         {loading ? (
-          <div className="empty"><Spinner size={24} /></div>
+          <LoadingPanel text={t('loading')} />
         ) : engineer.error ? (
           <div className="empty">{engineer.error.message}</div>
         ) : section === 'documents' && e ? (

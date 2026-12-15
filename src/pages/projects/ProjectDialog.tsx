@@ -7,7 +7,7 @@ import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
 import { fieldError } from '../../lib/errors';
 import type { BureauRef, EngineerRef, Payment, Project, ProjectStaff } from '../../lib/types';
-import { Button, Chip, DateField, Empty, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
+import { LoadingPanel, Button, Chip, DateField, Empty, SelectField, TextArea, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -237,7 +237,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
           </>
         }
       >
-        {loading ? <div className="empty"><Spinner size={24} /></div> : project.error ? <div className="empty">{project.error.message}</div> : recordSection ? (
+        {loading ? <LoadingPanel text={t('loading')} /> : project.error ? <div className="empty">{project.error.message}</div> : recordSection ? (
           <>
             <SectionTitle icon={recordSection.icon} title={t(recordSection.label)} hint={t(recordSection.hint)} />
             {section === 'staff' && p && <ProjectStaffList project={p} />}
