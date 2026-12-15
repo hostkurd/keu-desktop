@@ -7,6 +7,7 @@ import { Dialog, useHost } from '../../ui/popups';
 import { defaults, type Values } from './defs';
 import { findReport, missing, ReportFilters, useCatalog, useMeta, useReportCtx, useReportDoc, useReportOutput } from './common';
 import { pageSize, ReportPages, type PageSetup } from './Pages';
+import { gridDef, isGridKey } from './gridReport';
 
 type Open = (key: string, values?: Values) => void;
 type Fit = 'width' | 'page' | null;
@@ -63,7 +64,8 @@ export function ReportViewerProvider({ children }: { children: ReactNode }) {
  */
 export function ReportViewer({ reportKey, initial, onClose }: { reportKey: string; initial?: Values; onClose: () => void }) {
   const ctx = useReportCtx();
-  const def = findReport(useCatalog(ctx), reportKey);
+  const catalog = useCatalog(ctx);
+  const def = isGridKey(reportKey) ? gridDef(reportKey) : findReport(catalog, reportKey);
   const L = (x: { ku: string; en: string }) => ctx.w(x.ku, x.en);
   if (!def) return null;
   return (
@@ -77,7 +79,8 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
   const ctx = useReportCtx();
   const { number, dir } = useI18n();
   const { win } = useHost();
-  const def = findReport(useCatalog(ctx), reportKey)!;
+  const catalog = useCatalog(ctx);
+  const [def] = useState(() => (isGridKey(reportKey) ? gridDef(reportKey) : findReport(catalog, reportKey))!);
   const meta = useMeta();
   const out = useReportOutput();
   const [values, setValues] = useState<Values>(() => defaults(def, initial));
@@ -134,6 +137,16 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
   };
 
   useEffect(() => { setHit(0); }, [find, doc]);
+
+  // Opened with auto (the PDF or Print button of a list): save or print once the pages are drawn.
+  const auto = useRef(initial?.auto ?? '');
+  useEffect(() => {
+    if (!auto.current || !doc || loading || pages === 0) return;
+    const what = auto.current;
+    auto.current = '';
+    const id = win.setTimeout(() => { if (what === 'pdf') void out.pdf(pagesRef.current, doc); else if (what === 'print') void out.print(pagesRef.current, setup); }, 150);
+    return () => win.clearTimeout(id);
+  }, [doc, loading, pages]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const show = () => { setRun((r) => r + 1); };
   const zoomTo = (z: number) => { setFit(null); setZoom(Math.max(ZMIN, Math.min(ZMAX, Math.round(z)))); };
@@ -230,9 +243,11 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
           </div>
         </RibbonGroup>
 
-        <RibbonGroup label={t('ڕاپۆرت', 'Report')}>
-          <RibbonButton icon="filter" label={t('فلتەرەکان', 'Filters')} pressed={showParams} onClick={() => setShowParams(!showParams)} />
-        </RibbonGroup>
+        {def.filters.length > 0 && (
+          <RibbonGroup label={t('ڕاپۆرت', 'Report')}>
+            <RibbonButton icon="filter" label={t('فلتەرەکان', 'Filters')} pressed={showParams} onClick={() => setShowParams(!showParams)} />
+          </RibbonGroup>
+        )}
       </div>
 
       <div className="rv-main">
@@ -247,7 +262,7 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
             </div>
           )}
         </div>
-        {showParams && (
+        {showParams && def.filters.length > 0 && (
           <aside className="rv-params">
             <div className="pane-title"><span className="grow">{L(def.name)}</span></div>
             <p className="muted small" style={{ margin: '0 12px 8px' }}>{L(def.hint)}</p>

@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Query, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { openSavedFile, saveCsv, showSavedFile } from '../../lib/csv';
 import { useI18n } from '../../lib/i18n';
 import { usePayments } from '../payments/PaymentDialog';
 import { useLookups } from '../../lib/lookups';
@@ -21,10 +20,11 @@ import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '..
 import { StatusText } from '../../shell/StatusText';
 import { Button, Chip, SearchBox, Segmented, Spinner } from '../../ui/controls';
 import { LookupPicker } from '../../ui/LookupPicker';
-import { DataTable, type Column } from '../../ui/DataTable';
+import { DataTable, useGrid, type Column } from '../../ui/DataTable';
+import { useGridExport } from '../../ui/gridExport';
 import { Icon } from '../../ui/Icon';
 import { Avatar, NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
-import { Dialog, Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
+import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { Highlight } from '../../ui/Highlight';
 import { FileManagerDialog } from '../documents/FileManager';
 import { SEARCH_SCOPES, exactKeu, searchParams, type SearchScope } from '../../lib/search';
@@ -43,7 +43,7 @@ export function EngineersPage() {
   const fees = useFees();
   const [history, setHistory] = useState<EngineerRow | null>(null);
   const [docsFor, setDocsFor] = useState<EngineerRow | null>(null);
-  const { t, number } = useI18n();
+  const { t, number, lang } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
   const { open } = useDocs();
@@ -70,7 +70,6 @@ export function EngineersPage() {
   const [showFilters, setShowFilters] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
   const [deleting, setDeleting] = useState<EngineerRow | null>(null);
-  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
@@ -89,9 +88,15 @@ export function EngineersPage() {
     'filter[gender]': filters.gender,
   }), [debouncedQ, scope, sort, view, filters]);
 
+  // Grouped: the whole filtered list in one request (as Excel does), otherwise one page.
+  const [grouped, setGrouped] = useState(false);
   const list = useQuery({
-    queryKey: ['engineers', query, page],
-    queryFn: () => api.get<Page<EngineerRow>>('/engineers', { ...query, page, per_page: PER_PAGE }),
+    queryKey: ['engineers', query, grouped ? 'all' : page],
+    queryFn: async (): Promise<Page<EngineerRow>> => {
+      if (!grouped) return api.get<Page<EngineerRow>>('/engineers', { ...query, page, per_page: PER_PAGE });
+      const r = await api.get<{ data: EngineerRow[]; meta: { total: number } }>('/engineers/export', query);
+      return { data: r.data, meta: { page: 1, per_page: r.data.length, total: r.meta.total, last_page: 1 } } as Page<EngineerRow>;
+    },
     placeholderData: keepPreviousData,
   });
   const rows = list.data?.data ?? [];
@@ -112,50 +117,36 @@ export function EngineersPage() {
   const status = (e: EngineerRow) =>
     e.deceased ? <Chip tone="mute">{t('deceased')}</Chip> : e.blacklisted ? <Chip tone="bad">{t('blacklisted')}</Chip> : <Chip tone="ok">{t('active')}</Chip>;
 
-  const columns: Column<EngineerRow>[] = [
-    { key: 'keu', label: t('keuId'), width: '9%', sort: 'keu_id', bold: true, render: (e) => e.keu_id },
-    { key: 'name', label: t('fullName'), width: '27%', sort: 'full_name', render: (e) => <span className="row"><Avatar name={e.full_name} size={26} /><span><Highlight text={e.full_name} q={scope === 'all' || scope === 'name' ? debouncedQ : ''} />{e === exactRow && <span className="exact-tag">{t('searchExactKeu')}</span>}</span></span> },
-    { key: 'rank', label: t('rank'), width: '14%', render: (e) => lookups.label('engineer-ranks', e.rank_id) },
-    { key: 'branch', label: t('branch'), width: '11%', render: (e) => lookups.label('branches', e.branch_id) },
-    { key: 'field', label: t('field'), width: '14%', render: (e) => lookups.label('fields', e.field_id) },
-    { key: 'phone', label: t('phone'), width: '13%', ltr: true, render: (e) => <Highlight text={e.phone} q={scope === 'all' || scope === 'phone' ? debouncedQ.replace(/\s+/g, '') : ''} /> },
-    { key: 'status', label: t('status'), width: '12%', render: status },
+  const statusText = (e: EngineerRow) => (e.deceased ? t('deceased') : e.blacklisted ? t('blacklisted') : t('active'));
+  const allColumns: Column<EngineerRow>[] = [
+    { key: 'keu', label: t('keuId'), width: '9%', sort: 'keu_id', bold: true, text: (e) => e.keu_id, render: (e) => e.keu_id },
+    { key: 'name', label: t('fullName'), width: '27%', sort: 'full_name', text: (e) => e.full_name, render: (e) => <span className="row"><Avatar name={e.full_name} size={26} /><span><Highlight text={e.full_name} q={scope === 'all' || scope === 'name' ? debouncedQ : ''} />{e === exactRow && <span className="exact-tag">{t('searchExactKeu')}</span>}</span></span> },
+    { key: 'rank', label: t('rank'), width: '14%', groupable: true, text: (e) => lookups.label('engineer-ranks', e.rank_id), render: (e) => lookups.label('engineer-ranks', e.rank_id) },
+    { key: 'branch', label: t('branch'), width: '11%', groupable: true, text: (e) => lookups.label('branches', e.branch_id), render: (e) => lookups.label('branches', e.branch_id) },
+    { key: 'field', label: t('field'), width: '14%', groupable: true, text: (e) => lookups.label('fields', e.field_id), render: (e) => lookups.label('fields', e.field_id) },
+    { key: 'subField', label: t('subField'), width: '12%', groupable: true, hidden: true, text: (e) => lookups.label('fields', e.sub_field_id), render: (e) => lookups.label('fields', e.sub_field_id) },
+    { key: 'gender', label: t('gender'), width: '8%', groupable: true, hidden: true, text: (e) => (e.gender === 1 ? t('male') : e.gender === 2 ? t('female') : ''), render: (e) => (e.gender === 1 ? t('male') : e.gender === 2 ? t('female') : '') },
+    { key: 'phone', label: t('phone'), width: '13%', ltr: true, text: (e) => e.phone ?? '', render: (e) => <Highlight text={e.phone} q={scope === 'all' || scope === 'phone' ? debouncedQ.replace(/\s+/g, '') : ''} /> },
+    { key: 'status', label: t('status'), width: '12%', groupable: true, text: statusText, render: status },
   ];
+  const grid = useGrid('engineers', allColumns);
+  useEffect(() => setGrouped(grid.grouped), [grid.grouped]);
+  const columns = grid.columns;
 
   const openRow = (e: EngineerRow) => openEngineer(e.id);
   const chosen = current;
 
-  /** Rows above this ask first: big exports take a while and make a large file. */
-  const EXPORT_WARN = 1000;
-  const [confirmExport, setConfirmExport] = useState(false);
-  const [saved, setSaved] = useState<{ path: string; rows: number } | null>(null);
-  const after = (action: (p: string) => Promise<unknown>) => () => {
-    if (!saved) return;
-    action(saved.path).catch(() => toast(t('error'), 'bad'));
-    setSaved(null);
-  };
-  const askExport = () => (total > EXPORT_WARN ? setConfirmExport(true) : void exportCsv());
-
-  const exportCsv = async () => {
-    setConfirmExport(false);
-    setExporting(true);
-    try {
-      // One request for the whole filtered list (the API caps it at 50,000 rows).
-      const r = await api.get<{ data: EngineerRow[]; meta: { total: number; limit: number } }>('/engineers/export', query);
-      const all = r.data;
-      const path = await saveCsv(`engineers-${new Date().toISOString().slice(0, 10)}.csv`, t('csvFilter'),
-        [t('keuId'), t('fullName'), t('rank'), t('branch'), t('field'), t('phone'), t('status')],
-        all.map((e) => [e.keu_id, e.full_name, lookups.label('engineer-ranks', e.rank_id), lookups.label('branches', e.branch_id), lookups.label('fields', e.field_id), e.phone, e.deceased ? t('deceased') : e.blacklisted ? t('blacklisted') : t('active')]));
-      if (path === null) return; // cancelled in the Save dialog
-      if (path) setSaved({ path, rows: all.length });
-      else toast(`${number(all.length)} ${t('rowsExported')}`);
-    } catch (e) {
-      const why = e instanceof ApiError ? e.message : typeof e === 'string' ? e : '';
-      toast(why ? `${t('exportFailed')}: ${why}` : t('exportFailed'), 'bad');
-    } finally {
-      setExporting(false);
-    }
-  };
+  const exporter = useGridExport<EngineerRow>();
+  const viewLabel: Record<View, string> = { living: t('livingEngineers'), all: t('allEngineers'), deceased: t('deceased'), blacklisted: t('blacklisted') };
+  /** Every row of the list as filtered now (one request, the API stops at 50,000), for Excel and PDF. */
+  const source = () => ({
+    title: `${t('engineers')} · ${viewLabel[view]}`,
+    fileName: lang === 'en' ? 'engineers' : 'ئەندازیاران',
+    subtitle: [debouncedQ && `${t('search')}: ${debouncedQ}`, ...chips.map((c) => c.text)].filter(Boolean).join(' · '),
+    grid,
+    total,
+    rows: async () => (grid.grouped ? rows : (await api.get<{ data: EngineerRow[] }>('/engineers/export', query)).data),
+  });
 
   const remove = async () => {
     if (!deleting) return;
@@ -191,6 +182,7 @@ export function EngineersPage() {
   useShortcut(keys.plain('F5'), () => void list.refetch());
   useShortcut(keys.plain('F2'), () => chosen && openRow(chosen), !!chosen);
   useShortcut(keys.ctrl('f'), () => { searchRef.current?.focus(); searchRef.current?.select(); });
+  useShortcut(keys.ctrl('p'), () => exporter.print(source()));
   useShortcut(keys.plain('Delete'), () => chosen && setDeleting(chosen), can('engineers.delete') && !!chosen);
   useShortcut((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString() && (document.activeElement?.tagName === 'TABLE'), () => {
     if (chosen) { void copyText(String(chosen.keu_id)); toast(t('copied')); }
@@ -224,7 +216,11 @@ export function EngineersPage() {
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
           <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => void list.refetch()} shortcut="F5" />
-          <RibbonButton icon="excel" tone="green" label={exporting ? t('loading') : t('rbExport')} onClick={askExport} disabled={exporting} />
+        </RibbonGroup>
+        <RibbonGroup label={t('exportGroup')}>
+          <RibbonButton icon="excel" tone="green" label={exporter.busy === 'excel' ? t('loading') : t('rbExcel')} onClick={() => exporter.excel(source())} disabled={!!exporter.busy || total === 0} />
+          <RibbonButton icon="pdf" tone="red" label={exporter.busy === 'pdf' ? t('loading') : t('rbPdf')} onClick={() => exporter.pdf(source())} disabled={!!exporter.busy || total === 0} />
+          <RibbonButton icon="print" tone="blue" label={t('rbPrintList')} onClick={() => exporter.print(source())} disabled={!!exporter.busy || total === 0} shortcut="Ctrl+P" />
         </RibbonGroup>
         <RibbonGroup label={t('view')}>
           <RibbonColumn>
@@ -287,10 +283,13 @@ export function EngineersPage() {
           <span className="grow" />
           {list.isFetching && <Spinner size={16} />}
           <span className="muted small">{number(total)} {t('results')}</span>
-          <Button size="sm" icon="excel" onClick={askExport} busy={exporting}>Excel</Button>
+          <Button size="sm" icon="excel" onClick={() => exporter.excel(source())} busy={exporter.busy === 'excel'} disabled={total === 0}>Excel</Button>
+          <Button size="sm" icon="pdf" onClick={() => exporter.pdf(source())} busy={exporter.busy === 'pdf'} disabled={total === 0}>PDF</Button>
         </Toolbar>
         <DataTable
           label={t('engineers')}
+          grid={grid}
+          total={total}
           columns={columns}
           rows={rows}
           rowKey={(e) => e.id}
@@ -305,7 +304,7 @@ export function EngineersPage() {
           dim={(e) => e.deceased}
           empty={t('noResults')}
         />
-        <Pager page={page} lastPage={list.data?.meta.last_page ?? 1} perPage={PER_PAGE} total={total} onPage={setPage} />
+        {!grid.grouped && <Pager page={page} lastPage={list.data?.meta.last_page ?? 1} perPage={PER_PAGE} total={total} onPage={setPage} />}
       </div>
 
       {showPreview && (
@@ -317,31 +316,7 @@ export function EngineersPage() {
       {docsFor && <FileManagerDialog owner={{ owner: 'engineer', id: docsFor.id, name: docsFor.full_name, no: docsFor.keu_id }} onClose={() => setDocsFor(null)} />}
       {history && <BureauHistoryDialog engineerId={history.id} engineer={history} onClose={() => setHistory(null)} />}
       <Menu state={menu.state} onClose={menu.close} />
-      {confirmExport && (
-        <Dialog
-          title={t('exportLarge')}
-          icon="excel"
-          iconTone="green"
-          width={460}
-          onClose={() => setConfirmExport(false)}
-          footer={<><span className="grow" /><Button onClick={() => setConfirmExport(false)}>{t('cancel')}</Button><Button variant="primary" icon="excel" onClick={() => void exportCsv()}>{t('exportAnyway')}</Button></>}
-        >
-          <p style={{ margin: 0 }}>{t('exportLargeBody').replace('{n}', number(total))}</p>
-        </Dialog>
-      )}
-      {saved && (
-        <Dialog
-          title={t('exportSaved')}
-          icon="excel"
-          iconTone="green"
-          width={500}
-          onClose={() => setSaved(null)}
-          footer={<><Button onClick={after(showSavedFile)}>{t('showInFolder')}</Button><span className="grow" /><Button onClick={() => setSaved(null)}>{t('close')}</Button><Button variant="primary" icon="excel" onClick={after(openSavedFile)}>{t('openFile')}</Button></>}
-        >
-          <p style={{ margin: 0 }}>{number(saved.rows)} {t('rowsExported')}.</p>
-          <p className="muted small ltr" dir="ltr" style={{ margin: '8px 0 0', wordBreak: 'break-all' }}>{saved.path}</p>
-        </Dialog>
-      )}
+      {exporter.element}
       {deleting && (
         <MessageBox kind="warning" title={t('deleteEngineer')} onClose={() => setDeleting(null)}
           buttons={[{ label: t('delete'), onClick: remove, primary: true }, { label: t('cancel'), onClick: () => setDeleting(null), focus: true }]}>
