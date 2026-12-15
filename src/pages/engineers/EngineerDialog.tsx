@@ -9,7 +9,7 @@ import { useSettings } from '../../lib/settings';
 import { fieldError } from '../../lib/errors';
 import type { Engineer, EngineerRow, Payment } from '../../lib/types';
 import { rememberEngineer } from '../../lib/recent';
-import { LoadingPanel, Button, Checkbox, Chip, DateField, Empty, Segmented, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
+import { Button, Checkbox, Chip, DateField, Empty, Segmented, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
@@ -300,9 +300,10 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
           </>
         }
       >
-        {loading ? (
-          <LoadingPanel text={t('loading')} />
-        ) : engineer.error ? (
+        {loading && <div className="form-loading" role="status"><span className="spinner" style={{ width: 14, height: 14 }} />{t('loading')}</div>}
+        {/* The form shows at once, locked, and fills in when the record arrives (Khalat, 2026-12-15). */}
+        <fieldset className="form-fieldset" disabled={loading}>
+        {engineer.error ? (
           <div className="empty">{engineer.error.message}</div>
         ) : section === 'documents' && e ? (
           <>
@@ -417,6 +418,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
             </div>
           </>
         )}
+        </fieldset>
       </SideLayout>
 
       {confirm === 'close' && (

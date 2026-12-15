@@ -7,7 +7,7 @@ import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
 import { fieldError } from '../../lib/errors';
 import type { BureauRef, EngineerRef, Payment, Project, ProjectStaff } from '../../lib/types';
-import { LoadingPanel, Button, Chip, DateField, Empty, SelectField, TextArea, TextField } from '../../ui/controls';
+import { Button, Chip, DateField, Empty, SelectField, TextArea, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -237,7 +237,10 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
           </>
         }
       >
-        {loading ? <LoadingPanel text={t('loading')} /> : project.error ? <div className="empty">{project.error.message}</div> : recordSection ? (
+        {loading && <div className="form-loading" role="status"><span className="spinner" style={{ width: 14, height: 14 }} />{t('loading')}</div>}
+        {/* The form shows at once, locked, and fills in when the record arrives (Khalat, 2026-12-15). */}
+        <fieldset className="form-fieldset" disabled={loading}>
+        {project.error ? <div className="empty">{project.error.message}</div> : recordSection ? (
           <>
             <SectionTitle icon={recordSection.icon} title={t(recordSection.label)} hint={t(recordSection.hint)} />
             {section === 'staff' && p && <ProjectStaffList project={p} />}
@@ -290,6 +293,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
             )}
           </>
         )}
+        </fieldset>
       </SideLayout>
       {confirm === 'close' && (
         <MessageBox kind="warning" title={t('unsavedTitle')} onClose={() => setConfirm(null)}
