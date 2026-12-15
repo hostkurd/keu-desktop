@@ -116,9 +116,9 @@ function loaded(win: Window): Promise<boolean> {
 }
 
 /** Ask the desktop app to do something with a dialog window (title bar buttons, size, focus). */
-export function windowDo(label: string, action: 'minimize' | 'maximize' | 'close' | 'focus' | 'size' | 'modal' | 'show' | 'place', size?: { width: number; height: number; x?: number; y?: number; resizable?: boolean }) {
+export function windowDo(label: string, action: 'minimize' | 'maximize' | 'close' | 'focus' | 'size' | 'modal' | 'show' | 'place', size?: { width: number; height: number; x?: number; y?: number; resizable?: boolean; rtl?: boolean }) {
   if (!inTauri) return;
-  void invoke('dialog_window_do', { label, action, width: size?.width ?? null, height: size?.height ?? null, x: size?.x ?? null, y: size?.y ?? null, resizable: size?.resizable ?? null }).catch(() => {});
+  void invoke('dialog_window_do', { label, action, width: size?.width ?? null, height: size?.height ?? null, x: size?.x ?? null, y: size?.y ?? null, resizable: size?.resizable ?? null, rtl: size?.rtl ?? null }).catch(() => {});
 }
 
 /**
@@ -159,12 +159,16 @@ function dropSpare() {
 }
 window.addEventListener('pagehide', dropSpare);
 
-/** The spare window, when it fits this dialog (opened from the main window, same text direction). */
+/**
+ * The spare window, when it fits this dialog (opened from the main window).
+ * A spare made before the language changed is still taken: "place" sets its
+ * title bar direction. Closing it here and opening a new window in the same
+ * moment froze the whole app on Windows (Khalat, 2026-12-15).
+ */
 function takeSpare(ownerLabel: string): Spare | null {
   const s = spare;
   if (!s || s.win.closed) { spare = null; return null; }
   if (ownerLabel !== 'main') return null;
-  if (s.rtl !== (document.documentElement.dir === 'rtl')) { dropSpare(); return null; }
   spare = null;
   return s;
 }
@@ -195,7 +199,7 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
   if (ready) {
     // The pre-warmed window: give it this dialog's place, size and title.
     ({ label, win } = ready);
-    windowDo(label, 'place', { width, height, x: left, y: top, resizable: o.resizable });
+    windowDo(label, 'place', { width, height, x: left, y: top, resizable: o.resizable, rtl: document.documentElement.dir === 'rtl' });
   } else {
     label = `pop-${nextId++}${String(Date.now() % 100000).padStart(5, '0')}`;
     const rtl = document.documentElement.dir === 'rtl';

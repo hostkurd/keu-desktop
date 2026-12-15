@@ -331,9 +331,12 @@ fn tie_to_owner(window: &tauri::WebviewWindow, owner: Option<&tauri::WebviewWind
         if let Some(Ok(o)) = owner.map(|o| o.hwnd()) {
             SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, o.0 as isize);
         }
-        if rtl {
-            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | (WS_EX_LAYOUTRTL.0 | WS_EX_NOINHERITLAYOUT.0) as isize);
+        // Set or clear: a spare window made in one language can be taken in the other.
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let bits = (WS_EX_LAYOUTRTL.0 | WS_EX_NOINHERITLAYOUT.0) as isize;
+        let want = if rtl { ex | bits } else { ex & !bits };
+        if want != ex {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, want);
         }
         let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     }
@@ -442,7 +445,7 @@ fn dialog_window(app: &tauri::AppHandle, url: tauri::Url, features: tauri::webvi
 /// asked only after the dialog is drawn, so a window that fails can never lock the app).
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width: Option<f64>, height: Option<f64>, x: Option<f64>, y: Option<f64>, resizable: Option<bool>) -> Result<(), String> {
+fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width: Option<f64>, height: Option<f64>, x: Option<f64>, y: Option<f64>, resizable: Option<bool>, rtl: Option<bool>) -> Result<(), String> {
     use tauri::Manager;
     if !is_dialog_label(&label) {
         return Err("not a dialog window".into());
@@ -460,10 +463,21 @@ fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width:
             let r = resizable.unwrap_or(false);
             let _ = w.set_resizable(r);
             let _ = w.set_maximizable(r);
-            // tao rewrote the style: right-to-left again (the window is still hidden, no flicker).
-            if RTL.lock().unwrap().iter().any(|l| *l == label) {
-                tie_to_owner(&w, None, true);
-            }
+            // tao rewrote the style: set the title bar direction again (the window is still
+            // hidden, no flicker). The app says the direction now: the language may have
+            // changed since the spare was made. Closing the old spare and opening a new
+            // window in the same moment froze the app on Windows (Khalat, 2026-12-15).
+            let rtl_now = {
+                let mut list = RTL.lock().unwrap();
+                let was = list.iter().any(|l| *l == label);
+                let now = rtl.unwrap_or(was);
+                list.retain(|l| *l != label);
+                if now {
+                    list.push(label.clone());
+                }
+                now
+            };
+            tie_to_owner(&w, None, rtl_now);
             if let (Some(x), Some(y)) = (x, y) {
                 let _ = w.set_position(tauri::LogicalPosition::new(x, y));
             }

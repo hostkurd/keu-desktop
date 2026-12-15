@@ -1,3 +1,4 @@
+import { LoadFailed } from '../../ui/connection';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Single } from '../../lib/api';
@@ -214,31 +215,33 @@ function EngineerFeesDialog({ who, onClose }: { who: Who; onClose: () => void })
   return (
     <Dialog title={`${t('feeTitle')} · ${who.ref.full_name}`} subtitle={`KEU ${who.ref.keu_id}`} icon="calendar" width={900} onClose={onClose}
       footer={<>
-        <Button icon="promote" disabled={!can('engineers.edit') || !canPay} onClick={() => fees.promote(who)}>{t('feePromoteDots')}</Button>
+        <Button icon="promote" disabled={!d || !can('engineers.edit') || !canPay} onClick={() => fees.promote(who)}>{t('feePromoteDots')}</Button>
         <Button icon="check" disabled={!canPay || !d?.unpaid_years.length} onClick={() => setMarking(true)}>{t('feeMarkOldDots')}</Button>
         <span className="grow" />
         <Button onClick={onClose}>{t('close')}</Button>
         <Button variant="primary" icon="money" disabled={!canPay || !d || d.unpaid_years.length === 0}
           onClick={() => d && payments.newPayment({ engineer: who, years: d.unpaid_years })}>{t('feePayUnpaid')}</Button>
       </>}>
-      {!d ? <Spinner /> : (
-        <>
-          <div className="row" style={{ gap: 10, marginBottom: 14 }}>
-            {stat(t('feeRankNow'), rank(d.rank_id), 'var(--text)', d.rank_since ? <>{t('feeSince')} <span className="ltr">{d.rank_since}</span></> : t('feeNoHistory'))}
-            {stat(t('feeUnpaidYears'), number(d.unpaid_years.length), d.unpaid_years.length ? 'var(--c-red)' : 'var(--c-green)', d.unpaid_years.length ? <span className="ltr">{d.unpaid_years.join(', ')}</span> : t('feeAllPaid'))}
-            {stat(t('feeOwed'), money(d.owed, 'IQD'), Number(d.owed) > 0 ? 'var(--c-red)' : 'var(--c-green)', d.missing_fee ? <span className="c-red">{t('feeMissingPrice')}</span> : <>{t('feeCountedFrom')} <span className="ltr">{d.start_year}</span></>)}
-          </div>
-          <div className="row" style={{ gap: 14, alignItems: 'flex-start' }}>
-            <div className="grow" style={{ minWidth: 0, display: 'flex', border: '1px solid var(--line-2)', borderRadius: 8, overflow: 'hidden', maxHeight: 330 }}>
-              <DataTable fixed columns={columns} rows={d.years} rowKey={(y) => y.year} label={t('feeTitle')} dim={(y) => y.state === 'not_member'}
-                onContextMenu={(y, x, yy) => menu.open({ x, y: yy, head: String(y.year), items: [
-                  { label: t('feePayUnpaid'), icon: 'money', disabled: !canPay || !['unpaid', 'upcoming'].includes(y.state), onSelect: () => payments.newPayment({ engineer: who, years: [y.year] }) },
-                  { label: t('feeUnmark'), icon: 'undo', danger: true, disabled: y.state !== 'old' || !can('payments.void'), onSelect: () => void unmark(y.year) },
-                ] })} />
-            </div>
-            <div className="card" style={{ width: 260, flexShrink: 0, padding: '12px 14px' }}>
-              <div className="row" style={{ fontWeight: 600, marginBottom: 10, gap: 6 }}><Icon name="promote" size={15} />{t('feeHistory')}</div>
-              <div className="col" style={{ gap: 10, fontSize: 12.5 }}>
+      {/* The window shows its whole layout at once and fills in when the numbers arrive (Khalat, 2026-12-15). */}
+      {data.error && !d && <LoadFailed error={data.error} onRetry={() => void data.refetch()} onClose={onClose} />}
+      <div className="row" style={{ gap: 10, marginBottom: 14 }}>
+        {stat(t('feeRankNow'), d ? rank(d.rank_id) : '—', 'var(--text)', !d ? '\u00a0' : d.rank_since ? <>{t('feeSince')} <span className="ltr">{d.rank_since}</span></> : t('feeNoHistory'))}
+        {stat(t('feeUnpaidYears'), d ? number(d.unpaid_years.length) : '—', !d ? 'var(--muted)' : d.unpaid_years.length ? 'var(--c-red)' : 'var(--c-green)', !d ? '\u00a0' : d.unpaid_years.length ? <span className="ltr">{d.unpaid_years.join(', ')}</span> : t('feeAllPaid'))}
+        {stat(t('feeOwed'), d ? money(d.owed, 'IQD') : '—', !d ? 'var(--muted)' : Number(d.owed) > 0 ? 'var(--c-red)' : 'var(--c-green)', !d ? '\u00a0' : d.missing_fee ? <span className="c-red">{t('feeMissingPrice')}</span> : <>{t('feeCountedFrom')} <span className="ltr">{d.start_year}</span></>)}
+      </div>
+      <div className="row" style={{ gap: 14, alignItems: 'flex-start' }}>
+        <div className="grow" style={{ minWidth: 0, display: 'flex', border: '1px solid var(--line-2)', borderRadius: 8, overflow: 'hidden', maxHeight: 330, minHeight: d ? undefined : 150 }}>
+          <DataTable fixed columns={columns} rows={d?.years ?? []} rowKey={(y) => y.year} label={t('feeTitle')} dim={(y) => y.state === 'not_member'} loading={!d && !data.error}
+            onContextMenu={(y, x, yy) => menu.open({ x, y: yy, head: String(y.year), items: [
+              { label: t('feePayUnpaid'), icon: 'money', disabled: !canPay || !['unpaid', 'upcoming'].includes(y.state), onSelect: () => payments.newPayment({ engineer: who, years: [y.year] }) },
+              { label: t('feeUnmark'), icon: 'undo', danger: true, disabled: y.state !== 'old' || !can('payments.void'), onSelect: () => void unmark(y.year) },
+            ] })} />
+        </div>
+        <div className="card" style={{ width: 260, flexShrink: 0, padding: '12px 14px' }}>
+          <div className="row" style={{ fontWeight: 600, marginBottom: 10, gap: 6 }}><Icon name="promote" size={15} />{t('feeHistory')}</div>
+          <div className="col" style={{ gap: 10, fontSize: 12.5 }}>
+            {!d ? <span className="muted">—</span> : (
+              <>
                 {d.history.map((h) => (
                   <div key={h.id}>
                     <b>{rank(h.to_rank_id)}</b> · {t('feePromotedTo')}
@@ -250,11 +253,11 @@ function EngineerFeesDialog({ who, onClose }: { who: Who; onClose: () => void })
                   <b>{rank(d.history.length ? d.history[d.history.length - 1].from_rank_id : d.rank_id)}</b> · {t('feeJoined')}
                   <div className="muted small"><span className="ltr">{d.joined_on ?? '—'}</span></div>
                 </div>
-              </div>
-            </div>
+              </>
+            )}
           </div>
-        </>
-      )}
+        </div>
+      </div>
       <Menu state={menu.state} onClose={menu.close} />
       {marking && d && <MarkOldDialog who={who} years={d.unpaid_years} onClose={() => setMarking(false)} />}
     </Dialog>
