@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/auth';
 import { useI18n, type Key } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
+import { LoadFailed, useConnectionFailBox } from '../../ui/connection';
 import { fieldError } from '../../lib/errors';
 import type { Bureau, BureauMember, EngineerRef } from '../../lib/types';
 import { Button, Chip, TextArea, TextField } from '../../ui/controls';
@@ -99,6 +100,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
   const { can } = useAuth();
   const lookups = useLookups();
   const toast = useToast();
+  const [failBox, showFailBox] = useConnectionFailBox();
   const queryClient = useQueryClient();
   const mainRef = useRef<HTMLDivElement>(null);
   const editable = isNew ? can('bureaus.create') : can('bureaus.edit');
@@ -178,7 +180,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
         const firstKey = Object.keys(found)[0];
         if (firstKey) setSection(sectionOf(firstKey));
         toast(t('fixErrors'), 'bad');
-      } else {
+      } else if (!showFailBox(e, 'save', () => void save(thenNew))) {
         toast(e instanceof ApiError ? e.message : t('error'), 'bad');
       }
     } finally {
@@ -194,7 +196,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
       onClose();
     } catch (e) {
       setConfirm(null);
-      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+      if (!showFailBox(e, 'delete', () => void remove())) toast(e instanceof ApiError ? e.message : t('error'), 'bad');
     }
   };
 
@@ -219,12 +221,12 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
   const b = bureau.data;
   const formSection = FORM_SECTIONS.find((s) => s.key === section);
   const recordSection = RECORD_SECTIONS.find((s) => s.key === section);
-  const ownerMissing = !isNew && values.owner_engineer_id === null;
+  const ownerMissing = !isNew && !!b && values.owner_engineer_id === null;
 
   const subtitle = (
     <span className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
       <span>{t('bureauNo')} {values.keu_id || '—'}</span>
-      {values.status_id && <Chip tone={values.status_id === '1' ? 'ok' : 'mute'}>{lookups.label('bureau-statuses', Number(values.status_id))}</Chip>}
+      {(isNew || b) && values.status_id && <Chip tone={values.status_id === '1' ? 'ok' : 'mute'}>{lookups.label('bureau-statuses', Number(values.status_id))}</Chip>}
       {ownerMissing && <Chip tone="warn">{t('ownerNotLinkedShort')}</Chip>}
       {dirty && <Chip tone="warn">{t('unsaved')}</Chip>}
       {ro && <Chip tone="info">{t('readOnly')}</Chip>}
@@ -234,7 +236,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
   const isForm = formSection !== undefined;
   const footer = (
     <>
-      {!isNew && can('bureaus.delete') && <Button variant="danger" icon="trash" onClick={() => setConfirm('delete')}>{t('delete')}</Button>}
+      {!isNew && !!b && can('bureaus.delete') && <Button variant="danger" icon="trash" onClick={() => setConfirm('delete')}>{t('delete')}</Button>}
       {errorCount > 0 && (
         <span className="row small" style={{ color: 'var(--c-red)' }}>
           <Icon name="alert" size={16} />
@@ -290,12 +292,12 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
           </>
         }
       >
+        {/* Only when there is nothing to show: a failed refresh of a loaded record keeps the form usable. */}
+        {bureau.error && !bureau.data && <LoadFailed error={bureau.error} onRetry={() => void bureau.refetch()} onClose={onClose} />}
         {loading && <div className="form-loading" role="status"><span className="spinner" style={{ width: 14, height: 14 }} />{t('loading')}</div>}
         {/* The form shows at once, locked, and fills in when the record arrives (Khalat, 2026-12-15). */}
-        <fieldset className="form-fieldset" disabled={loading}>
-        {bureau.error ? (
-          <div className="empty">{bureau.error.message}</div>
-        ) : recordSection ? (
+        <fieldset className="form-fieldset" disabled={loading || (!!bureau.error && !bureau.data)}>
+        {recordSection ? (
           <>
             <SectionTitle icon={recordSection.icon} title={t(recordSection.label)} hint={t(recordSection.hint)} />
             {section === 'members' && <BureauMembers bureauId={bureauId} />}
@@ -383,6 +385,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
         )}
         </fieldset>
       </SideLayout>
+      {failBox}
 
       {confirm === 'close' && (
         <MessageBox kind="warning" title={t('unsavedTitle')} onClose={() => setConfirm(null)}

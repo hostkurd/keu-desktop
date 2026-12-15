@@ -1,3 +1,4 @@
+import { useConnection } from '../../lib/connection';
 import { copyText } from '../../lib/clipboard';
 import { useReportViewer } from '../reports/ReportViewer';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -181,7 +182,7 @@ export function BureausPage() {
     <>
       <Ribbon>
         <RibbonGroup label={t('record')}>
-          <RibbonButton icon="building" label={t('rbAdd')} onClick={() => openBureau('new')} disabled={!can('bureaus.create')} shortcut="Ctrl+N" />
+          <RibbonButton changes icon="building" label={t('rbAdd')} onClick={() => openBureau('new')} disabled={!can('bureaus.create')} shortcut="Ctrl+N" />
           <RibbonButton icon="edit" label={t('rbEdit')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
           <RibbonButton icon="trash" tone="red" label={t('rbDelete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('bureaus.delete')} shortcut="Del" />
         </RibbonGroup>
@@ -195,7 +196,7 @@ export function BureausPage() {
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('yearlySubscription')}>
-          <RibbonButton icon="calendar" tone="green" label={t('rbNewYear')} onClick={() => setRenewing(true)} disabled={!can('bureaus.edit')} />
+          <RibbonButton changes icon="calendar" tone="green" label={t('rbNewYear')} onClick={() => setRenewing(true)} disabled={!can('bureaus.edit')} />
           <RibbonButton icon="money" tone="green" label={t('rbPrices')} onClick={() => setPricing(true)} />
           <RibbonButton icon="alert" tone="red" label={t('rbUnpaid')} onClick={() => setView('unpaid')} />
         </RibbonGroup>
@@ -294,6 +295,7 @@ const SUB_LABEL: Record<string, 'subPaid' | 'subPartly' | 'subUnpaid' | 'subNone
 };
 
 function Preview({ row, year, onOpen }: { row: BureauRow; year: number; onOpen: (section?: BureauSection) => void }) {
+  const offline = useConnection().status !== 'ok';
   const payments = usePayments();
   const { t, number } = useI18n();
   const { can } = useAuth();
@@ -342,7 +344,7 @@ function Preview({ row, year, onOpen }: { row: BureauRow; year: number; onOpen: 
       </div>
       <div style={{ padding: '14px 18px 18px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
         <Button variant="primary" icon="edit" onClick={() => onOpen()}>{t('open')}</Button>
-        <Button icon="money" onClick={() => payments.newPayment({ bureau: { id: row.id, keu_id: row.keu_id, name: row.name } })} disabled={!can('payments.bureaus.create')}>{t('payment')}</Button>
+        <Button icon="money" onClick={() => payments.newPayment({ bureau: { id: row.id, keu_id: row.keu_id, name: row.name } })} disabled={offline || !can('payments.bureaus.create')}>{t('payment')}</Button>
       </div>
     </>
   );

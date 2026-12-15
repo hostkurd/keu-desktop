@@ -2,12 +2,14 @@ import { AboutLicense, LicenseBar } from '../lib/license';
 import { useEffect, useState } from 'react';
 import { type RouteObject, useRoutes } from 'react-router';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ApiError, inTauri, request, serverUrl } from '../lib/api';
+import { inTauri, serverUrl } from '../lib/api';
+import { checkNow, isOffline, onReconnect, useConnection } from '../lib/connection';
+import { ConnectionBar, useClock } from '../ui/connection';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
 import { Icon } from '../ui/Icon';
 import { Avatar } from '../ui/layout';
-import { Dialog, Menu, MessageBox, useMenu } from '../ui/popups';
+import { Dialog, Menu, MessageBox, useMenu, useToast } from '../ui/popups';
 import { CommandPalette } from './CommandPalette';
 import { DocContext, DocsProvider, useDocs } from './docs';
 import { MODULES, moduleOf } from './modules';
@@ -93,6 +95,7 @@ function Window({ routes }: { routes: RouteObject[] }) {
       <TitleBar title={docTitle} onSearch={() => setPalette(true)} />
       <RibbonTabs collapsed={collapsed} onToggle={toggleRibbon} />
       <RibbonHost collapsed={collapsed}>
+        <ConnectionBar />
         <LicenseBar />
         <div className="doctabs" role="tablist" aria-label={t('openTabs')}>
           {docs.map((d) => {
@@ -300,37 +303,23 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
 function StatusBar() {
   const { t, lang, setLang } = useI18n();
   const { can } = useAuth();
-  const [online, setOnline] = useState(navigator.onLine);
-  // Check the server itself every minute (and when Windows says the network is back),
-  // so the dot shows whether the API answers, not only whether there is a network.
+  const conn = useConnection();
+  const clock = useClock();
+  const toast = useToast();
+  const online = conn.status === 'ok';
+  // Ask the server once a minute too, so the dot is right even when nobody is
+  // working (lib/connection.ts tries more often while it is down).
   useEffect(() => {
-    let stopped = false;
-    const check = async () => {
-      if (!navigator.onLine) return setOnline(false);
-      try {
-        await request('GET', '/auth/me', { quiet401: true });
-        if (!stopped) setOnline(true);
-      } catch (e) {
-        if (!stopped) setOnline(!(e instanceof ApiError && (e.status === 0 || e.status >= 500)));
-      }
-    };
-    const off = () => setOnline(false);
-    const timer = window.setInterval(() => void check(), 60_000);
-    window.addEventListener('online', check);
-    window.addEventListener('offline', off);
-    return () => {
-      stopped = true;
-      window.clearInterval(timer);
-      window.removeEventListener('online', check);
-      window.removeEventListener('offline', off);
-    };
-  }, []);
+    const timer = window.setInterval(() => { if (!isOffline()) void checkNow(); }, 60_000);
+    const off = onReconnect(() => toast(t('connBack')));
+    return () => { window.clearInterval(timer); off(); };
+  }, [t, toast]);
   const host = serverUrl().startsWith('/') ? location.host : serverUrl().replace(/^https?:\/\//, '').split('/')[0];
   return (
     <footer className="statusbar">
       <span className="row" style={{ gap: 6 }}>
         <span className={`dot ${online ? '' : 'off'}`} />
-        {online ? t('connected') : t('offline')}
+        {online ? t('connected') : t('connOfflineSince').replace('{time}', clock(conn.since))}
         {/* The server address is shown to Super Admin only. */}
         {can('*') && <> · <span className="ltr">{host}</span></>}
       </span>

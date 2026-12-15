@@ -153,7 +153,7 @@ export function ProjectsPage() {
     <>
       <Ribbon>
         <RibbonGroup label={t('record')}>
-          <RibbonButton icon="project" label={t('rbAdd')} onClick={() => openProject('new')} disabled={!can('supervision.edit')} shortcut="Ctrl+N" />
+          <RibbonButton changes icon="project" label={t('rbAdd')} onClick={() => openProject('new')} disabled={!can('supervision.edit')} shortcut="Ctrl+N" />
           <RibbonButton icon="edit" label={t('rbEdit')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
           <RibbonButton icon="trash" tone="red" label={t('rbDelete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('supervision.edit')} shortcut="Del" />
         </RibbonGroup>

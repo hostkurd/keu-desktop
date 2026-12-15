@@ -728,3 +728,13 @@ mark.rp-hit.on { background: #f59e0b; color: #fff; }
 .form-fieldset { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
 .side-main { position: relative; }
 .form-loading { position: absolute; top: 14px; inset-inline-end: 20px; z-index: 2; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line-2); box-shadow: 0 2px 8px rgba(16,24,40,.08); color: var(--muted); font-size: 12px; }
+
+/* Lost connection to the server (Khalat, 2026-12-15): a bar under the ribbon that stays until the server answers. */
+.connbar { display: flex; align-items: center; gap: 12px; padding: 7px 14px; background: #fdeceb; color: #912018; border-bottom: 1px solid #f6c9c4; font-size: 12.5px; }
+.connbar > .icon, .connbar > svg { color: #d92d20; flex: none; }
+.connbar b { font-weight: 600; }
+.connbar-try { display: inline-flex; align-items: center; gap: 6px; color: #b42318; white-space: nowrap; }
+/* A record that could not load: a card over the locked fields. */
+.load-failed { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 12px 14px; border-radius: 8px; background: #fdeceb; border: 1px solid #f6c9c4; color: #912018; font-size: 12.5px; }
+.load-failed > svg { color: #d92d20; flex: none; }
+.load-failed b { font-size: 13.5px; font-weight: 600; }

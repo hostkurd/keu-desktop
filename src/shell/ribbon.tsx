@@ -1,3 +1,4 @@
+import { useConnection } from '../lib/connection';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from '../ui/Icon';
@@ -39,10 +40,22 @@ export function RibbonColumn({ children }: { children: ReactNode }) {
   return <div className="rcol">{children}</div>;
 }
 
-type ButtonProps = { icon: IconName; label: string; tone?: Tone; onClick?: () => void; disabled?: boolean; shortcut?: string; pressed?: boolean };
+type ButtonProps = { icon: IconName; label: string; tone?: Tone; onClick?: () => void; disabled?: boolean; shortcut?: string; pressed?: boolean; changes?: boolean };
+
+/**
+ * Buttons that change data are greyed out while the server can't be reached
+ * (Khalat, 2026-12-15); viewing, filtering, printing and exporting stay on.
+ * `changes` says it outright; without it the icon tells.
+ */
+const CHANGE_ICONS = new Set<IconName>(['userplus', 'plus', 'edit', 'trash', 'money', 'receipt', 'void', 'pause', 'promote', 'demote', 'leave', 'upload', 'key', 'check']);
+function useOfflineLock(icon: IconName, changes?: boolean) {
+  const { status } = useConnection();
+  return status !== 'ok' && (changes ?? CHANGE_ICONS.has(icon));
+}
 
 /** A big ribbon button. Keep the label short: one or two words. */
-export function RibbonButton({ icon, label, tone = 'blue', onClick, disabled, shortcut, pressed }: ButtonProps) {
+export function RibbonButton({ icon, label, tone = 'blue', onClick, disabled, shortcut, pressed, changes }: ButtonProps) {
+  disabled = useOfflineLock(icon, changes) || disabled;
   return (
     <button
       type="button"
@@ -58,7 +71,8 @@ export function RibbonButton({ icon, label, tone = 'blue', onClick, disabled, sh
   );
 }
 
-export function RibbonSmall({ icon, label, tone = 'gray', onClick, disabled, shortcut, pressed }: ButtonProps) {
+export function RibbonSmall({ icon, label, tone = 'gray', onClick, disabled, shortcut, pressed, changes }: ButtonProps) {
+  disabled = useOfflineLock(icon, changes) || disabled;
   return (
     <button type="button" className={`rsmall ${pressed ? 'pressed' : ''}`} onClick={onClick} disabled={disabled} aria-pressed={pressed} title={shortcut}>
       <Icon name={icon} className={`c-${tone}`} />
