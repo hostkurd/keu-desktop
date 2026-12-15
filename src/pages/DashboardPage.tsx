@@ -4,6 +4,7 @@ import { api, type Single } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n, type Lang } from '../lib/i18n';
 import { usePayments } from './payments/PaymentDialog';
+import { useFees } from './fees/EngineerFees';
 import { useLookups } from '../lib/lookups';
 import { useDocs, useDocument } from '../shell/docs';
 import { useEngineerDialog } from './engineers/EngineerDialog';
@@ -12,6 +13,7 @@ import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '..
 import { Button, Checkbox, Segmented } from '../ui/controls';
 import { Menu, useMenu, useToast, type MenuItem } from '../ui/popups';
 import { copyText } from '../lib/clipboard';
+import { openFiltered } from '../lib/listFilter';
 import { saveBinary } from '../lib/files';
 import { buildXlsx } from '../lib/xlsx';
 import { WIDGET, WIDGETS, WIDTHS, useDashLayout, type WidgetGroup, type WidgetId } from './dashboard/layout';
@@ -71,6 +73,7 @@ function clock(lang: Lang, iso: string) {
 
 export function DashboardPage() {
   const payments = usePayments();
+  const fees = useFees();
   const { t, number, lang } = useI18n();
   const d = dashText(lang);
   const { user, can } = useAuth();
@@ -91,7 +94,7 @@ export function DashboardPage() {
   // Only what is shown and open is asked from the server.
   const visible = layout.order.filter((id) => !layout.hidden.includes(id));
   const loading = visible.filter((id) => !layout.collapsed.includes(id));
-  const parts = [...new Set(loading.map((id) => PART[id]))].sort().join(',');
+  const parts = [...new Set(loading.flatMap((id) => PART[id]))].sort().join(',');
 
   // Refreshes itself every 5 minutes (and when the connection comes back).
   const dash = useQuery({
@@ -110,6 +113,10 @@ export function DashboardPage() {
   const delta = (now?: number, before?: number) => (now === undefined || !before ? null : Math.round(((now - before) / before) * 100));
   const name = (type: Parameters<typeof lookups.label>[0], id: number | null) => (id == null ? d('notSet') : lookups.label(type, id));
   const money = (v: string | number) => `${number(Math.round(Number(v)))} IQD`;
+  // A bar opens its list already filtered (and narrowed to the dashboard's branch).
+  const withBranch = (f: Record<string, string>) => (layout.branch ? { branch: String(layout.branch), ...f } : f);
+  const engineersOf = (f: Record<string, string>) => () => openFiltered(open, 'engineers', withBranch(f));
+  const bureausOf = (f: Record<string, string>) => () => openFiltered(open, 'bureaus', withBranch(f));
 
   const attention: { icon: IconName; tone: string; count: string; text: string; go: () => void }[] = [];
   if (data?.license_days_left != null && data.license_days_left <= 30) attention.push({ icon: 'key', tone: 'red', count: '!', text: d('licenseSoon', { n: number(data.license_days_left) }), go: () => open('/admin/license') });
@@ -125,13 +132,13 @@ export function DashboardPage() {
 
   // Fields: the 7 largest, the rest folded into "Other".
   const fields = [...(e?.by_field ?? [])].sort((x, y) => y.count - x.count);
-  const fieldRows: BarRow[] = fields.slice(0, 7).map((r) => ({ label: name('fields', r.id), count: r.count, go: () => open('/engineers') }));
+  const fieldRows: BarRow[] = fields.slice(0, 7).map((r) => ({ label: name('fields', r.id), count: r.count, go: r.id == null ? undefined : engineersOf({ field: String(r.id) }) }));
   const fieldRest = fields.slice(7).reduce((n, r) => n + r.count, 0);
   if (fieldRest) fieldRows.push({ label: d('other'), count: fieldRest, muted: true });
   const ageLabel = (a: { from: number | null; to: number | null }) => (a.from == null ? d('under', { n: number(a.to! + 1) }) : a.to == null ? d('over', { n: number(a.from) }) : d('years', { a: number(a.from), b: number(a.to) }));
   const statusTone = (id: number | null) => STATUS_TONE[(lookups.list('bureau-statuses').find((s) => s.id === id)?.name_en ?? '').toLowerCase()] ?? GREY;
 
-  const rankRows: BarRow[] = (e?.by_rank ?? []).map((r) => ({ label: name('engineer-ranks', r.id), count: r.count, muted: r.id == null, go: () => open('/engineers') }));
+  const rankRows: BarRow[] = (e?.by_rank ?? []).map((r) => ({ label: name('engineer-ranks', r.id), count: r.count, muted: r.id == null, go: r.id == null ? undefined : engineersOf({ rank: String(r.id) }) }));
   const ageRows: BarRow[] = (e?.by_age ?? []).map((a) => ({ label: ageLabel(a), count: a.count }));
   const workParts = (e?.by_work_type ?? []).map((r, i) => ({ label: name('work-types', r.id), count: r.count, color: r.id == null ? GREY : CAT[i % CAT.length] }));
   const genderParts = e ? [
@@ -140,9 +147,9 @@ export function DashboardPage() {
     ...(e.by_gender.unknown ? [{ label: d('notSet'), count: e.by_gender.unknown, color: GREY }] : []),
   ] : [];
   const typeParts = (b?.by_type ?? []).map((r, i) => ({ label: name('bureau-types', r.id), count: r.count, sub: d('active', { n: number(r.active) }), color: r.id == null ? GREY : CAT[i % CAT.length] }));
-  const statusRows: BarRow[] = (b?.by_status ?? []).map((r) => ({ label: name('bureau-statuses', r.id), count: r.count, color: statusTone(r.id), go: () => open('/bureaus') }));
-  const fieldCountRows: BarRow[] = (b?.by_field_count ?? []).map((r) => ({ label: r.n === 1 ? d('oneField') : d('fieldsN', { n: r.n >= 4 ? `${number(4)}+` : number(r.n) }), count: r.count, color: '#6941c6', go: () => open('/bureaus') }));
-  const branchRows: BarRow[] = (b?.by_branch ?? []).map((r) => ({ label: name('branches', r.id), count: r.count, color: '#6941c6', muted: r.id == null, go: () => open('/bureaus') }));
+  const statusRows: BarRow[] = (b?.by_status ?? []).map((r) => ({ label: name('bureau-statuses', r.id), count: r.count, color: statusTone(r.id), go: r.id == null ? undefined : bureausOf({ status: String(r.id) }) }));
+  const fieldCountRows: BarRow[] = (b?.by_field_count ?? []).map((r) => ({ label: r.n === 1 ? d('oneField') : d('fieldsN', { n: r.n >= 4 ? `${number(4)}+` : number(r.n) }), count: r.count, color: '#6941c6' }));
+  const branchRows: BarRow[] = (b?.by_branch ?? []).map((r) => ({ label: name('branches', r.id), count: r.count, color: '#6941c6', muted: r.id == null, go: r.id == null ? undefined : bureausOf({ branch: String(r.id) }) }));
   const months = series === 'bureaus' && b ? b.months : e?.months ?? [];
 
   /** Every widget: its body, and its numbers as a table (for "As table", Copy and Excel). */
@@ -185,7 +192,7 @@ export function DashboardPage() {
     age: { ready: !!e, body: () => <HBars rows={ageRows} number={number} empty={d('noData')} />, table: () => tableOf(ageRows) },
     bureauType: { ready: !!b, body: () => <div style={{ padding: '10px 16px 14px' }}><Donut parts={typeParts} number={number} total={d('total')} /></div>, table: () => tableOf(typeParts) },
     bureauStatus: { ready: !!b, body: () => <HBars rows={statusRows} number={number} empty={d('noData')} hint={d('clickOpens')} />, table: () => tableOf(statusRows) },
-    bureauFields: { ready: !!b, body: () => <HBars rows={fieldCountRows} number={number} empty={d('noData')} hint={d('clickOpens')} />, table: () => tableOf(fieldCountRows) },
+    bureauFields: { ready: !!b, body: () => <HBars rows={fieldCountRows} number={number} empty={d('noData')} />, table: () => tableOf(fieldCountRows) },
     bureauBranch: { ready: !!b, body: () => <HBars rows={branchRows} number={number} empty={d('noData')} hint={d('clickOpens')} />, table: () => tableOf(branchRows) },
     owing: {
       ready: !!data?.fees,
@@ -196,7 +203,7 @@ export function DashboardPage() {
             <span><b className="kpi-value">{number(data.fees.owing)}</b> <span className="muted">{d('owingSub')}</span></span>
             <span className="muted small"><bdi>{d('owed', { amount: money(data.fees.owed) })}</bdi></span>
           </div>
-          <Button size="sm" onClick={() => open('/engineers')}>{d('owingList')}</Button>
+          <Button size="sm" onClick={() => fees.owing()}>{d('owingList')}</Button>
         </div>
       ),
     },
@@ -239,7 +246,7 @@ export function DashboardPage() {
     },
   };
   // A widget the user may not see (its part is left out by the server) is not offered at all.
-  const allowed = (id: WidgetId) => PART_PERM[PART[id]].some((p) => can(p));
+  const allowed = (id: WidgetId) => PART[id].some((p) => can(PART_PERM[p]));
 
   const copyTable = async (id: WidgetId) => {
     const tb = W[id].table?.();
@@ -405,15 +412,14 @@ export function DashboardPage() {
 type Table = { head: string[]; rows: (string | number)[][] };
 type BarRow = { label: string; count: number; color?: string; muted?: boolean; go?: () => void };
 
-/** Which part of GET /dashboard each widget needs, and who may see that part. */
-const PART: Record<WidgetId, string> = {
-  tiles: 'engineers', regs: 'engineers', rank: 'engineers', field: 'engineers', workGender: 'engineers', age: 'engineers',
-  bureauType: 'bureaus', bureauStatus: 'bureaus', bureauFields: 'bureaus', bureauBranch: 'bureaus',
-  owing: 'fees', attention: 'attention', activity: 'activity',
+/** Which parts of GET /dashboard each widget needs, and who may see each part. */
+const PART: Record<WidgetId, string[]> = {
+  tiles: ['engineers', 'bureaus', 'projects'], regs: ['engineers', 'bureaus'], rank: ['engineers'], field: ['engineers'], workGender: ['engineers'], age: ['engineers'],
+  bureauType: ['bureaus'], bureauStatus: ['bureaus'], bureauFields: ['bureaus'], bureauBranch: ['bureaus'],
+  owing: ['fees'], attention: ['engineers', 'bureaus', 'license'], activity: ['activity'],
 };
-const PART_PERM: Record<string, string[]> = {
-  engineers: ['engineers.view', 'bureaus.view', 'supervision.view'], bureaus: ['bureaus.view'], fees: ['payments.engineers.view'],
-  attention: ['engineers.view', 'bureaus.view', 'license.view'], activity: ['activity.view'],
+const PART_PERM: Record<string, string> = {
+  engineers: 'engineers.view', bureaus: 'bureaus.view', projects: 'supervision.view', fees: 'payments.engineers.view', license: 'license.view', activity: 'activity.view',
 };
 
 /** A widget's numbers as a plain table ("As table"). */

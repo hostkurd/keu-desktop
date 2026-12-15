@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { api, type Single } from '../../lib/api';
 import type { IconName } from '../../ui/Icon';
 import type { DashKey } from './text';
 
@@ -76,13 +78,37 @@ function clean(saved: Partial<DashLayout> | null): DashLayout {
 
 const key = (userId: number | undefined) => `keu.dashboard.${userId ?? 0}`;
 
-/** This person's layout. (Mockup: kept on this computer per user; the build saves it on the server per user.) */
+/**
+ * This person's layout, saved on the server per user (Khalat, 2026-12-15) so
+ * it follows them to any computer. A copy on this computer draws the screen at
+ * once while the server's copy loads; changes are sent half a second later.
+ */
 export function useDashLayout(userId: number | undefined) {
-  const [layout, setLayout] = useState<DashLayout>(() => {
+  const [layout, setLayoutState] = useState<DashLayout>(() => {
     try { return clean(JSON.parse(localStorage.getItem(key(userId)) ?? 'null')); } catch { return DEFAULT_LAYOUT; }
   });
+  const touched = useRef(false);
+  const saved = useQuery({
+    queryKey: ['dashboard-layout', userId],
+    queryFn: () => api.get<Single<{ layout: Partial<DashLayout> | null }>>('/dashboard/layout').then((r) => r.data.layout),
+    enabled: userId !== undefined,
+    staleTime: Infinity,
+  });
+  // The server's copy wins, unless the person already changed something meanwhile.
+  useEffect(() => {
+    if (saved.isSuccess && !touched.current) setLayoutState(clean(saved.data));
+  }, [saved.isSuccess, saved.data]);
   useEffect(() => { localStorage.setItem(key(userId), JSON.stringify(layout)); }, [layout, userId]);
+  useEffect(() => {
+    if (!touched.current) return;
+    const id = setTimeout(() => {
+      const same = JSON.stringify(layout) === JSON.stringify(DEFAULT_LAYOUT);
+      void api.put('/dashboard/layout', { layout: same ? null : layout }).catch(() => { /* kept on this computer; sent again with the next change */ });
+    }, 500);
+    return () => clearTimeout(id);
+  }, [layout]);
 
+  const setLayout = (change: (l: DashLayout) => DashLayout) => { touched.current = true; setLayoutState(change); };
   const toggle = (list: 'hidden' | 'collapsed' | 'table') => (id: WidgetId, on?: boolean) =>
     setLayout((l) => {
       const has = l[list].includes(id);
@@ -117,6 +143,6 @@ export function useDashLayout(userId: number | undefined) {
       [order[a], order[b]] = [order[b], order[a]];
       return { ...l, order };
     }),
-    reset: () => setLayout(DEFAULT_LAYOUT),
+    reset: () => setLayout(() => DEFAULT_LAYOUT),
   };
 }
