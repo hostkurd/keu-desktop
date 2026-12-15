@@ -6,7 +6,9 @@ import { useI18n } from '../../lib/i18n';
 import { useLicense } from '../../lib/license';
 import { Ribbon, RibbonButton, RibbonGroup } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
-import { Button, Chip, SearchBox, Spinner, TextField } from '../../ui/controls';
+import { Button, Chip, SearchBox, Spinner, TextArea, TextField } from '../../ui/controls';
+import { LookupPicker } from '../../ui/LookupPicker';
+import { useLookups } from '../../lib/lookups';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon } from '../../ui/Icon';
 import { NavItem, Pane, PaneTitle, Toolbar } from '../../ui/layout';
@@ -17,7 +19,12 @@ import { copyText } from '../../lib/clipboard';
 /** One activated computer (GET /license/devices). */
 export type Computer = {
   id: number;
+  /** The Windows name, as the computer reports it. */
   name: string;
+  /** Display name given in Admin > Computers ("Reception desk 1"), or null. */
+  label: string | null;
+  branch_id: number | null;
+  note: string | null;
   user: string;
   os: string;
   app_version: string;
@@ -71,7 +78,19 @@ const T = {
   unblock: ['چالاککردنەوە', 'Unblock'],
   remove: ['لابردن', 'Remove'],
   refresh: ['نوێکردنەوە', 'Refresh'],
-  search: ['گەڕان بە ناو، بەکارهێنەر یان IP', 'Search by name, user or IP'],
+  search: ['گەڕان بە ناو، لق، بەکارهێنەر یان IP', 'Search by name, branch, user or IP'],
+  rename: ['ناونان', 'Rename'],
+  detailsTitle: ['ناو و شوێنی کۆمپیوتەر', 'Computer name and place'],
+  detailsText: ['ناوێک بدە بە کۆمپیوتەرەکە بۆ ئەوەی بزانیت کامەیە. ناوی ویندۆزەکەی وەک خۆی دەمێنێتەوە.', 'Give the computer a name so everyone knows which one it is. Its Windows name stays as it is.'],
+  label: ['ناوی پیشاندان', 'Display name'],
+  labelHint: ['بۆ نموونە: مێزی پێشوازی ١', 'For example: Reception desk 1'],
+  branch: ['لق', 'Branch'],
+  allBranches: ['هەموو لقەکان', 'All branches'],
+  noBranch: ['بێ لق', 'No branch'],
+  pcNote: ['تێبینی', 'Note'],
+  pcNoteHint: ['بۆ نموونە: ژووری دارایی، نهۆمی دووەم', 'For example: Finance room, 2nd floor'],
+  windowsName: ['ناوی ویندۆز', 'Windows name'],
+  save: ['پاشەکەوتکردن', 'Save'],
   used: ['{used} لە {max} کۆمپیوتەر', '{used} of {max} computers'],
   usedNoMax: ['{used} کۆمپیوتەر', '{used} computers'],
   limitHint: ['ژمارەی کۆمپیوتەرەکان لە مۆڵەتەکەوە دێت (HostKurd).', 'The number of computers comes from the license (HostKurd).'],
@@ -132,6 +151,26 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
     }
   };
   const [q, setQ] = useState('');
+  const lookups = useLookups();
+  const branchName = (id: number | null) => (id ? lookups.label('branches', id) : '');
+  const [branch, setBranch] = useState<number | 'none' | null>(null);
+  const [editing, setEditing] = useState<Computer | null>(null);
+  const [form, setForm] = useState({ label: '', branch_id: '', note: '' });
+  const startEdit = (c: Computer) => { setForm({ label: c.label ?? '', branch_id: c.branch_id ? String(c.branch_id) : '', note: c.note ?? '' }); setEditing(c); };
+  const saveDetails = async () => {
+    if (!editing) return;
+    setBusy(true);
+    try {
+      await api.put(`/license/devices/${editing.id}/details`, { label: form.label.trim() || null, branch_id: form.branch_id ? Number(form.branch_id) : null, note: form.note.trim() || null });
+      setEditing(null);
+      await refresh();
+      toast(x('done'));
+    } catch (err) {
+      toast(err instanceof ApiError ? (err.field('branch_id') ?? err.message) : String(err), 'bad');
+    } finally {
+      setBusy(false);
+    }
+  };
   const [selected, setSelected] = useState<number | null>(null);
   const [blocking, setBlocking] = useState<Computer | null>(null);
   const [removing, setRemoving] = useState<Computer | null>(null);
@@ -162,8 +201,12 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
   const inactiveDays = list.data?.inactive_days ?? 90;
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return all.filter((c) => (status === 'all' || (status === 'inactive' ? c.inactive : c.status === status)) && (!needle || [c.name, c.user, c.ip ?? '', c.last_staff ?? ''].some((v) => v.toLowerCase().includes(needle))));
-  }, [all, status, q]);
+    return all.filter((c) => (status === 'all' || (status === 'inactive' ? c.inactive : c.status === status))
+      && (branch === null || (branch === 'none' ? c.branch_id === null : c.branch_id === branch))
+      && (!needle || [c.name, c.label ?? '', c.note ?? '', branchName(c.branch_id), c.user, c.ip ?? '', c.last_staff ?? ''].some((v) => v.toLowerCase().includes(needle))));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, status, q, branch, lookups]);
+  const branchIds = [...new Set(all.map((c) => c.branch_id).filter((b): b is number => b !== null))].sort((a, b) => branchName(a).localeCompare(branchName(b)));
   const chosen = all.find((c) => c.id === selected) ?? null;
   const used = list.data?.counts.used ?? license?.computers?.used ?? all.length;
   const max = list.data?.counts.max ?? license?.computers?.max ?? null;
@@ -183,22 +226,32 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
   };
 
   const columns: Column<Computer>[] = [
-    { key: 'name', label: x('name'), width: '17%', bold: true, render: (c) => <span className="row" style={{ gap: 6 }}><Icon name="monitor" size={14} className={c.status === 'blocked' ? 'c-red' : 'c-blue'} /><bdi dir="ltr">{c.name}</bdi></span> },
+    { key: 'name', label: x('name'), width: '22%', render: (c) => (
+      <span className="row" style={{ gap: 8, minWidth: 0 }}>
+        <Icon name="monitor" size={15} className={c.status === 'blocked' ? 'c-red' : 'c-blue'} />
+        {/* The display name, with the Windows name under it; the Windows name alone when there is none. */}
+        <span className="col" style={{ minWidth: 0, gap: 0, lineHeight: 1.3 }}>
+          {c.label ? <b className="ellipsis">{c.label}</b> : <b><bdi dir="ltr">{c.name}</bdi></b>}
+          {c.label && <span className="muted" style={{ fontSize: 11 }}><bdi dir="ltr">{c.name}</bdi></span>}
+        </span>
+      </span>
+    ) },
+    { key: 'branch', label: x('branch'), width: '12%', render: (c) => (c.branch_id ? branchName(c.branch_id) : <span className="muted">—</span>) },
     { key: 'user', label: x('user'), width: '11%', render: (c) => <span className="ltr">{c.user}</span> },
-    { key: 'os', label: x('os'), width: '15%', render: (c) => <span className="ltr">{c.os}</span> },
     { key: 'app', label: x('app'), width: '7%', render: (c) => <span className="ltr">{c.app_version}</span> },
-    { key: 'ip', label: x('ip'), width: '11%', render: (c) => <span className="ltr">{c.ip ?? '—'}</span> },
-    { key: 'staff', label: x('lastStaff'), width: '15%', render: (c) => c.last_staff ?? <span className="muted">—</span> },
+    { key: 'ip', label: x('ip'), width: '12%', render: (c) => <span className="ltr">{c.ip ?? '—'}</span> },
+    { key: 'staff', label: x('lastStaff'), width: '13%', render: (c) => c.last_staff ?? <span className="muted">—</span> },
     { key: 'seen', label: x('lastSeen'), width: '13%', render: (c) => <span className="ltr">{shortTime(c.last_seen_at) || '—'}</span> },
     { key: 'status', label: x('status'), width: '10%', render: (c) => <StatusChip c={c} x={x} /> },
   ];
 
   const rowMenu = (c: Computer, px: number, py: number) => {
     setSelected(c.id);
-    menu.open({ x: px, y: py, head: c.name, items: c.status === 'pending' ? [
+    menu.open({ x: px, y: py, head: c.label ?? c.name, items: c.status === 'pending' ? [
       { label: x('approve'), icon: 'check', tone: 'green', disabled: !manage, onSelect: () => startApprove(c) },
       { label: x('reject'), icon: 'x', tone: 'red', disabled: !manage, onSelect: () => void act(c, () => api.delete(`/license/devices/${c.id}`)) },
     ] : [
+      { label: x('rename'), icon: 'edit', disabled: !manage, onSelect: () => startEdit(c) },
       c.status === 'active'
         ? { label: x('block'), icon: 'pause', tone: 'red', disabled: !manage, onSelect: () => { setReason(''); setBlocking(c); } }
         : { label: x('unblock'), icon: 'check', tone: 'green', disabled: !manage, onSelect: () => void act(c, () => api.put(`/license/devices/${c.id}`, { status: 'active' })) },
@@ -219,6 +272,7 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
             ? <RibbonButton icon="check" tone="green" label={x('unblock')} disabled={!manage} onClick={() => void act(chosen, () => api.put(`/license/devices/${chosen.id}`, { status: 'active' }))} />
             : <RibbonButton icon="pause" tone="red" label={x('block')} disabled={!chosen || !manage} onClick={() => { setReason(''); setBlocking(chosen); }} />}
           {chosen?.status !== 'pending' && <RibbonButton icon="trash" tone="red" label={x('remove')} disabled={!chosen || !manage} onClick={() => setRemoving(chosen)} />}
+          {chosen?.status !== 'pending' && <RibbonButton icon="edit" label={x('rename')} disabled={!chosen || !manage} onClick={() => chosen && startEdit(chosen)} />}
         </RibbonGroup>
         <RibbonGroup label={x('codes')}>
           <RibbonButton icon="key" label={x('newCode')} disabled={!manage} onClick={() => { setNote(''); setMaking(true); }} />
@@ -243,6 +297,20 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
             <NavItem icon="clock" label={x('inactive')} count={number(all.filter((c) => c.inactive).length)} active={status === 'inactive'} onClick={() => setStatus('inactive')} />
           )}
         </div>
+        {branchIds.length > 0 && (
+          <>
+            <PaneTitle>{x('branch')}</PaneTitle>
+            <div style={{ padding: '0 6px' }} className="col">
+              <NavItem icon="building" label={x('allBranches')} count={number(all.length)} active={branch === null} onClick={() => setBranch(null)} />
+              {branchIds.map((id) => (
+                <NavItem key={id} icon="building" label={branchName(id)} count={number(all.filter((c) => c.branch_id === id).length)} active={branch === id} onClick={() => setBranch(id)} />
+              ))}
+              {all.some((c) => c.branch_id === null) && (
+                <NavItem icon="building" label={x('noBranch')} count={number(all.filter((c) => c.branch_id === null).length)} active={branch === 'none'} onClick={() => setBranch('none')} />
+              )}
+            </div>
+          </>
+        )}
         {manage && (
           <>
             <PaneTitle>{x('codes')}</PaneTitle>
@@ -286,14 +354,14 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
       </div>
 
       <Pane width={300} side="end">
-        {chosen ? <ComputerPreview c={chosen} x={x} inactiveDays={number(inactiveDays)} /> : <div className="empty">—</div>}
+        {chosen ? <ComputerPreview c={chosen} x={x} inactiveDays={number(inactiveDays)} branch={branchName(chosen.branch_id)} onRename={manage && chosen.status !== 'pending' ? () => startEdit(chosen) : undefined} /> : <div className="empty">—</div>}
       </Pane>
 
       <Menu state={menu.state} onClose={menu.close} />
       {blocking && (
         <MessageBox kind="warning" title={x('blockTitle')} width={480} onClose={() => setBlocking(null)}
           buttons={[{ label: x('block'), onClick: () => { const c = blocking; setBlocking(null); void act(c, () => api.put(`/license/devices/${c.id}`, { status: 'blocked', reason: reason.trim() || null })); }, primary: true }, { label: lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel', onClick: () => setBlocking(null), focus: true }]}>
-          <p><b className="ltr">{blocking.name}</b> <span className="muted ltr">{blocking.user} · {blocking.ip}</span></p>
+          <p><b>{blocking.label ?? <bdi dir="ltr">{blocking.name}</bdi>}</b> <span className="muted ltr">{blocking.user} · {blocking.ip}</span></p>
           <p>{x('blockText')}</p>
           <TextField label={x('reason')} value={reason} onValue={setReason} />
         </MessageBox>
@@ -333,10 +401,23 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
           <p style={{ margin: '12px 0 0' }}>{x('codeReady')}</p>
         </Dialog>
       )}
+      {editing && (
+        <Dialog title={x('detailsTitle')} subtitle={<bdi dir="ltr">{editing.name}</bdi>} icon="monitor" iconTone="blue" width={500} closeOnOverlay={false} onClose={() => setEditing(null)}
+          onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void saveDetails(); } }}
+          footer={<><span className="grow" /><Button onClick={() => setEditing(null)}>{lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel'}</Button>
+            <Button variant="primary" icon="check" shortcut="Ctrl+S" busy={busy} onClick={() => void saveDetails()}>{x('save')}</Button></>}>
+          <p style={{ margin: '0 0 12px' }}>{x('detailsText')}</p>
+          <div className="col" style={{ gap: 12 }}>
+            <TextField label={x('label')} value={form.label} onValue={(v) => setForm((f) => ({ ...f, label: v }))} placeholder={x('labelHint')} maxLength={100} autoFocus />
+            <LookupPicker label={x('branch')} type="branches" value={form.branch_id} onValue={(v) => setForm((f) => ({ ...f, branch_id: v }))} />
+            <TextArea label={x('pcNote')} value={form.note} onValue={(v) => setForm((f) => ({ ...f, note: v }))} placeholder={x('pcNoteHint')} maxLength={500} rows={3} />
+          </div>
+        </Dialog>
+      )}
       {removing && (
         <MessageBox kind="warning" title={x('removeTitle')} width={480} onClose={() => setRemoving(null)}
           buttons={[{ label: x('remove'), onClick: () => { const c = removing; setRemoving(null); void act(c, () => api.delete(`/license/devices/${c.id}`)); }, primary: true }, { label: lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel', onClick: () => setRemoving(null), focus: true }]}>
-          <p><b className="ltr">{removing.name}</b> <span className="muted ltr">{removing.user} · {removing.ip}</span></p>
+          <p><b>{removing.label ?? <bdi dir="ltr">{removing.name}</bdi>}</b> <span className="muted ltr">{removing.user} · {removing.ip}</span></p>
           <p>{x('removeText')}</p>
         </MessageBox>
       )}
@@ -350,9 +431,12 @@ function StatusChip({ c, x }: { c: Computer; x: (k: K) => string }) {
   return c.status === 'active' ? <Chip tone="ok">{x('active')}</Chip> : <Chip tone="bad">{x('blocked')}</Chip>;
 }
 
-function ComputerPreview({ c, x, inactiveDays }: { c: Computer; x: (k: K, vars?: Record<string, string | number>) => string; inactiveDays: string }) {
+function ComputerPreview({ c, x, inactiveDays, branch, onRename }: { c: Computer; x: (k: K, vars?: Record<string, string | number>) => string; inactiveDays: string; branch: string; onRename?: () => void }) {
   const via = c.activated_via === 'key' ? x('viaKey') : c.activated_via === 'code' ? x('viaCode') : c.activated_via === 'approval' ? x('viaApproval') : null;
   const facts: [string, ReactNode][] = [
+    [x('branch'), branch],
+    [x('pcNote'), c.note && <span style={{ whiteSpace: 'pre-wrap' }}>{c.note}</span>],
+    [x('windowsName'), <bdi dir="ltr">{c.name}</bdi>],
     [x('user'), <span className="ltr">{c.user}</span>],
     [x('os'), <span className="ltr">{c.os}</span>],
     [x('app'), <span className="ltr">{c.app_version}</span>],
@@ -371,8 +455,10 @@ function ComputerPreview({ c, x, inactiveDays }: { c: Computer; x: (k: K, vars?:
         <span style={{ width: 56, height: 56, borderRadius: 14, background: c.status === 'blocked' ? '#fdeceb' : '#e7f0fb', color: c.status === 'blocked' ? '#b42318' : '#0b5cad', display: 'grid', placeItems: 'center' }}>
           <Icon name="monitor" size={28} />
         </span>
-        <div className="ltr" style={{ fontSize: 15, fontWeight: 700 }}>{c.name}</div>
+        <div style={{ fontSize: 15, fontWeight: 700, textAlign: 'center' }}>{c.label ?? <bdi dir="ltr">{c.name}</bdi>}</div>
+        {c.label && <div className="muted small"><bdi dir="ltr">{c.name}</bdi></div>}
         <StatusChip c={c} x={x} />
+        {onRename && <Button size="sm" icon="edit" onClick={onRename}>{x('rename')}</Button>}
       </div>
       {c.inactive && <div className="small" style={{ margin: '12px 18px 0', padding: '8px 10px', borderRadius: 6, background: '#fff4e5', color: '#93370d' }}>{x('inactiveHint', { days: inactiveDays })}</div>}
       <dl style={{ margin: 0, padding: '12px 18px', display: 'grid', gridTemplateColumns: '112px minmax(0, 1fr)', gap: '9px 10px', fontSize: 12.5 }}>
