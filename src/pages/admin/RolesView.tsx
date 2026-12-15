@@ -11,7 +11,7 @@ import { Button, Checkbox, Chip, Spinner, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Pane, Toolbar } from '../../ui/layout';
-import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
+import { Dialog, Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { useAdminText, type AdKey } from './text';
 import { grants, type Permission, type Role } from './types';
 
@@ -161,11 +161,11 @@ export function RolesView({ nav }: { nav: ReactNode }) {
       <Menu state={menu.state} onClose={menu.close} />
       {editing && <RoleDialog role={editing.role} copyOf={editing.copyOf} readOnly={!!editing.role && !canChange(editing.role)} maxLevel={myLevel} onSaved={refresh} onClose={() => setEditing(null)} />}
       {deleting && (
-        <Dialog title={a('adDeleteRole')} icon="trash" iconTone="red" width={440} onClose={() => setDeleting(null)}
-          footer={<><span className="grow" /><Button onClick={() => setDeleting(null)}>{t('cancel')}</Button><Button variant="danger" onClick={() => void remove()}>{t('delete')}</Button></>}>
-          <p style={{ margin: 0 }}>{t('confirmDelete')}</p>
-          <p style={{ margin: '8px 0 0' }}><b>{name(deleting)}</b></p>
-        </Dialog>
+        <MessageBox kind="warning" title={a('adDeleteRole')} onClose={() => setDeleting(null)}
+          buttons={[{ label: t('delete'), onClick: () => void remove(), primary: true }, { label: t('cancel'), onClick: () => setDeleting(null), focus: true }]}>
+          <p>{t('confirmDelete')}</p>
+          <p><b>{name(deleting)}</b></p>
+        </MessageBox>
       )}
     </>
   );

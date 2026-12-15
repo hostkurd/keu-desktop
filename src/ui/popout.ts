@@ -255,6 +255,8 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
       // WebView2 ignores window.close() on a window Tauri created, so the app closes it too.
       if (!win.closed) win.close();
       windowDo(label, 'close');
+      // Belt and braces: if the window is somehow still there, ask once more.
+      window.setTimeout(() => { if (!win.closed) windowDo(label, 'close'); }, 400);
       // The next spare is made only once no dialog is open: making a window takes the
       // keyboard focus, which an open dialog must keep.
       prewarmDialogWindow(700);

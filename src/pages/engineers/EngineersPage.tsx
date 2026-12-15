@@ -22,7 +22,7 @@ import { LookupPicker } from '../../ui/LookupPicker';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon } from '../../ui/Icon';
 import { Avatar, NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
-import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
+import { Dialog, Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { Highlight } from '../../ui/Highlight';
 import { FileManagerDialog } from '../documents/FileManager';
 import { SEARCH_SCOPES, exactKeu, searchParams, type SearchScope } from '../../lib/search';
@@ -339,18 +339,12 @@ export function EngineersPage() {
         </Dialog>
       )}
       {deleting && (
-        <Dialog
-          title={t('deleteEngineer')}
-          icon="trash"
-          iconTone="red"
-          width={440}
-          onClose={() => setDeleting(null)}
-          footer={<><span className="grow" /><Button onClick={() => setDeleting(null)}>{t('cancel')}</Button><Button variant="danger" onClick={remove}>{t('delete')}</Button></>}
-        >
-          <p style={{ margin: 0 }}>{t('confirmDelete')}</p>
-          <p style={{ margin: '8px 0 0' }}><b>{deleting.keu_id} · {deleting.full_name}</b></p>
-          <p className="muted small" style={{ margin: '8px 0 0' }}>{t('deleteKeepsHistory')}</p>
-        </Dialog>
+        <MessageBox kind="warning" title={t('deleteEngineer')} onClose={() => setDeleting(null)}
+          buttons={[{ label: t('delete'), onClick: remove, primary: true }, { label: t('cancel'), onClick: () => setDeleting(null), focus: true }]}>
+          <p>{t('confirmDelete')}</p>
+          <p><b>{deleting.keu_id} · {deleting.full_name}</b></p>
+          <p className="muted small">{t('deleteKeepsHistory')}</p>
+        </MessageBox>
       )}
     </>
   );

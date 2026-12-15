@@ -709,3 +709,17 @@ mark.rp-hit.on { background: #f59e0b; color: #fff; }
 .rv-params { width: 290px; flex-shrink: 0; overflow: auto; border-inline-start: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; }
 .rv-fields { gap: 10px; padding: 0 12px; }
 .rv-status { display: flex; align-items: center; gap: 12px; padding: 2px 12px; min-height: 28px; background: #f6f8fb; border-top: 1px solid var(--line); font-size: 12px; }
+
+/* Message boxes: Windows-style (MessageBox in src/ui/popups.tsx). */
+.dialog.msgbox { border-radius: 8px; }
+.dialog.msgbox > .dialog-head { padding: 10px 14px 10px 16px; border-bottom: 0; }
+.dialog.msgbox > .dialog-head .dialog-title { font-weight: 400; font-size: 13px; }
+.dialog.msgbox > .dialog-body { padding: 22px 24px 24px; overflow: hidden; }
+.dialog.msgbox.popped > .dialog-body { padding-top: 20px; }
+.mb-content { display: flex; align-items: flex-start; gap: 14px; }
+.mb-content > svg { flex-shrink: 0; margin-top: 1px; }
+.mb-text { min-width: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.6; color: #1b1b1b; padding-top: 5px; }
+.mb-text p { margin: 0; }
+.mb-heading { font-size: 14.5px; font-weight: 600; color: #1b1b1b; line-height: 1.45; }
+.dialog.msgbox > .dialog-foot { justify-content: flex-end; background: #f3f3f3; border-top: 1px solid #e5e5e5; padding: 14px 16px; gap: 8px; }
+.mb-btn { min-width: 96px; height: 32px; justify-content: center; }

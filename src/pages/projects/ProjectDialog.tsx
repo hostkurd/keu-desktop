@@ -13,7 +13,7 @@ import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
 import { LookupPicker } from '../../ui/LookupPicker';
-import { Dialog, Menu, SectionTitle, SideLayout, useMenu, useToast } from '../../ui/popups';
+import { Dialog, Menu, SectionTitle, SideLayout, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { Bar, Framed, PaymentsList, Stat } from '../bureaus/BureauParts';
 import { DocumentsSection } from '../documents/FileManager';
 
@@ -292,18 +292,18 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
         )}
       </SideLayout>
       {confirm === 'close' && (
-        <Dialog title={t('unsavedTitle')} icon="alert" iconTone="amber" width={440} onClose={() => setConfirm(null)}
-          footer={<><span className="grow" /><Button onClick={() => setConfirm(null)}>{t('keepEditing')}</Button><Button variant="danger" onClick={onClose}>{t('discardChanges')}</Button></>}>
+        <MessageBox kind="warning" title={t('unsavedTitle')} onClose={() => setConfirm(null)}
+          buttons={[{ label: t('discardChanges'), onClick: onClose, primary: true }, { label: t('keepEditing'), onClick: () => setConfirm(null), focus: true }]}>
           {t('unsavedText')}
-        </Dialog>
+        </MessageBox>
       )}
       {confirm === 'delete' && (
-        <Dialog title={t('deleteProject')} icon="trash" iconTone="red" width={440} onClose={() => setConfirm(null)}
-          footer={<><span className="grow" /><Button onClick={() => setConfirm(null)}>{t('cancel')}</Button><Button variant="danger" onClick={() => void remove()}>{t('delete')}</Button></>}>
-          <p style={{ margin: 0 }}>{t('confirmDelete')}</p>
-          <p style={{ margin: '8px 0 0' }}><b>{values.name}</b></p>
-          <p className="muted small" style={{ margin: '8px 0 0' }}>{t('deleteProjectKeeps')}</p>
-        </Dialog>
+        <MessageBox kind="warning" title={t('deleteProject')} onClose={() => setConfirm(null)}
+          buttons={[{ label: t('delete'), onClick: () => void remove(), primary: true }, { label: t('cancel'), onClick: () => setConfirm(null), focus: true }]}>
+          <p>{t('confirmDelete')}</p>
+          <p><b>{values.name}</b></p>
+          <p className="muted small">{t('deleteProjectKeeps')}</p>
+        </MessageBox>
       )}
     </Dialog>
   );

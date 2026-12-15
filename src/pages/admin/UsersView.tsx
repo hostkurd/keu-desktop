@@ -14,7 +14,7 @@ import { Button, Chip, Field, SearchBox, SelectField, Spinner, TextField } from 
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon } from '../../ui/Icon';
 import { Avatar, FormSection, NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
-import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
+import { Dialog, Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import type { ActivityFocus } from './AdminPage';
 import { PermissionSummary, usePermissions, useRoles } from './RolesView';
 import { useAdminText } from './text';
@@ -205,11 +205,11 @@ export function UsersView({ nav, onActivity }: { nav: ReactNode; onActivity: (f:
       <Menu state={menu.state} onClose={menu.close} />
       {editing && <UserDialog user={editing.user} passwordOnly={editing.password} onSaved={refresh} onClose={() => setEditing(null)} />}
       {suspending && (
-        <Dialog title={a('adSuspendTitle')} icon="pause" iconTone="red" width={460} onClose={() => setSuspending(null)}
-          footer={<><span className="grow" /><Button onClick={() => setSuspending(null)}>{t('cancel')}</Button><Button variant="danger" icon="pause" onClick={() => void setActive(suspending, false)}>{a('adSuspend')}</Button></>}>
-          <p style={{ margin: 0 }}><b>{suspending.full_name}</b> <span className="muted ltr">{suspending.email}</span></p>
-          <p style={{ margin: '10px 0 0' }}>{a('adSuspendText')}</p>
-        </Dialog>
+        <MessageBox kind="warning" title={a('adSuspendTitle')} width={460} onClose={() => setSuspending(null)}
+          buttons={[{ label: a('adSuspend'), onClick: () => void setActive(suspending, false), primary: true }, { label: t('cancel'), onClick: () => setSuspending(null), focus: true }]}>
+          <p><b>{suspending.full_name}</b> <span className="muted ltr">{suspending.email}</span></p>
+          <p>{a('adSuspendText')}</p>
+        </MessageBox>
       )}
     </>
   );
