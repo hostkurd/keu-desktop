@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/auth';
 import { useI18n, type Key } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
+import { LoadFailed, useConnectionFailBox } from '../../ui/connection';
 import { fieldError } from '../../lib/errors';
 import type { BureauRef, EngineerRef, Payment, Project, ProjectStaff } from '../../lib/types';
 import { Button, Chip, DateField, Empty, SelectField, TextArea, TextField } from '../../ui/controls';
@@ -93,6 +94,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
   const { can } = useAuth();
   const lookups = useLookups();
   const toast = useToast();
+  const [failBox, showFailBox] = useConnectionFailBox();
   const queryClient = useQueryClient();
   const mainRef = useRef<HTMLDivElement>(null);
   const editable = can('supervision.edit');
@@ -151,7 +153,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
         const firstKey = Object.keys(found)[0];
         if (firstKey) setSection(sectionOf(firstKey));
         toast(t('fixErrors'), 'bad');
-      } else toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+      } else if (!showFailBox(e, 'save', () => void save())) toast(e instanceof ApiError ? e.message : t('error'), 'bad');
     } finally {
       setSaving(false);
     }
@@ -165,7 +167,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
       onClose();
     } catch (e) {
       setConfirm(null);
-      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+      if (!showFailBox(e, 'delete', () => void remove())) toast(e instanceof ApiError ? e.message : t('error'), 'bad');
     }
   };
 
@@ -183,7 +185,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
   const subtitle = (
     <span className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
       <span>{values.bureau ? `${t('bureau')} ${values.bureau.keu_id} · ${values.bureau.name}` : t('noBureauYet')}</span>
-      {values.status_id && <Chip tone={values.status_id === '1' ? 'ok' : 'mute'}>{lookups.label('project-statuses', Number(values.status_id))}</Chip>}
+      {(isNew || project.data) && values.status_id && <Chip tone={values.status_id === '1' ? 'ok' : 'mute'}>{lookups.label('project-statuses', Number(values.status_id))}</Chip>}
       {taxState}
       {dirty && <Chip tone="warn">{t('unsaved')}</Chip>}
       {ro && <Chip tone="info">{t('readOnly')}</Chip>}
@@ -192,7 +194,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
 
   const footer = (
     <>
-      {!isNew && editable && <Button variant="danger" icon="trash" onClick={() => setConfirm('delete')}>{t('delete')}</Button>}
+      {!isNew && !!project.data && editable && <Button variant="danger" icon="trash" onClick={() => setConfirm('delete')}>{t('delete')}</Button>}
       {errorCount > 0 && <span className="row small" style={{ color: 'var(--c-red)' }}><Icon name="alert" size={16} />{number(errorCount)} {t('errorsToFix')}</span>}
       <span className="grow" />
       {!isForm && <span className="muted small">{t('savedRightAway')}</span>}
@@ -237,10 +239,12 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
           </>
         }
       >
+        {/* Only when there is nothing to show: a failed refresh of a loaded record keeps the form usable. */}
+        {project.error && !project.data && <LoadFailed error={project.error} onRetry={() => void project.refetch()} onClose={onClose} />}
         {loading && <div className="form-loading" role="status"><span className="spinner" style={{ width: 14, height: 14 }} />{t('loading')}</div>}
         {/* The form shows at once, locked, and fills in when the record arrives (Khalat, 2026-12-15). */}
-        <fieldset className="form-fieldset" disabled={loading}>
-        {project.error ? <div className="empty">{project.error.message}</div> : recordSection ? (
+        <fieldset className="form-fieldset" disabled={loading || (!!project.error && !project.data)}>
+        {recordSection ? (
           <>
             <SectionTitle icon={recordSection.icon} title={t(recordSection.label)} hint={t(recordSection.hint)} />
             {section === 'staff' && p && <ProjectStaffList project={p} />}
@@ -295,6 +299,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
         )}
         </fieldset>
       </SideLayout>
+      {failBox}
       {confirm === 'close' && (
         <MessageBox kind="warning" title={t('unsavedTitle')} onClose={() => setConfirm(null)}
           buttons={[{ label: t('discardChanges'), onClick: onClose, primary: true }, { label: t('keepEditing'), onClick: () => setConfirm(null), focus: true }]}>

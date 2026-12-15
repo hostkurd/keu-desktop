@@ -1,3 +1,4 @@
+import { useConnection } from '../../lib/connection';
 import { copyText } from '../../lib/clipboard';
 import { useReportViewer } from '../reports/ReportViewer';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -351,6 +352,7 @@ export function EngineersPage() {
 }
 
 function Preview({ row, onOpen }: { row: EngineerRow; onOpen: () => void }) {
+  const offline = useConnection().status !== 'ok';
   const paymentDialogs = usePayments();
   const { t } = useI18n();
   const { can } = useAuth();
@@ -404,7 +406,7 @@ function Preview({ row, onOpen }: { row: EngineerRow; onOpen: () => void }) {
       </dl>
       <div style={{ padding: '6px 18px 18px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
         <Button variant="primary" icon="edit" onClick={onOpen}>{t('open')}</Button>
-        <Button icon="money" onClick={() => paymentDialogs.newPayment({ engineer: { id: row.id, ref: { keu_id: row.keu_id, full_name: row.full_name } } })} disabled={!can('payments.engineers.create')}>{t('payment')}</Button>
+        <Button icon="money" onClick={() => paymentDialogs.newPayment({ engineer: { id: row.id, ref: { keu_id: row.keu_id, full_name: row.full_name } } })} disabled={offline || !can('payments.engineers.create')}>{t('payment')}</Button>
       </div>
     </>
   );

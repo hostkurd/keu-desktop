@@ -32,7 +32,7 @@ export function LoginPage() {
       if (remember) localStorage.setItem('keu.lastEmail', email.trim());
       else localStorage.removeItem('keu.lastEmail');
     } catch (err) {
-      if (err instanceof ApiError && err.status === 0) setError(t('networkError'));
+      if (err instanceof ApiError && err.status === 0) setError(navigator.onLine ? t('connNoServer') : t('connNoInternet'));
       else if (err instanceof ApiError && err.status === 429) setError(t('tooManyTries'));
       else if (err instanceof ApiError && err.message === 'tokenRejected') setError(t('tokenRejected'));
       else if (err instanceof ApiError && err.status >= 500) setError(t('serverError'));

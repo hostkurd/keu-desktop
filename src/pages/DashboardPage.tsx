@@ -90,7 +90,7 @@ export function DashboardPage() {
       <Ribbon>
         <RibbonGroup label={t('new')}>
           <RibbonButton icon="userplus" label={t('rbEngineer')} onClick={() => openEngineer('new')} disabled={!can('engineers.create')} />
-          <RibbonButton icon="building" tone="violet" label={t('rbBureau')} onClick={() => openBureau('new')} disabled={!can('bureaus.create')} />
+          <RibbonButton changes icon="building" tone="violet" label={t('rbBureau')} onClick={() => openBureau('new')} disabled={!can('bureaus.create')} />
           <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => payments.newPayment()} disabled={!can('payments.engineers.create') && !can('payments.bureaus.create')} />
         </RibbonGroup>
         <RibbonGroup label={t('openGroup')}>

@@ -17,14 +17,23 @@ import { SettingsProvider } from './lib/settings';
 import { AppCrashGuard } from './ui/CrashGuard';
 import { initDevice } from './lib/device';
 import { watchKeyboard } from './ui/popout';
+import { isConnectionError, onReconnect, setConnectionProbe } from './lib/connection';
+import { request } from './lib/api';
 
 watchKeyboard(window);
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 },
+    // No second try when the server can't be reached: the connection bar
+    // takes over and everything reloads once the server answers again.
+    queries: { retry: (count, error) => !isConnectionError(error) && count < 1, refetchOnWindowFocus: false, staleTime: 30_000 },
   },
 });
+
+// While the server is down the app asks it again with a small public request.
+setConnectionProbe(() => request('GET', '/license', { quiet401: true }));
+// Once it answers, every screen and open form loads its data again.
+onReconnect(() => void queryClient.invalidateQueries());
 
 // The app's own right-click menus replace the browser's, except in text boxes.
 document.addEventListener('contextmenu', (e) => {

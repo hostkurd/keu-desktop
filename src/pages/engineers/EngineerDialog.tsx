@@ -6,6 +6,7 @@ import { DocumentsSection } from '../documents/FileManager';
 import { useI18n, type Key } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
+import { LoadFailed, useConnectionFailBox } from '../../ui/connection';
 import { fieldError } from '../../lib/errors';
 import type { Engineer, EngineerRow, Payment } from '../../lib/types';
 import { rememberEngineer } from '../../lib/recent';
@@ -111,6 +112,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
   const { can } = useAuth();
   const lookups = useLookups();
   const toast = useToast();
+  const [failBox, showFailBox] = useConnectionFailBox();
   const queryClient = useQueryClient();
   const mainRef = useRef<HTMLDivElement>(null);
   const editable = isNew ? can('engineers.create') : can('engineers.edit');
@@ -212,7 +214,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
         const first = Object.keys(found)[0];
         if (first) setSection(sectionOf(first));
         toast(t('fixErrors'), 'bad');
-      } else {
+      } else if (!showFailBox(e, 'save', () => void save(thenNew))) {
         toast(e instanceof ApiError ? e.message : t('error'), 'bad');
       }
     } finally {
@@ -228,7 +230,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
       onClose();
     } catch (e) {
       setConfirm(null);
-      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+      if (!showFailBox(e, 'delete', () => void remove())) toast(e instanceof ApiError ? e.message : t('error'), 'bad');
     }
   };
 
@@ -249,7 +251,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
   const subtitle = (
     <span className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
       <span className="ltr">KEU {values.keu_id || '—'}</span>
-      {values.deceased ? <Chip>{t('deceased')}</Chip> : values.blacklisted ? <Chip tone="bad">{t('blacklisted')}</Chip> : <Chip tone="ok">{t('active')}</Chip>}
+      {(isNew || engineer.data) && (values.deceased ? <Chip>{t('deceased')}</Chip> : values.blacklisted ? <Chip tone="bad">{t('blacklisted')}</Chip> : <Chip tone="ok">{t('active')}</Chip>)}
       {dirty && <Chip tone="warn">{t('unsaved')}</Chip>}
       {ro && <Chip tone="info">{t('readOnly')}</Chip>}
     </span>
@@ -257,7 +259,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
 
   const footer = (
     <>
-      {!isNew && can('engineers.delete') && <Button variant="danger" icon="trash" onClick={() => setConfirm('delete')}>{t('delete')}</Button>}
+      {!isNew && !!engineer.data && can('engineers.delete') && <Button variant="danger" icon="trash" onClick={() => setConfirm('delete')}>{t('delete')}</Button>}
       {errorCount > 0 && (
         <span className="row small" style={{ color: 'var(--c-red)' }}>
           <Icon name="alert" size={16} />
@@ -300,12 +302,12 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
           </>
         }
       >
+        {/* Only when there is nothing to show: a failed refresh of a loaded record keeps the form usable. */}
+        {engineer.error && !engineer.data && <LoadFailed error={engineer.error} onRetry={() => void engineer.refetch()} onClose={onClose} />}
         {loading && <div className="form-loading" role="status"><span className="spinner" style={{ width: 14, height: 14 }} />{t('loading')}</div>}
         {/* The form shows at once, locked, and fills in when the record arrives (Khalat, 2026-12-15). */}
-        <fieldset className="form-fieldset" disabled={loading}>
-        {engineer.error ? (
-          <div className="empty">{engineer.error.message}</div>
-        ) : section === 'documents' && e ? (
+        <fieldset className="form-fieldset" disabled={loading || (!!engineer.error && !engineer.data)}>
+        {section === 'documents' && e ? (
           <>
             <SectionTitle icon="folder" title={t('documents')} hint={t('dmEngineerDocsHint')} />
             <DocumentsSection owner={{ owner: 'engineer', id: e.id, name: e.full_name, no: e.keu_id }} />
@@ -420,6 +422,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
         )}
         </fieldset>
       </SideLayout>
+      {failBox}
 
       {confirm === 'close' && (
         <MessageBox kind="warning" title={t('unsavedTitle')} onClose={() => setConfirm(null)}

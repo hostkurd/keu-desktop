@@ -1,5 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
+import { reportFail, reportOk } from './connection';
 
 /**
  * The KEU API client. In the Tauri app requests go through the Rust side
@@ -78,6 +79,19 @@ export function setLicenseStopHandler(handler: () => void): void {
   onLicenseStop = handler;
 }
 
+const REQUEST_TIMEOUT = 15_000;
+
+/**
+ * The text of a "no answer" error (status 0), so any screen that shows
+ * e.message says something useful instead of "network". Same words as
+ * connNoInternet / connNoServer in lib/i18n.tsx.
+ */
+function connectionMessage(): string {
+  const en = localStorage.getItem('keu.lang') === 'en';
+  if (!navigator.onLine) return en ? 'This computer is not connected to the internet.' : 'ئەم کۆمپیوتەرە پەیوەندی بە ئینتەرنێتەوە نییە.';
+  return en ? "Can't connect to the server." : 'ناتوانرێت پەیوەندی بە سێرڤەرەوە بکرێت.';
+}
+
 export type Query = Record<string, string | number | boolean | null | undefined>;
 
 function withQuery(path: string, query?: Query): string {
@@ -101,14 +115,27 @@ export async function request<T>(method: string, path: string, options: { query?
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 
   const url = serverUrl() + withQuery(path, options.query);
-  const init: RequestInit = { method, headers, body: options.body === undefined ? undefined : JSON.stringify(options.body) };
+  // A request that gets no answer in 15 s counts as a lost connection, so
+  // nothing waits forever (lib/connection.ts shows the bar and tries again).
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT);
+  const init: RequestInit = { method, headers, body: options.body === undefined ? undefined : JSON.stringify(options.body), signal: abort.signal };
 
   let response: Response;
   try {
     response = inTauri ? await tauriFetch(url, init) : await fetch(url, init);
   } catch {
-    throw new ApiError('network', 0);
+    reportFail();
+    throw new ApiError(connectionMessage(), 0);
+  } finally {
+    clearTimeout(timer);
   }
+  // A proxy's "bad gateway" means the server itself is not answering.
+  if (response.status === 502 || response.status === 504) {
+    reportFail();
+    throw new ApiError(connectionMessage(), 0);
+  }
+  reportOk();
 
   if (response.status === 204) return undefined as T;
   let payload: any = null;
