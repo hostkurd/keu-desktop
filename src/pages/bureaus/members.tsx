@@ -10,7 +10,7 @@ import { Button, Chip, DateField, SelectField, Spinner, TextArea } from '../../u
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon } from '../../ui/Icon';
 import { LookupPicker } from '../../ui/LookupPicker';
-import { Dialog, type MenuItem, useToast } from '../../ui/popups';
+import { Dialog, type MenuItem, useToast, MessageBox } from '../../ui/popups';
 
 /**
  * Everything staff do with a bureau membership, shared by the bureau dialog
@@ -182,19 +182,19 @@ export function useMemberActions() {
       )}
       {pending.kind === 'end' && <EndDialog m={pending.member} onConfirm={(left, note) => post(pending.member, 'end', { left_on: left, note }, t('saved'))} onClose={close} />}
       {pending.kind === 'delete' && (
-        <Dialog title={t('removeEntry')} icon="trash" iconTone="red" width={440} onClose={close}
-          footer={<><span className="grow" /><Button onClick={close}>{t('cancel')}</Button><Button variant="danger" onClick={() => void (async () => {
+        <MessageBox kind="warning" title={t('removeEntry')} onClose={close}
+          buttons={[{ label: t('delete'), onClick: () => void (async () => {
             try {
               await api.delete(`/bureaus/${pending.member.bureau_id}/members/${pending.member.id}`);
               await refresh(pending.member.bureau_id);
               toast(t('deleted'));
               close();
             } catch (e) { showError(e); }
-          })()}>{t('delete')}</Button></>}>
+          })(), primary: true }, { label: t('cancel'), onClick: close, focus: true }]}>
           <MemberCard m={pending.member} />
           {pending.member.is_head && pending.member.current && <HeadWarning m={pending.member} />}
-          <p style={{ margin: '12px 0 0' }}>{t('removeMemberText')}</p>
-        </Dialog>
+          <p>{t('removeMemberText')}</p>
+        </MessageBox>
       )}
     </>
   );

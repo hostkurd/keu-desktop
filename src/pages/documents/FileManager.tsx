@@ -8,7 +8,7 @@ import { useLookups } from '../../lib/lookups';
 import type { DocumentRow } from '../../lib/types';
 import { Button, Chip, Empty, Segmented, Spinner, TextArea, TextField } from '../../ui/controls';
 import { Icon, type IconName } from '../../ui/Icon';
-import { Dialog, Menu, useMenu, useToast, type MenuItem } from '../../ui/popups';
+import { Dialog, Menu, useMenu, useToast, type MenuItem, MessageBox } from '../../ui/popups';
 import { CameraDialog, ScanDialog, UploadDialog, TypePicker } from './Capture';
 import { DocTypesDialog } from './DocTypesDialog';
 import { ImageViewer } from './ImageViewer';
@@ -527,11 +527,11 @@ function RestoreDialog({ owner, d, onClose }: { owner: OwnerRef; d: DocumentRow;
     }
   };
   return (
-    <Dialog title={t('ieRestore')} icon="undo" iconTone="amber" width={460} onClose={onClose}
-      footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon="undo" disabled={busy} onClick={go}>{t('ieRestore')}</Button></>}>
-      <p style={{ margin: 0 }}>{t('ieRestoreAsk')}</p>
+    <MessageBox kind="question" title={t('ieRestore')} width={460} onClose={onClose}
+      buttons={[{ label: t('ieRestore'), onClick: go, primary: true, disabled: busy }, { label: t('cancel'), onClick: onClose }]}>
+      <p>{t('ieRestoreAsk')}</p>
       <p className="muted small">{d.title || d.original_name}{d.edited_at ? ` · ${t('ieEdited')} ${d.edited_at.slice(0, 16)}` : ''}</p>
-    </Dialog>
+    </MessageBox>
   );
 }
 
@@ -588,12 +588,12 @@ function DeleteDialog({ owner, docs, onClose }: { owner: OwnerRef; docs: Documen
     }
   };
   return (
-    <Dialog icon="trash" iconTone="red" title={docs.length === 1 ? t('dmDeleteOne') : `${t('dmDeleteMany')} (${number(docs.length)})`} width={460} onClose={onClose}
-      footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="danger" busy={busy} onClick={() => void remove()}>{t('delete')}</Button></>}>
-      <p style={{ margin: 0 }}>{t('confirmDelete')}</p>
+    <MessageBox kind="warning" title={docs.length === 1 ? t('dmDeleteOne') : `${t('dmDeleteMany')} (${number(docs.length)})`} width={460} onClose={onClose}
+      buttons={[{ label: t('delete'), onClick: () => void remove(), primary: true, busy: busy }, { label: t('cancel'), onClick: onClose, focus: true }]}>
+      <p>{t('confirmDelete')}</p>
       <ul className="fm-dellist">{docs.slice(0, 6).map((d) => <li key={d.id}><b>{d.title || d.original_name}</b></li>)}{docs.length > 6 && <li className="muted">+{number(docs.length - 6)}</li>}</ul>
-      <p className="muted small" style={{ margin: '8px 0 0' }}>{t('dmDeleteKeeps')}</p>
-    </Dialog>
+      <p className="muted small">{t('dmDeleteKeeps')}</p>
+    </MessageBox>
   );
 }
 

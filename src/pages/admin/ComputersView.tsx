@@ -10,7 +10,7 @@ import { Button, Chip, SearchBox, Spinner, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon } from '../../ui/Icon';
 import { NavItem, Pane, PaneTitle, Toolbar } from '../../ui/layout';
-import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
+import { Dialog, Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { shortTime } from './UsersView';
 import { copyText } from '../../lib/clipboard';
 
@@ -291,13 +291,12 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
 
       <Menu state={menu.state} onClose={menu.close} />
       {blocking && (
-        <Dialog title={x('blockTitle')} icon="pause" iconTone="red" width={480} onClose={() => setBlocking(null)}
-          footer={<><span className="grow" /><Button onClick={() => setBlocking(null)}>{lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel'}</Button>
-            <Button variant="danger" icon="pause" onClick={() => { const c = blocking; setBlocking(null); void act(c, () => api.put(`/license/devices/${c.id}`, { status: 'blocked', reason: reason.trim() || null })); }}>{x('block')}</Button></>}>
-          <p style={{ margin: 0 }}><b className="ltr">{blocking.name}</b> <span className="muted ltr">{blocking.user} · {blocking.ip}</span></p>
-          <p style={{ margin: '10px 0 12px' }}>{x('blockText')}</p>
+        <MessageBox kind="warning" title={x('blockTitle')} width={480} onClose={() => setBlocking(null)}
+          buttons={[{ label: x('block'), onClick: () => { const c = blocking; setBlocking(null); void act(c, () => api.put(`/license/devices/${c.id}`, { status: 'blocked', reason: reason.trim() || null })); }, primary: true }, { label: lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel', onClick: () => setBlocking(null), focus: true }]}>
+          <p><b className="ltr">{blocking.name}</b> <span className="muted ltr">{blocking.user} · {blocking.ip}</span></p>
+          <p>{x('blockText')}</p>
           <TextField label={x('reason')} value={reason} onValue={setReason} />
-        </Dialog>
+        </MessageBox>
       )}
       {approving && (
         <Dialog title={x('approveTitle')} icon="monitor" iconTone="green" width={480} closeOnOverlay={false} onClose={() => setApproving(null)}
@@ -335,12 +334,11 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
         </Dialog>
       )}
       {removing && (
-        <Dialog title={x('removeTitle')} icon="trash" iconTone="red" width={480} onClose={() => setRemoving(null)}
-          footer={<><span className="grow" /><Button onClick={() => setRemoving(null)}>{lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel'}</Button>
-            <Button variant="danger" icon="trash" onClick={() => { const c = removing; setRemoving(null); void act(c, () => api.delete(`/license/devices/${c.id}`)); }}>{x('remove')}</Button></>}>
-          <p style={{ margin: 0 }}><b className="ltr">{removing.name}</b> <span className="muted ltr">{removing.user} · {removing.ip}</span></p>
-          <p style={{ margin: '10px 0 0' }}>{x('removeText')}</p>
-        </Dialog>
+        <MessageBox kind="warning" title={x('removeTitle')} width={480} onClose={() => setRemoving(null)}
+          buttons={[{ label: x('remove'), onClick: () => { const c = removing; setRemoving(null); void act(c, () => api.delete(`/license/devices/${c.id}`)); }, primary: true }, { label: lang === 'ku' ? 'پاشگەزبوونەوە' : 'Cancel', onClick: () => setRemoving(null), focus: true }]}>
+          <p><b className="ltr">{removing.name}</b> <span className="muted ltr">{removing.user} · {removing.ip}</span></p>
+          <p>{x('removeText')}</p>
+        </MessageBox>
       )}
     </>
   );

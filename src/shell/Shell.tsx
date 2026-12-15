@@ -5,10 +5,9 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { ApiError, inTauri, request, serverUrl } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n } from '../lib/i18n';
-import { Button } from '../ui/controls';
 import { Icon } from '../ui/Icon';
 import { Avatar } from '../ui/layout';
-import { Dialog, Menu, useMenu } from '../ui/popups';
+import { Dialog, Menu, MessageBox, useMenu } from '../ui/popups';
 import { CommandPalette } from './CommandPalette';
 import { DocContext, DocsProvider, useDocs } from './docs';
 import { MODULES, moduleOf } from './modules';
@@ -139,22 +138,10 @@ function Window({ routes }: { routes: RouteObject[] }) {
       <StatusBar />
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
       {pendingClose && (
-        <Dialog
-          title={t('unsavedTitle')}
-          icon="alert"
-          iconTone="amber"
-          width={440}
-          onClose={cancelClose}
-          footer={
-            <>
-              <span className="grow" />
-              <Button onClick={cancelClose}>{t('keepEditing')}</Button>
-              <Button variant="danger" onClick={() => close(pendingClose, true)}>{t('discardChanges')}</Button>
-            </>
-          }
-        >
+        <MessageBox kind="warning" title={t('unsavedTitle')} onClose={cancelClose}
+          buttons={[{ label: t('discardChanges'), onClick: () => close(pendingClose, true), primary: true }, { label: t('keepEditing'), onClick: cancelClose, focus: true }]}>
           {t('unsavedText')}
-        </Dialog>
+        </MessageBox>
       )}
     </div>
   );

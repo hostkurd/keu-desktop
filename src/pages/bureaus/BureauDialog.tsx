@@ -12,7 +12,7 @@ import { EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
 import { LookupPicker } from '../../ui/LookupPicker';
-import { Dialog, SectionTitle, SideLayout, useToast } from '../../ui/popups';
+import { Dialog, SectionTitle, SideLayout, useToast, MessageBox } from '../../ui/popups';
 import { ChooseHead, FieldHeads, useMemberActions } from './members';
 import { DocumentsSection } from '../documents/FileManager';
 import { BureauMembers, BureauPayments, BureauProjects, BureauSubscriptions } from './BureauParts';
@@ -383,19 +383,18 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
       </SideLayout>
 
       {confirm === 'close' && (
-        <Dialog title={t('unsavedTitle')} icon="alert" iconTone="amber" width={440} onClose={() => setConfirm(null)}
-          footer={<><span className="grow" /><Button onClick={() => setConfirm(null)}>{t('keepEditing')}</Button><Button variant="danger" onClick={onClose}>{t('discardChanges')}</Button></>}>
+        <MessageBox kind="warning" title={t('unsavedTitle')} onClose={() => setConfirm(null)}
+          buttons={[{ label: t('discardChanges'), onClick: onClose, primary: true }, { label: t('keepEditing'), onClick: () => setConfirm(null), focus: true }]}>
           {t('unsavedText')}
-        </Dialog>
+        </MessageBox>
       )}
       {removingField !== null && (
-        <Dialog title={t('removeFieldTitle')} icon="alert" iconTone="amber" width={460} onClose={() => setRemovingField(null)}
-          footer={<><span className="grow" /><Button onClick={() => setRemovingField(null)}>{t('cancel')}</Button>
-            <Button variant="danger" onClick={() => { dropField(removingField); setRemovingField(null); }}>{t('removeFieldConfirm')}</Button></>}>
-          <p style={{ margin: 0 }}><b>{lookups.label('fields', removingField)}</b> · {number(inField(removingField))} {t('membersInField')}</p>
+        <MessageBox kind="warning" title={t('removeFieldTitle')} width={460} onClose={() => setRemovingField(null)}
+          buttons={[{ label: t('removeFieldConfirm'), onClick: () => { dropField(removingField); setRemovingField(null); }, primary: true }, { label: t('cancel'), onClick: () => setRemovingField(null), focus: true }]}>
+          <p><b>{lookups.label('fields', removingField)}</b> · {number(inField(removingField))} {t('membersInField')}</p>
           {(savedField(removingField)?.heads.length ?? 0) > 0 && <div style={{ marginTop: 10 }}><FieldHeads field={savedField(removingField)!} /></div>}
-          <p style={{ margin: '10px 0 0' }}>{t('removeFieldText')}</p>
-        </Dialog>
+          <p>{t('removeFieldText')}</p>
+        </MessageBox>
       )}
       {choosingHead !== null && savedField(choosingHead) && (
         <ChooseHead field={savedField(choosingHead)!} members={members.data ?? []}
@@ -403,12 +402,12 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
       )}
       {memberActions.dialogs}
       {confirm === 'delete' && (
-        <Dialog title={t('deleteBureau')} icon="trash" iconTone="red" width={440} onClose={() => setConfirm(null)}
-          footer={<><span className="grow" /><Button onClick={() => setConfirm(null)}>{t('cancel')}</Button><Button variant="danger" onClick={() => void remove()}>{t('delete')}</Button></>}>
-          <p style={{ margin: 0 }}>{t('confirmDelete')}</p>
-          <p style={{ margin: '8px 0 0' }}><b>{b?.keu_id} · {b?.name}</b></p>
-          <p className="muted small" style={{ margin: '8px 0 0' }}>{t('deleteBureauKeeps')}</p>
-        </Dialog>
+        <MessageBox kind="warning" title={t('deleteBureau')} onClose={() => setConfirm(null)}
+          buttons={[{ label: t('delete'), onClick: () => void remove(), primary: true }, { label: t('cancel'), onClick: () => setConfirm(null), focus: true }]}>
+          <p>{t('confirmDelete')}</p>
+          <p><b>{b?.keu_id} · {b?.name}</b></p>
+          <p className="muted small">{t('deleteBureauKeeps')}</p>
+        </MessageBox>
       )}
     </Dialog>
   );

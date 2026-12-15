@@ -18,7 +18,7 @@ import { BureauSearch } from '../../ui/SearchBoxes';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon } from '../../ui/Icon';
 import { NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
-import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
+import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { useBureauDialog } from '../bureaus/BureauDialog';
 import { useProjectDialog, type ProjectSection } from './ProjectDialog';
 import { FileManagerDialog } from '../documents/FileManager';
@@ -241,12 +241,12 @@ export function ProjectsPage() {
       <Menu state={menu.state} onClose={menu.close} />
       {docsFor && <FileManagerDialog owner={{ owner: 'project', id: docsFor.id, name: docsFor.name, no: docsFor.id }} onClose={() => setDocsFor(null)} />}
       {deleting && (
-        <Dialog title={t('deleteProject')} icon="trash" iconTone="red" width={440} onClose={() => setDeleting(null)}
-          footer={<><span className="grow" /><Button onClick={() => setDeleting(null)}>{t('cancel')}</Button><Button variant="danger" onClick={() => void remove()}>{t('delete')}</Button></>}>
-          <p style={{ margin: 0 }}>{t('confirmDelete')}</p>
-          <p style={{ margin: '8px 0 0' }}><b>{deleting.name}</b></p>
-          <p className="muted small" style={{ margin: '8px 0 0' }}>{t('deleteProjectKeeps')}</p>
-        </Dialog>
+        <MessageBox kind="warning" title={t('deleteProject')} onClose={() => setDeleting(null)}
+          buttons={[{ label: t('delete'), onClick: () => void remove(), primary: true }, { label: t('cancel'), onClick: () => setDeleting(null), focus: true }]}>
+          <p>{t('confirmDelete')}</p>
+          <p><b>{deleting.name}</b></p>
+          <p className="muted small">{t('deleteProjectKeeps')}</p>
+        </MessageBox>
       )}
     </>
   );

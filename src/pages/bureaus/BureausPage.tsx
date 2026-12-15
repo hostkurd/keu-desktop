@@ -17,7 +17,7 @@ import { LookupPicker } from '../../ui/LookupPicker';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon } from '../../ui/Icon';
 import { NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
-import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
+import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { useMembersManager } from './MembersManager';
 import { useBureauDialog, type BureauSection } from './BureauDialog';
 import { RenewDialog } from './RenewDialog';
@@ -278,18 +278,12 @@ export function BureausPage() {
       {pricing && <PriceTableDialog onClose={() => setPricing(false)} />}
       {renewing && <RenewDialog defaultYear={year} onClose={() => setRenewing(false)} />}
       {deleting && (
-        <Dialog
-          title={t('deleteBureau')}
-          icon="trash"
-          iconTone="red"
-          width={440}
-          onClose={() => setDeleting(null)}
-          footer={<><span className="grow" /><Button onClick={() => setDeleting(null)}>{t('cancel')}</Button><Button variant="danger" onClick={() => void remove()}>{t('delete')}</Button></>}
-        >
-          <p style={{ margin: 0 }}>{t('confirmDelete')}</p>
-          <p style={{ margin: '8px 0 0' }}><b>{deleting.keu_id} · {deleting.name}</b></p>
-          <p className="muted small" style={{ margin: '8px 0 0' }}>{t('deleteBureauKeeps')}</p>
-        </Dialog>
+        <MessageBox kind="warning" title={t('deleteBureau')} onClose={() => setDeleting(null)}
+          buttons={[{ label: t('delete'), onClick: () => void remove(), primary: true }, { label: t('cancel'), onClick: () => setDeleting(null), focus: true }]}>
+          <p>{t('confirmDelete')}</p>
+          <p><b>{deleting.keu_id} · {deleting.name}</b></p>
+          <p className="muted small">{t('deleteBureauKeeps')}</p>
+        </MessageBox>
       )}
     </>
   );

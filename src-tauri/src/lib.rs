@@ -451,7 +451,9 @@ fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width:
     let r = match action.as_str() {
         "minimize" => w.minimize(),
         "maximize" => if w.is_maximized().unwrap_or(false) { w.unmaximize() } else { w.maximize() },
-        "close" => w.close(),
+        // destroy, not close: close() only asks (CloseRequested) and a dialog window could
+        // stay open when its own buttons ended it (Khalat, 2026-12-15); the title bar's X worked.
+        "close" => w.destroy(),
         "focus" => w.set_focus(),
         // A dialog takes the spare window: its place, size and whether it can be resized.
         "place" => {

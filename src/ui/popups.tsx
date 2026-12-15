@@ -60,7 +60,7 @@ export function useEscapeLayer(onEscape: () => void, enabled = true, inWindow?: 
   }, [enabled, window]);
 }
 
-export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, height, large, bare, modeless = large, closeOnOverlay = true, onKeyDown, onClose, footer, children }: {
+export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, height, large, bare, modeless = large, closeOnOverlay = true, className, onKeyDown, onClose, footer, children }: {
   title: ReactNode; subtitle?: ReactNode; icon?: IconName; iconTone?: 'blue' | 'green' | 'red' | 'violet' | 'amber';
   width?: number;
   /** A fixed height (kept inside the window); the body scrolls. */
@@ -77,6 +77,8 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
   modeless?: boolean;
   /** Close on a click outside the dialog. Off for forms, so a stray click loses nothing. */
   closeOnOverlay?: boolean;
+  /** Extra class on the dialog box (MessageBox uses "msgbox"). */
+  className?: string;
   onKeyDown?: (e: React.KeyboardEvent) => void;
   onClose: () => void; footer?: ReactNode; children: ReactNode;
 }) {
@@ -141,7 +143,7 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
   useEffect(() => {
     if (mode === 'measure') return;
     const prev = host.doc.activeElement as HTMLElement | null;
-    const first = box.current?.querySelector<HTMLElement>('.dialog-body input:not([readonly]):not([disabled]), .dialog-body select, .dialog-body textarea, .dialog-body button:not(.iconbtn)')
+    const first = box.current?.querySelector<HTMLElement>('[data-autofocus]:not(:disabled)') ?? box.current?.querySelector<HTMLElement>('.dialog-body input:not([readonly]):not([disabled]), .dialog-body select, .dialog-body textarea, .dialog-body button:not(.iconbtn)')
       ?? box.current?.querySelector<HTMLElement>('.dialog-foot button:not(:disabled)');
     first?.focus();
     return () => { if (mode === 'inline') prev?.focus?.(); };
@@ -164,10 +166,16 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
     const fit = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const foot = el.querySelector<HTMLElement>('.dialog-foot')?.offsetHeight ?? 0;
-        const want = Math.min(body.scrollHeight + foot, dw.win.screen.availHeight - 40);
+        const foot = el.querySelector<HTMLElement>('.dialog-foot')?.getBoundingClientRect().height ?? 0;
+        // Rounded up: at 125% or 150% Windows scaling a window a fraction of a pixel short showed a scroll bar.
+        const need = Math.ceil(body.scrollHeight + foot);
+        const max = dw.win.screen.availHeight - 40;
+        const want = Math.min(need, max);
+        // A dialog that fits its window never shows a scroll bar; only a taller-than-screen one scrolls.
+        body.style.overflowY = need > max ? 'auto' : 'hidden';
         // The width the dialog asked for, not the window's: a reused window reports its old width for a moment.
-        if (Math.abs(want - dw.win.innerHeight) > 2) windowDo(dw.label, 'size', { width: dw.width, height: want });
+        // Grow at once when anything is cut off; shrink only by more than 2 px (no size jitter).
+        if (want > dw.win.innerHeight || dw.win.innerHeight - want > 2) windowDo(dw.label, 'size', { width: dw.width, height: want });
       });
     };
     const sizes = new ResizeObserver(fit);
@@ -203,7 +211,7 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
   };
 
   const tones = { blue: ['#e7f0fb', '#0b5cad'], green: ['#e6f4ea', '#1f7a3a'], red: ['#fdeceb', '#b42318'], violet: ['#f1ecfb', '#6941c6'], amber: ['#fff1e3', '#b54708'] };
-  const cls = ['dialog', large && 'large', inWindow && 'popped'].filter(Boolean).join(' ');
+  const cls = ['dialog', large && 'large', inWindow && 'popped', className].filter(Boolean).join(' ');
   const overlayCls = mode === 'measure' ? 'overlay measuring' : inWindow ? 'overlay popped' : 'overlay';
   return (
     <>
@@ -235,6 +243,73 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
       {/* In the desktop app Windows blocks the window behind a modal dialog; in a browser a shade stands in. */}
       {inWindow && !modeless && !inTauri && createPortal(<div className="overlay shade" onMouseDown={() => { dw.win.focus(); windowDo(dw.label, 'focus'); }} />, host.doc.body)}
     </>
+  );
+}
+
+/* ---- Message box --------------------------------------------------------- */
+
+export type MessageKind = 'warning' | 'error' | 'info' | 'question';
+export type MessageButton = {
+  label: ReactNode;
+  onClick: () => void;
+  /** The accent button (the answer the box asks for). One per box. */
+  primary?: boolean;
+  /** Has the keyboard focus when the box opens. Default: the first button; for a risky
+   *  primary (delete, discard) give it to the safe button, as Windows does. */
+  focus?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+};
+
+/** The Windows system icons, drawn as SVG (32 px, like a Windows message box). */
+function MessageIcon({ kind }: { kind: MessageKind }) {
+  if (kind === 'warning') {
+    return (
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M14.3 3.6a2 2 0 0 1 3.4 0l12.6 22.2A2 2 0 0 1 28.6 29H3.4a2 2 0 0 1-1.7-3L14.3 3.6z" fill="#FFC83D" stroke="#C69200" strokeWidth="1" />
+        <rect x="14.6" y="10" width="2.8" height="10.5" rx="1.4" fill="#1F1F1F" />
+        <circle cx="16" cy="24.2" r="1.7" fill="#1F1F1F" />
+      </svg>
+    );
+  }
+  const fill = kind === 'error' ? '#D13438' : '#0F6CBD';
+  return (
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="16" cy="16" r="14.5" fill={fill} />
+      {kind === 'error' && <path d="M11 11l10 10M21 11L11 21" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />}
+      {kind === 'info' && <><rect x="14.6" y="13.5" width="2.8" height="10" rx="1.4" fill="#fff" /><circle cx="16" cy="9.6" r="1.8" fill="#fff" /></>}
+      {kind === 'question' && <><path d="M12.2 12.4a3.9 3.9 0 1 1 5.7 3.5c-1.2.6-1.9 1.4-1.9 2.7v.6" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" /><circle cx="16" cy="23.6" r="1.7" fill="#fff" /></>}
+    </svg>
+  );
+}
+
+/**
+ * A Windows-style message box (Khalat, 2026-12-15): the window caption, a
+ * system icon beside the text (an optional bold main line, then details),
+ * and a light grey button bar with equal-width buttons at the end. Never
+ * scrolls: the window is as tall as its text.
+ */
+export function MessageBox({ kind = 'warning', title, heading, children, buttons, onClose, width = 440 }: {
+  kind?: MessageKind; title: ReactNode; heading?: ReactNode; children?: ReactNode;
+  buttons: MessageButton[]; onClose: () => void; width?: number;
+}) {
+  const focusAt = Math.max(0, buttons.findIndex((b) => b.focus));
+  return (
+    <Dialog title={title} width={width} onClose={onClose} className="msgbox"
+      footer={buttons.map((b, i) => (
+        <button key={i} type="button" className={`btn mb-btn ${b.primary ? 'primary' : ''}`} disabled={b.disabled || b.busy} onClick={b.onClick} data-autofocus={i === focusAt ? '' : undefined}>
+          {b.busy && <span className="spinner" style={{ width: 14, height: 14 }} />}
+          {b.label}
+        </button>
+      ))}>
+      <div className="mb-content">
+        <MessageIcon kind={kind} />
+        <div className="mb-text">
+          {heading && <div className="mb-heading">{heading}</div>}
+          {children}
+        </div>
+      </div>
+    </Dialog>
   );
 }
 
