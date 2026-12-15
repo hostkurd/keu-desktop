@@ -775,3 +775,19 @@ mark.rp-hit.on { background: #f59e0b; color: #fff; }
 .act-row:last-child { border-bottom: 0; }
 .act-subject { font-weight: 600; }
 .spin { animation: spin 0.8s linear infinite; }
+.dash-sec { display: flex; align-items: center; gap: 8px; margin: 4px 0 -4px; font-size: 13.5px; font-weight: 700; color: var(--text); }
+.dash-sec::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.hbars { display: flex; flex-direction: column; padding: 8px 10px 10px; }
+.hbar { display: grid; grid-template-columns: minmax(0, 9.5em) minmax(0, 1fr) 50px 34px; align-items: center; gap: 10px; padding: 5px 6px; border: 0; background: none; font: inherit; color: inherit; text-align: start; border-radius: 6px; cursor: pointer; font-size: 12.5px; }
+.hbar:hover { background: #f5f8fc; }
+.hbar.static { cursor: default; } .hbar.static:hover { background: none; }
+.hbar-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hbar-track { height: 10px; background: var(--soft); border-radius: 5px; overflow: hidden; }
+.hbar-track > span { display: block; height: 100%; border-radius: 0 4px 4px 0; min-width: 2px; }
+[dir=rtl] .hbar-track > span { border-radius: 4px 0 0 4px; }
+.hbar-n { text-align: end; min-width: 44px; }
+.hbar-p { text-align: end; font-size: 11.5px; }
+.donut { display: flex; align-items: center; gap: 16px; }
+.legend-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.legend-row .sub { display: block; font-size: 11.5px; color: var(--muted); }
+.ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

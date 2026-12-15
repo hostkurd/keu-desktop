@@ -15,26 +15,38 @@ import { Avatar } from '../ui/layout';
 import { QUIET_ACTIONS, activityWords, dashText } from './dashboard/text';
 
 /**
- * The home screen (Khalat, 2026-12-15: "more professional"). Everything comes
- * from one request, GET /dashboard, which leaves out what the user may not see.
+ * The home screen (Khalat, 2026-12-15: "more professional", about engineers
+ * and bureaus, not money). Everything comes from one request, GET /dashboard,
+ * which leaves out what the user may not see.
  */
-type Money = { IQD: string; USD: string };
-type Receipt = { id: number; receipt_no: string | null; payer_kind: 'engineer' | 'bureau'; payer_name: string; payer_no: number; type_id: number; amount: string; currency: 'IQD' | 'USD'; created_at: string };
+type Count = { id: number | null; count: number };
+type Month = { month: string; count: number };
 type ActivityRow = { id: number; user_name: string | null; action: string; subject_type: string; subject_id: number | null; subject_label: string | null; created_at: string };
 export type DashboardData = {
   generated_at: string;
-  engineers?: { living: number; total: number; new_this_month: number; new_last_month: number };
-  fees?: { owing: number; owed: string };
-  bureaus?: { active: number; total: number; owner_not_linked: number; missing_head: number; subs_year: number; subs_opened: boolean; unpaid_subs: number };
-  projects?: { active: number; total: number; new_this_month: number };
-  income?: { months: ({ month: string } & Money)[]; by_type: ({ type_id: number; count: number } & Money)[] };
-  today?: { receipts: Receipt[]; totals: { currency: string; total: string; count: number }[] };
+  engineers?: {
+    living: number; total: number; new_this_year: number; new_last_year: number; new_this_month: number; in_bureaus: number;
+    months: Month[]; by_rank: Count[]; by_field: Count[]; by_work_type: Count[];
+    by_gender: { male: number; female: number; unknown: number };
+    by_age: { from: number | null; to: number | null; count: number }[];
+  };
+  fees?: { owing: number };
+  bureaus?: {
+    active: number; total: number; new_this_year: number; new_last_year: number; months: Month[];
+    by_type: (Count & { active: number })[]; by_status: Count[]; by_field_count: { n: number; count: number }[]; by_branch: Count[];
+    owner_not_linked: number; missing_head: number; subs_year: number; subs_opened: boolean; unpaid_subs: number;
+  };
+  projects?: { active: number; total: number; new_this_year: number };
   computers_waiting?: number;
   license_days_left?: number | null;
   activity?: ActivityRow[];
 };
 
-const TYPE_COLORS = ['#0b5cad', '#1f7a3a', '#6941c6', '#b54708', '#0e7490', '#475467'];
+/** Categorical colours, always in this order (checked for colour-blind readers). */
+const CAT = ['#0b5cad', '#c2410c', '#6941c6'];
+const GREY = '#98a2b3';
+/** Bureau status by meaning, so "Active" is always green whatever its id. */
+const STATUS_TONE: Record<string, string> = { active: '#1f7a3a', suspended: '#b54708', closed: '#667085', cancelled: '#b42318' };
 
 // Kurdish names written out: not every Windows/WebView2 has the ckb locale.
 const KU_MONTHS = ['کانوونی دووەم', 'شوبات', 'ئازار', 'نیسان', 'ئایار', 'حوزەیران', 'تەمووز', 'ئاب', 'ئەیلوول', 'تشرینی یەکەم', 'تشرینی دووەم', 'کانوونی یەکەم'];
@@ -62,7 +74,7 @@ export function DashboardPage() {
   const openBureau = useBureauDialog();
   const lookups = useLookups();
   useDocument(t('dashboard'), 'home');
-  const [currency, setCurrency] = useState<'IQD' | 'USD'>('IQD');
+  const [series, setSeries] = useState<'engineers' | 'bureaus'>('engineers');
 
   // Refreshes itself every 5 minutes (and when the connection comes back).
   const dash = useQuery({
@@ -71,37 +83,43 @@ export function DashboardPage() {
     refetchInterval: 5 * 60_000,
   });
   const data = dash.data;
+  const e = data?.engineers;
+  const b = data?.bureaus;
   const year = new Date().getFullYear();
   const hour = new Date().getHours();
   const greet = hour < 12 ? t('goodMorning') : hour < 17 ? t('goodDay') : t('goodEvening');
-  const money = (v: string | number, cur: string) => `${number(Math.round(Number(v)))} ${cur}`;
-
-  const months = data?.income?.months ?? [];
-  const thisMonth = months[months.length - 1];
-  const lastMonth = months[months.length - 2];
+  const pct = (n: number, of: number) => (of ? Math.round((n / of) * 100) : 0);
   const delta = (now?: number, before?: number) => (now === undefined || !before ? null : Math.round(((now - before) / before) * 100));
+  const name = (type: Parameters<typeof lookups.label>[0], id: number | null) => (id == null ? d('notSet') : lookups.label(type, id));
 
   const attention: { icon: IconName; tone: string; count: string; text: string; go: () => void }[] = [];
   if (data?.license_days_left != null && data.license_days_left <= 30) attention.push({ icon: 'key', tone: 'red', count: '!', text: d('licenseSoon', { n: number(data.license_days_left) }), go: () => open('/admin/license') });
   if (data?.computers_waiting) attention.push({ icon: 'monitor', tone: 'amber', count: number(data.computers_waiting), text: d('pcsWaiting'), go: () => open('/admin/computers') });
-  if (data?.bureaus && !data.bureaus.subs_opened) attention.push({ icon: 'calendar', tone: 'blue', count: '!', text: d('subsNotOpened', { year }), go: () => open('/bureaus') });
-  if (data?.bureaus?.unpaid_subs) attention.push({ icon: 'calendar', tone: 'red', count: number(data.bureaus.unpaid_subs), text: d('unpaidSubs', { year }), go: () => open('/bureaus') });
+  if (b && !b.subs_opened) attention.push({ icon: 'calendar', tone: 'blue', count: '!', text: d('subsNotOpened', { year }), go: () => open('/bureaus') });
+  if (b?.unpaid_subs) attention.push({ icon: 'calendar', tone: 'red', count: number(b.unpaid_subs), text: d('unpaidSubs', { year }), go: () => open('/bureaus') });
+  if (b?.missing_head) attention.push({ icon: 'crown', tone: 'amber', count: number(b.missing_head), text: d('missingHead'), go: () => open('/bureaus') });
   if (data?.fees?.owing) attention.push({ icon: 'money', tone: 'red', count: number(data.fees.owing), text: d('owingFees'), go: () => open('/engineers') });
-  if (data?.bureaus?.missing_head) attention.push({ icon: 'crown', tone: 'amber', count: number(data.bureaus.missing_head), text: d('missingHead'), go: () => open('/bureaus') });
-  if (data?.bureaus?.owner_not_linked) attention.push({ icon: 'link', tone: 'amber', count: number(data.bureaus.owner_not_linked), text: d('ownersNotLinked'), go: () => open('/bureaus') });
-
-  const byType = (data?.income?.by_type ?? []).map((r) => ({ ...r, v: Number(r[currency]) })).filter((r) => r.v > 0).sort((a, b) => b.v - a.v);
-  const typeTotal = byType.reduce((n, r) => n + r.v, 0);
-  const activity = (data?.activity ?? []).filter((a) => a.user_name && !QUIET_ACTIONS.has(a.action)).slice(0, 7);
+  const noRank = e?.by_rank.find((r) => r.id == null)?.count ?? 0;
+  if (noRank) attention.push({ icon: 'star', tone: 'amber', count: number(noRank), text: d('noRank'), go: () => open('/engineers') });
+  if (b?.owner_not_linked) attention.push({ icon: 'link', tone: 'amber', count: number(b.owner_not_linked), text: d('ownersNotLinked'), go: () => open('/bureaus') });
+  const activity = (data?.activity ?? []).filter((a) => a.user_name && !QUIET_ACTIONS.has(a.action)).slice(0, 8);
   const canPay = can('payments.engineers.create') || can('payments.bureaus.create');
+
+  // Fields: the 7 largest, the rest folded into "Other".
+  const fields = [...(e?.by_field ?? [])].sort((x, y) => y.count - x.count);
+  const fieldRows = fields.slice(0, 7).map((r) => ({ label: name('fields', r.id), count: r.count }));
+  const fieldRest = fields.slice(7).reduce((n, r) => n + r.count, 0);
+  if (fieldRest) fieldRows.push({ label: d('other'), count: fieldRest, muted: true } as { label: string; count: number });
+  const ageLabel = (a: { from: number | null; to: number | null }) => (a.from == null ? d('under', { n: number(a.to! + 1) }) : a.to == null ? d('over', { n: number(a.from) }) : d('years', { a: number(a.from), b: number(a.to) }));
+  const statusTone = (id: number | null) => STATUS_TONE[(lookups.list('bureau-statuses').find((s) => s.id === id)?.name_en ?? '').toLowerCase()] ?? GREY;
 
   return (
     <div className="dash">
       <Ribbon>
         <RibbonGroup label={t('new')}>
-          <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => payments.newPayment()} disabled={!canPay} />
           <RibbonButton icon="userplus" label={t('rbEngineer')} onClick={() => openEngineer('new')} disabled={!can('engineers.create')} />
           <RibbonButton changes icon="building" tone="violet" label={t('rbBureau')} onClick={() => openBureau('new')} disabled={!can('bureaus.create')} />
+          <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => payments.newPayment()} disabled={!canPay} />
         </RibbonGroup>
         <RibbonGroup label={t('openGroup')}>
           <RibbonButton icon="users" label={t('rbEngineers')} onClick={() => open('/engineers')} disabled={!can('engineers.view')} />
@@ -122,7 +140,7 @@ export function DashboardPage() {
 
       <header className="dash-head">
         <div className="col grow" style={{ gap: 2 }}>
-          <h1>{greet}، {user?.name}</h1>
+          <h1>{greet}{lang === 'ku' ? '، ' : ', '}{user?.name}</h1>
           <span className="muted">{longDate(lang, new Date())}</span>
         </div>
         {data && <span className="muted small">{d('updated', { time: clock(lang, data.generated_at) })}</span>}
@@ -132,69 +150,89 @@ export function DashboardPage() {
       </header>
 
       <div className="kpis">
-        {data?.engineers && (
-          <Kpi icon="users" tone="blue" label={d('activeEngineers')} value={number(data.engineers.living)} sub={d('ofTotal', { n: number(data.engineers.total) })} onClick={() => open('/engineers')} />
+        {e && <Kpi icon="users" tone="blue" label={d('activeEngineers')} value={number(e.living)} sub={d('ofTotal', { n: number(e.total) })} onClick={() => open('/engineers')} />}
+        {e && (
+          <Kpi icon="userplus" tone="blue" label={d('newEngineersYear', { year })} value={number(e.new_this_year)} change={delta(e.new_this_year, e.new_last_year)}
+            sub={<>{d('lastYear', { n: number(e.new_last_year) })} · {d('thisMonthN', { n: number(e.new_this_month) })}</>} onClick={() => open('/engineers')} />
         )}
-        {data?.engineers && (
-          <Kpi icon="userplus" tone="blue" label={d('newMembers')} value={number(data.engineers.new_this_month)}
-            change={delta(data.engineers.new_this_month, data.engineers.new_last_month)} sub={d('lastMonth', { n: number(data.engineers.new_last_month) })} onClick={() => open('/engineers')} />
+        {e && <Kpi icon="group" tone="blue" label={d('inBureaus')} value={number(e.in_bureaus)} sub={d('ofActive', { p: number(pct(e.in_bureaus, e.living)) })} onClick={() => open('/engineers')} />}
+        {b && <Kpi icon="building" tone="violet" label={d('activeBureaus')} value={number(b.active)} sub={d('ofTotal', { n: number(b.total) })} onClick={() => open('/bureaus')} />}
+        {b && (
+          <Kpi icon="plus" tone="violet" label={d('newBureausYear', { year })} value={number(b.new_this_year)} change={delta(b.new_this_year, b.new_last_year)}
+            sub={d('lastYear', { n: number(b.new_last_year) })} onClick={() => open('/bureaus')} />
         )}
-        {data?.bureaus && (
-          <Kpi icon="building" tone="violet" label={d('activeBureaus')} value={number(data.bureaus.active)} sub={d('ofTotal', { n: number(data.bureaus.total) })} onClick={() => open('/bureaus')} />
-        )}
-        {data?.projects && (
-          <Kpi icon="project" tone="amber" label={d('projects')} value={number(data.projects.active)} sub={d('newThisMonth', { n: number(data.projects.new_this_month) })} onClick={() => open('/projects')} />
-        )}
-        {thisMonth && (
-          <Kpi icon="money" tone="green" label={d('incomeMonth')} value={<bdi>{money(thisMonth.IQD, 'IQD')}</bdi>} change={delta(Number(thisMonth.IQD), lastMonth ? Number(lastMonth.IQD) : undefined)}
-            sub={<>{d('vsLast')}{Number(thisMonth.USD) > 0 && <> · <bdi>{money(thisMonth.USD, 'USD')}</bdi></>}</>} onClick={() => open('/payments')} />
-        )}
-        {data?.fees && (
-          <Kpi icon="calendar" tone="red" label={d('owing')} value={number(data.fees.owing)} sub={<bdi>{d('owed', { amount: money(data.fees.owed, 'IQD') })}</bdi>} onClick={() => open('/engineers')} />
-        )}
+        {data?.projects && <Kpi icon="project" tone="amber" label={d('projects')} value={number(data.projects.active)} sub={d('newThisYear', { n: number(data.projects.new_this_year) })} onClick={() => open('/projects')} />}
         {!data && Array.from({ length: 6 }, (_, i) => <div key={i} className="kpi card skeleton" />)}
       </div>
 
-      {data?.income && (
-        <div className="dash-row" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' }}>
-          <section className="card">
-            <div className="card-head">
-              <Icon name="chart" className="c-green" />
-              <span className="grow">{d('income12')}</span>
-              <Segmented value={currency} onValue={setCurrency} options={[{ value: 'IQD', label: 'IQD' }, { value: 'USD', label: 'USD' }]} />
-            </div>
-            <IncomeChart months={months} currency={currency} lang={lang} number={number} />
-          </section>
-          <section className="card">
-            <div className="card-head"><Icon name="pie" className="c-green" /><span className="grow">{d('byType')}</span></div>
-            <div className="col" style={{ padding: '12px 16px 14px', gap: 11 }}>
-              {byType.length === 0 && <span className="muted">{d('noIncome')}</span>}
-              {byType.length > 0 && (
-                <div className="type-stack" aria-hidden>
-                  {byType.map((r, i) => <span key={r.type_id} style={{ width: `${(r.v / typeTotal) * 100}%`, background: TYPE_COLORS[i % TYPE_COLORS.length] }} />)}
-                </div>
-              )}
-              {byType.map((r, i) => (
-                <div key={r.type_id} className="row small" style={{ gap: 8 }}>
-                  <span className="dot" style={{ background: TYPE_COLORS[i % TYPE_COLORS.length], borderRadius: 2 }} />
-                  <span className="grow">{lookups.label('payment-types', r.type_id)}</span>
-                  <span className="muted">{number(Math.round((r.v / typeTotal) * 100))}%</span>
-                  <b style={{ minWidth: 120, textAlign: 'end' }}><bdi>{money(r.v, currency)}</bdi></b>
-                </div>
-              ))}
-              {byType.length > 0 && (
-                <div className="row small" style={{ gap: 8, borderTop: '1px solid var(--line-2)', paddingTop: 9 }}>
-                  <span className="grow">{d('total')}</span>
-                  <b><bdi>{money(typeTotal, currency)}</bdi></b>
-                </div>
-              )}
-              <span className="muted" style={{ fontSize: 11.5 }}>{d('apart')}</span>
-            </div>
-          </section>
-        </div>
+      {e && (
+        <>
+          <h2 className="dash-sec"><Icon name="users" size={15} className="c-blue" />{d('engineers')}</h2>
+          <div className="dash-row" style={{ gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' }}>
+            <section className="card">
+              <div className="card-head">
+                <Icon name="chart" className="c-blue" />
+                <span className="grow">{d('newRegs')}</span>
+                {b && <Segmented value={series} onValue={setSeries} options={[{ value: 'engineers', label: d('engineers') }, { value: 'bureaus', label: d('bureaus') }]} />}
+              </div>
+              <MonthBars months={series === 'bureaus' && b ? b.months : e.months} color={series === 'bureaus' ? '#6941c6' : '#0b5cad'} lang={lang} number={number} />
+            </section>
+            <section className="card">
+              <div className="card-head"><Icon name="star" className="c-blue" /><span className="grow">{d('byRank')}</span></div>
+              <HBars rows={e.by_rank.map((r) => ({ label: name('engineer-ranks', r.id), count: r.count, muted: r.id == null }))} number={number} onPick={() => open('/engineers')} empty={d('noData')} />
+            </section>
+          </div>
+          <div className="dash-row" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+            <section className="card">
+              <div className="card-head"><Icon name="grad" className="c-blue" /><span className="grow">{d('byField')}</span></div>
+              <HBars rows={fieldRows} number={number} onPick={() => open('/engineers')} empty={d('noData')} />
+            </section>
+            <section className="card">
+              <div className="card-head"><Icon name="pie" className="c-blue" /><span className="grow">{d('workGender')}</span></div>
+              <div className="col" style={{ padding: '10px 16px 14px', gap: 14 }}>
+                <Donut parts={e.by_work_type.map((r, i) => ({ label: name('work-types', r.id), count: r.count, color: r.id == null ? GREY : CAT[i % CAT.length] }))} number={number} total={d('total')} />
+                <Split parts={[
+                  { label: d('male'), count: e.by_gender.male, color: CAT[0] },
+                  { label: d('female'), count: e.by_gender.female, color: CAT[1] },
+                  ...(e.by_gender.unknown ? [{ label: d('notSet'), count: e.by_gender.unknown, color: GREY }] : []),
+                ]} number={number} />
+              </div>
+            </section>
+            <section className="card">
+              <div className="card-head"><Icon name="calendar" className="c-blue" /><span className="grow">{d('byAge')}</span></div>
+              <HBars rows={e.by_age.map((a) => ({ label: ageLabel(a), count: a.count }))} number={number} empty={d('noData')} />
+            </section>
+          </div>
+        </>
       )}
 
-      <div className="dash-row" style={{ gridTemplateColumns: data?.today ? 'minmax(0, 1fr) minmax(0, 1.25fr)' : 'minmax(0, 1fr)' }}>
+      {b && (
+        <>
+          <h2 className="dash-sec"><Icon name="building" size={15} className="c-violet" />{d('bureaus')}</h2>
+          <div className="dash-row" style={{ gridTemplateColumns: 'minmax(0, 1.25fr) repeat(3, minmax(0, 1fr))' }}>
+            <section className="card">
+              <div className="card-head"><Icon name="pie" className="c-violet" /><span className="grow">{d('bureauTypes')}</span></div>
+              <div style={{ padding: '10px 16px 14px' }}>
+                <Donut parts={b.by_type.map((r, i) => ({ label: name('bureau-types', r.id), count: r.count, sub: d('active', { n: number(r.active) }), color: r.id == null ? GREY : CAT[i % CAT.length] }))} number={number} total={d('total')} />
+              </div>
+            </section>
+            <section className="card">
+              <div className="card-head"><Icon name="shield" className="c-violet" /><span className="grow">{d('bureauStatus')}</span></div>
+              <HBars rows={b.by_status.map((r) => ({ label: name('bureau-statuses', r.id), count: r.count, color: statusTone(r.id) }))} number={number} onPick={() => open('/bureaus')} empty={d('noData')} />
+            </section>
+            <section className="card">
+              <div className="card-head"><Icon name="grid" className="c-violet" /><span className="grow">{d('bureauFields')}</span></div>
+              <HBars rows={b.by_field_count.map((r) => ({ label: r.n === 1 ? d('oneField') : r.n >= 4 ? d('fieldsN', { n: `${number(4)}+` }) : d('fieldsN', { n: number(r.n) }), count: r.count, color: '#6941c6' }))} number={number} onPick={() => open('/bureaus')} empty={d('noData')} />
+            </section>
+            <section className="card">
+              <div className="card-head"><Icon name="home" className="c-violet" /><span className="grow">{d('bureauBranch')}</span></div>
+              <HBars rows={b.by_branch.map((r) => ({ label: name('branches', r.id), count: r.count, color: '#6941c6', muted: r.id == null }))} number={number} onPick={() => open('/bureaus')} empty={d('noData')} />
+            </section>
+          </div>
+        </>
+      )}
+
+      <div className="dash-row" style={{ gridTemplateColumns: data?.activity ? 'minmax(0, 1fr) minmax(0, 1fr)' : 'minmax(0, 1fr)' }}>
         <section className="card">
           <div className="card-head">
             <Icon name="alert" className={attention.length ? 'c-amber' : 'c-green'} />
@@ -213,61 +251,29 @@ export function DashboardPage() {
           ))}
         </section>
 
-        {data?.today && (
+        {data?.activity && (
           <section className="card">
             <div className="card-head">
-              <Icon name="receipt" className="c-green" />
-              <span className="grow">{d('todayPayments')}</span>
-              <button type="button" className="link-btn small" onClick={() => open('/payments')}>{d('allPayments')}</button>
+              <Icon name="clock" className="c-gray" />
+              <span className="grow">{d('activity')}</span>
+              <button type="button" className="link-btn small" onClick={() => open('/admin')}>{d('seeAll')}</button>
             </div>
-            {data.today.receipts.length === 0 ? <div className="empty">{d('noPaymentsToday')}</div> : (
-              <table className="mini-table">
-                <thead><tr><th>{d('receipt')}</th><th>{d('payer')}</th><th>{d('type')}</th><th style={{ textAlign: 'end' }}>{d('amount')}</th><th>{d('time')}</th></tr></thead>
-                <tbody>
-                  {data.today.receipts.slice(0, 8).map((r) => (
-                    <tr key={r.id} onDoubleClick={() => open('/payments')}>
-                      <td className="ltr">{r.receipt_no ?? '—'}</td>
-                      <td><span className="row" style={{ gap: 6 }}><Icon name={r.payer_kind === 'engineer' ? 'user' : 'building'} size={13} className="muted" />{r.payer_name}</span></td>
-                      <td className="muted">{lookups.label('payment-types', r.type_id)}</td>
-                      <td style={{ textAlign: 'end', fontWeight: 600 }}><bdi>{money(r.amount, r.currency)}</bdi></td>
-                      <td className="muted ltr">{clock(lang, r.created_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-            {data.today.totals.length > 0 && (
-              <div className="row small" style={{ gap: 16, padding: '9px 16px', borderTop: '1px solid var(--line-2)', background: 'var(--soft)' }}>
-                <span className="grow">{d('todayTotal')} · {d('payments', { n: number(data.today.totals.reduce((n, c) => n + c.count, 0)) })}</span>
-                {data.today.totals.map((c) => <b key={c.currency}><bdi>{money(c.total, c.currency)}</bdi></b>)}
-              </div>
-            )}
+            {activity.length === 0 && <div className="empty">{d('noActivity')}</div>}
+            {activity.map((a) => {
+              const w = activityWords(lang, a.action, a.subject_type);
+              return (
+                <div key={a.id} className="act-row">
+                  <Avatar name={a.user_name} />
+                  <span className="grow">
+                    <b>{a.user_name}</b> {w.verb} <span className="muted">·</span> {w.noun}{a.subject_label ? <> <b className="act-subject"><bdi>{a.subject_label}</bdi></b></> : a.subject_id ? <span className="ltr"> #{a.subject_id}</span> : null}
+                  </span>
+                  <span className="muted small ltr">{clock(lang, a.created_at)}</span>
+                </div>
+              );
+            })}
           </section>
         )}
       </div>
-
-      {data?.activity && (
-        <section className="card">
-          <div className="card-head">
-            <Icon name="clock" className="c-gray" />
-            <span className="grow">{d('activity')}</span>
-            <button type="button" className="link-btn small" onClick={() => open('/admin')}>{d('seeAll')}</button>
-          </div>
-          {activity.length === 0 && <div className="empty">{d('noActivity')}</div>}
-          {activity.map((a) => {
-            const w = activityWords(lang, a.action, a.subject_type);
-            return (
-              <div key={a.id} className="act-row">
-                <Avatar name={a.user_name} />
-                <span className="grow">
-                  <b>{a.user_name}</b> {w.verb} <span className="muted">·</span> {w.noun}{a.subject_label ? <> <b className="act-subject"><bdi>{a.subject_label}</bdi></b></> : a.subject_id ? <span className="ltr"> #{a.subject_id}</span> : null}
-                </span>
-                <span className="muted small ltr">{clock(lang, a.created_at)}</span>
-              </div>
-            );
-          })}
-        </section>
-      )}
     </div>
   );
 }
@@ -288,8 +294,78 @@ function Kpi({ icon, tone, label, value, sub, change, onClick }: { icon: IconNam
   );
 }
 
-/** Bars for 12 months; the current month in the accent colour. Values in one currency only. */
-function IncomeChart({ months, currency, lang, number }: { months: ({ month: string } & Money)[]; currency: 'IQD' | 'USD'; lang: Lang; number: (n: number) => string }) {
+/** Horizontal bars, one row per entry, largest first is the caller's choice. One hue: length carries the count. */
+function HBars({ rows, number, onPick, empty }: { rows: { label: string; count: number; color?: string; muted?: boolean }[]; number: (n: number) => string; onPick?: () => void; empty: string }) {
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  const sum = rows.reduce((n, r) => n + r.count, 0);
+  if (!rows.length || !sum) return <div className="empty">{empty}</div>;
+  return (
+    <div className="hbars">
+      {rows.map((r, i) => (
+        <button type="button" key={i} className={`hbar${onPick ? '' : ' static'}`} onClick={onPick} title={`${r.label}: ${number(r.count)}`}>
+          <span className={`hbar-label${r.muted ? ' muted' : ''}`}>{r.label}</span>
+          <span className="hbar-track"><span style={{ width: `${(r.count / max) * 100}%`, background: r.muted ? GREY : r.color ?? '#0b5cad' }} /></span>
+          <b className="hbar-n">{number(r.count)}</b>
+          <span className="hbar-p muted">{number(Math.round((r.count / sum) * 100))}%</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** A ring for two or three parts, the total in the middle and a legend beside it. */
+function Donut({ parts, number, total }: { parts: { label: string; count: number; color: string; sub?: string }[]; number: (n: number) => string; total: string }) {
+  const sum = parts.reduce((n, p) => n + p.count, 0);
+  const r = 44, c = 2 * Math.PI * r, gap = parts.filter((p) => p.count).length > 1 ? 2 : 0;
+  let at = 0;
+  return (
+    <div className="donut">
+      <svg width="116" height="116" viewBox="0 0 116 116" role="img" aria-label={total}>
+        <circle cx="58" cy="58" r={r} fill="none" stroke="var(--line-2)" strokeWidth="16" />
+        {sum > 0 && parts.map((p, i) => {
+          const len = (p.count / sum) * c;
+          const el = <circle key={i} cx="58" cy="58" r={r} fill="none" stroke={p.color} strokeWidth="16" strokeDasharray={`${Math.max(0, len - gap)} ${c}`} strokeDashoffset={-at} transform="rotate(-90 58 58)"><title>{`${p.label}: ${number(p.count)}`}</title></circle>;
+          at += len;
+          return el;
+        })}
+        <text x="58" y="56" textAnchor="middle" fontSize="18" fontWeight="700" fill="var(--text)">{number(sum)}</text>
+        <text x="58" y="73" textAnchor="middle" fontSize="10.5" fill="var(--muted)">{total}</text>
+      </svg>
+      <div className="col grow" style={{ gap: 8, minWidth: 0 }}>
+        {parts.map((p, i) => (
+          <div key={i} className="legend-row">
+            <span className="dot" style={{ background: p.color, borderRadius: 2 }} />
+            <span className="grow ellipsis">{p.label}{p.sub && <span className="sub">{p.sub}</span>}</span>
+            <b>{number(p.count)}</b>
+            <span className="muted small" style={{ minWidth: 32, textAlign: 'end' }}>{number(sum ? Math.round((p.count / sum) * 100) : 0)}%</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One bar split into parts (male/female), labelled under it. */
+function Split({ parts, number }: { parts: { label: string; count: number; color: string }[]; number: (n: number) => string }) {
+  const sum = parts.reduce((n, p) => n + p.count, 0) || 1;
+  return (
+    <div className="col" style={{ gap: 7 }}>
+      <div className="type-stack" style={{ height: 12 }}>
+        {parts.map((p, i) => <span key={i} title={`${p.label}: ${number(p.count)}`} style={{ width: `${(p.count / sum) * 100}%`, background: p.color }} />)}
+      </div>
+      <div className="row small" style={{ gap: 14, flexWrap: 'wrap' }}>
+        {parts.map((p, i) => (
+          <span key={i} className="row" style={{ gap: 6 }}>
+            <span className="dot" style={{ background: p.color, borderRadius: 2 }} />{p.label} <b>{number(p.count)}</b> <span className="muted">{number(Math.round((p.count / sum) * 100))}%</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Bars for 12 months; the current month darker. */
+function MonthBars({ months, color, lang, number }: { months: Month[]; color: string; lang: Lang; number: (n: number) => string }) {
   const [w, setW] = useState(760);
   const [el, setEl] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -298,25 +374,24 @@ function IncomeChart({ months, currency, lang, number }: { months: ({ month: str
     ro.observe(el);
     return () => ro.disconnect();
   }, [el]);
-  const values = months.map((m) => Number(m[currency]));
-  const max = niceMax(Math.max(1, ...values));
-  const h = 210, top = 10, bottom = 34, side = 52;
+  const values = months.map((m) => m.count);
+  const max = niceMax(Math.max(4, ...values));
+  const h = 222, top = 18, bottom = 34, side = 40;
   const plotW = Math.max(100, w - side - 10), plotH = h - top - bottom;
   const slot = plotW / Math.max(1, months.length);
   const barW = Math.min(34, slot * 0.58);
-  const short = (v: number) => (v >= 1e6 ? `${+(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${+(v / 1e3).toFixed(0)}K` : String(v));
   const rtl = lang === 'ku';
   // In Kurdish the months run right to left, like the text.
   const xAt = (i: number) => (rtl ? side + plotW - (i + 1) * slot : side + i * slot) + (slot - barW) / 2;
   return (
     <div ref={setEl} style={{ padding: '6px 12px 4px' }}>
-      <svg width={w} height={h} role="img" aria-label="income chart" style={{ display: 'block' }}>
+      <svg width={w} height={h} role="img" aria-label="chart" style={{ display: 'block' }}>
         {[0, 0.25, 0.5, 0.75, 1].map((f) => {
           const y = top + plotH - f * plotH;
           return (
             <g key={f}>
               <line x1={side} x2={side + plotW} y1={y} y2={y} stroke="var(--line-2)" strokeDasharray={f === 0 ? undefined : '3 3'} />
-              <text x={side - 8} y={y + 4} textAnchor="end" fontSize="10.5" fill="var(--muted)" direction="ltr">{short(max * f)}</text>
+              <text x={side - 8} y={y + 4} textAnchor="end" fontSize="10.5" fill="var(--muted)">{number(Math.round(max * f))}</text>
             </g>
           );
         })}
@@ -326,9 +401,10 @@ function IncomeChart({ months, currency, lang, number }: { months: ({ month: str
           const last = i === months.length - 1;
           return (
             <g key={m.month}>
-              <rect x={xAt(i)} y={top + plotH - bh} width={barW} height={Math.max(bh, v > 0 ? 2 : 0)} rx={3} fill={last ? '#0b5cad' : '#a9c6e8'}>
-                <title>{`${monthName(lang, m.month)} ${m.month.slice(0, 4)}: ${number(Math.round(v))} ${currency}`}</title>
+              <rect x={xAt(i)} y={top + plotH - bh} width={barW} height={Math.max(bh, v > 0 ? 2 : 0)} rx={3} fill={color} opacity={last ? 1 : 0.42}>
+                <title>{`${monthName(lang, m.month)} ${m.month.slice(0, 4)}: ${number(v)}`}</title>
               </rect>
+              {v > 0 && <text x={xAt(i) + barW / 2} y={top + plotH - bh - 5} textAnchor="middle" fontSize="10" fill="var(--muted)">{number(v)}</text>}
               <text x={xAt(i) + barW / 2} y={h - bottom + 16} textAnchor="middle" fontSize="10.5" fill={last ? 'var(--text)' : 'var(--muted)'} fontWeight={last ? 700 : 400}>
                 {monthName(lang, m.month)}
               </text>
