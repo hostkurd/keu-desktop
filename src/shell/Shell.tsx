@@ -13,7 +13,6 @@ import { CommandPalette } from './CommandPalette';
 import { DocContext, DocsProvider, useDocs } from './docs';
 import { MODULES, moduleOf } from './modules';
 import { RibbonHost } from './ribbon';
-import { ServerDialog } from './ServerDialog';
 import { useSettings } from '../lib/settings';
 import { prewarmDialogWindow } from '../ui/popout';
 import { ScreenCrashGuard } from '../ui/CrashGuard';
@@ -256,7 +255,6 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
   const { docs, active, open } = useDocs();
   const openSettings = useSettingsDialog();
   const menu = useMenu();
-  const [server, setServer] = useState(false);
   const [about, setAbout] = useState(false);
   const current = moduleOf(active);
 
@@ -274,7 +272,8 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
       items: [
         { label: lang === 'ku' ? 'English' : 'کوردی', icon: 'globe', onSelect: () => setLang(lang === 'ku' ? 'en' : 'ku') },
         { label: t('settings'), icon: 'gear', shortcut: 'Ctrl+,', onSelect: () => openSettings() },
-        { label: t('serverSettings'), icon: 'link', tone: 'gray', onSelect: () => setServer(true) },
+        // The server address is for Super Admin only (Khalat, 2026-12-14).
+        ...(can('*') ? [{ label: t('serverSettings'), icon: 'link' as const, tone: 'gray' as const, onSelect: () => openSettings('connection') }] : []),
         { label: collapsed ? t('showRibbon') : t('hideRibbon'), icon: 'menu', shortcut: 'Ctrl+F1', onSelect: onToggle },
         { separator: true },
         { label: t('about'), icon: 'alert', tone: 'gray', onSelect: () => setAbout(true) },
@@ -297,13 +296,12 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
         {collapsed ? t('showRibbon') : t('hideRibbon')}
       </button>
       <Menu state={menu.state} onClose={menu.close} />
-      {server && <ServerDialog onClose={() => setServer(false)} />}
       {about && (
         <Dialog title={t('appName')} icon="alert" width={420} onClose={() => setAbout(false)}>
           <div className="col" style={{ gap: 6 }}>
             <span>KEU <span className="ltr">v{APP_VERSION}</span></span>
             <span className="muted">{t('appAbout')}</span>
-            <span className="muted small ltr" style={{ textAlign: 'start' }}>{serverUrl()}</span>
+            {can('*') && <span className="muted small ltr" style={{ textAlign: 'start' }}>{serverUrl()}</span>}
           </div>
           <AboutLicense />
         </Dialog>
@@ -314,6 +312,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
 
 function StatusBar() {
   const { t, lang, setLang } = useI18n();
+  const { can } = useAuth();
   const [online, setOnline] = useState(navigator.onLine);
   // Check the server itself every minute (and when Windows says the network is back),
   // so the dot shows whether the API answers, not only whether there is a network.
@@ -344,7 +343,9 @@ function StatusBar() {
     <footer className="statusbar">
       <span className="row" style={{ gap: 6 }}>
         <span className={`dot ${online ? '' : 'off'}`} />
-        {online ? t('connected') : t('offline')} · <span className="ltr">{host}</span>
+        {online ? t('connected') : t('offline')}
+        {/* The server address is shown to Super Admin only. */}
+        {can('*') && <> · <span className="ltr">{host}</span></>}
       </span>
       <span id="status-slot" className="row" style={{ gap: 18 }} />
       <span className="grow" />

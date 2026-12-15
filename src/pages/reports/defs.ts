@@ -284,7 +284,7 @@ export function catalog(c: Ctx): ReportGroup[] {
             type Eng = EngineerRow & { first_name: string; birthdate: string | null; birthdate_estimated: boolean; blood_group: string | null; id_type_id: number | null; national_id: string | null; email: string | null; address: string | null; city_id: number | null; sub_field_id: number | null; nationality_id: number | null; organization_id: number | null; photo_document_id: number | null; blacklisted: boolean; deceased_on: string | null };
             const e = (await api.get<Single<Eng>>(`/engineers/${v.engineer}`)).data;
             let photo: string | null = null;
-            if (yes(v.photo) && e.photo_document_id && c.can('documents.view')) {
+            if (yes(v.photo) && e.photo_document_id && c.can('documents.engineers.view')) {
               try {
                 const d = (await api.get<Single<Parameters<typeof fetchDoc>[0]>>(`/documents/${e.photo_document_id}`)).data;
                 const blob = await fetchDoc(d);

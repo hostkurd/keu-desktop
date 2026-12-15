@@ -294,9 +294,9 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
               const n = errorsIn(s.key);
               return <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} count={n > 0 ? <Chip tone="bad">{n}</Chip> : undefined} />;
             })}
-            {!isNew && (can('payments.engineers.view') || can('documents.view')) && <div className="nav-sep" />}
+            {!isNew && (can('payments.engineers.view') || can('documents.engineers.view')) && <div className="nav-sep" />}
             {!isNew && can('payments.engineers.view') && <NavItem icon="money" label={t('payments')} active={section === 'payments'} onClick={() => setSection('payments')} />}
-            {!isNew && can('documents.view') && <NavItem icon="folder" label={t('documents')} active={section === 'documents'} onClick={() => setSection('documents')} />}
+            {!isNew && can('documents.engineers.view') && <NavItem icon="folder" label={t('documents')} active={section === 'documents'} onClick={() => setSection('documents')} />}
           </>
         }
       >

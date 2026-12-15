@@ -81,7 +81,7 @@ const FORM_SECTIONS: { key: ProjectSection; label: Key; icon: IconName; hint: Ke
 const RECORD_SECTIONS: { key: ProjectSection; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
   { key: 'staff', label: 'projectStaff', icon: 'users', hint: 'projectStaffHint' },
   { key: 'payments', label: 'payments', icon: 'money', hint: 'projectPaymentsHint', permission: 'payments.bureaus.view' },
-  { key: 'documents', label: 'documents', icon: 'folder', hint: 'projectDocumentsHint', permission: 'documents.view' },
+  { key: 'documents', label: 'documents', icon: 'folder', hint: 'projectDocumentsHint', permission: 'documents.projects.view' },
 ];
 const sectionOf = (field: string): ProjectSection => FORM_SECTIONS.find((s) => s.fields.includes(field.split('.')[0]))?.key ?? 'general';
 const digits = (v: string) => v.replace(/[^\d.]/g, '');

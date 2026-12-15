@@ -15,7 +15,7 @@ import { ImageViewer } from './ImageViewer';
 import { ImageEditor } from './ImageEditor';
 import {
   docIcon, downloadUrl, fileType, isImage, isPdf, joinToPdf, openDoc, restoreOriginal, ownerFolder, printDocs, saveDoc, saveDocs, sizeText,
-  uploadOne, useDocs, useRefreshDocs, type OwnerRef,
+  uploadOne, useDocs, useRefreshDocs, docPermission, type OwnerRef,
 } from './docs';
 
 /**
@@ -47,7 +47,8 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (
   const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : e instanceof Error && e.message ? `${t('error')}: ${e.message}` : t('error'), 'bad');
   const run = (f: () => Promise<unknown>) => () => { f().catch(fail); };
 
-  const upload = can('documents.upload');
+  const upload = can(docPermission(ref.owner, 'upload'));
+  const remove = can(docPermission(ref.owner, 'delete'));
   const rotate = async (d: DocumentRow) => {
     await api.put(`/documents/${d.id}`, { rotation: (d.rotation + 90) % 360 });
     await refresh(ref);
@@ -81,7 +82,7 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (
       { label: `${t('dmPrint')} (${many.length})`, icon: 'print', tone: 'gray', onSelect: run(() => printDocs(many)) },
       { label: t('dmJoinPdf'), icon: 'pdf', tone: 'red', disabled: !upload, onSelect: () => setPending({ join: many }) },
       { separator: true },
-      { label: `${t('delete')} (${many.length})`, icon: 'trash', danger: true, disabled: !can('documents.delete'), onSelect: () => setPending({ remove: many }) },
+      { label: `${t('delete')} (${many.length})`, icon: 'trash', danger: true, disabled: !remove, onSelect: () => setPending({ remove: many }) },
     ] : [
       { label: t('open'), icon: 'eye', shortcut: 'Enter', onSelect: () => show(d, list) },
       { label: t('dmSave'), icon: 'download', tone: 'green', onSelect: run(() => save([d])) },
@@ -94,7 +95,7 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (
       ...(ref.owner === 'engineer' ? [{ label: t('dmSetPhoto'), icon: 'user' as IconName, tone: 'violet' as const, disabled: !can('engineers.edit') || !upload || !isImage(d), onSelect: run(() => setPhoto(d)) }] : []),
       { label: t('dmCopyLink'), icon: 'link', tone: 'gray', onSelect: run(() => copyLink(d)) },
       { separator: true },
-      { label: t('delete'), icon: 'trash', danger: true, shortcut: 'Del', disabled: !can('documents.delete'), onSelect: () => setPending({ remove: [d] }) },
+      { label: t('delete'), icon: 'trash', danger: true, shortcut: 'Del', disabled: !remove, onSelect: () => setPending({ remove: [d] }) },
     ];
     menu.open({ x: e.clientX, y: e.clientY, head: many ? `${many.length} ${t('dmSelected')}` : d.title || d.original_name, items });
   };
@@ -125,7 +126,7 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (
   );
 
   return {
-    can: { upload, delete: can('documents.delete'), types: can('lists.document-types') },
+    can: { upload, delete: remove, types: can('lists.document-types') },
     menuFor, dialogs, run, save, rotate, show,
     open: (p: Exclude<Pending, null>) => setPending(p),
     drop: (files: File[]) => { if (upload && files.length) { setDropped(files); setPending('upload'); } },

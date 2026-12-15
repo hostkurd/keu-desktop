@@ -110,7 +110,7 @@ export function ProjectsPage() {
       { label: t('rbStaff'), icon: 'users', onSelect: () => openRow(p, 'staff') },
       { label: t('payments'), icon: 'money', disabled: !can('payments.bureaus.view'), onSelect: () => openRow(p, 'payments') },
       { label: t('payNew'), icon: 'money', tone: 'green', disabled: !can('payments.bureaus.create') || !p.bureau, onSelect: () => p.bureau && payments.newPayment({ bureau: p.bureau, projectId: p.id }) },
-      { label: t('documents'), icon: 'folder', disabled: !can('documents.view'), onSelect: () => setDocsFor(p) },
+      { label: t('documents'), icon: 'folder', disabled: !can('documents.projects.view'), onSelect: () => setDocsFor(p) },
       { label: t('rbReport'), icon: 'print', disabled: !can('reports.view'), onSelect: () => report('project-profile', { project: String(p.id), project__label: p.name }) },
       { separator: true },
       { label: t('rbBureau'), icon: 'building', disabled: !p.bureau, onSelect: () => openBureau(p.bureau_id) },
@@ -162,7 +162,7 @@ export function ProjectsPage() {
           <RibbonColumn>
             <RibbonSmall icon="building" label={t('rbBureau')} onClick={() => chosen && openBureau(chosen.bureau_id)} disabled={!chosen} />
             <RibbonSmall icon="money" label={t('rbPayments')} onClick={() => chosen && openRow(chosen, 'payments')} disabled={!chosen || !can('payments.bureaus.view')} />
-            <RibbonSmall icon="folder" label={t('rbDocs')} onClick={() => chosen && setDocsFor(chosen)} disabled={!chosen || !can('documents.view')} />
+            <RibbonSmall icon="folder" label={t('rbDocs')} onClick={() => chosen && setDocsFor(chosen)} disabled={!chosen || !can('documents.projects.view')} />
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('supervisionTax')}>

@@ -4,16 +4,21 @@ import { useAuth } from '../lib/auth';
 import { useI18n, type Key } from '../lib/i18n';
 import { IDLE_LOCKS, PAGE_SIZES, PHOTO_SIDES, SCAN_DPIS, TEXT_SIZES, useSettings } from '../lib/settings';
 import { canScan, listScanners, type Scanner } from './documents/docs';
-import { Button, Checkbox, Chip, Segmented, SelectField, TextField } from '../ui/controls';
+import { Button, Checkbox, Chip, Segmented, SelectField, Spinner, TextArea, TextField } from '../ui/controls';
+import { footerLines, useReportSettings, useSaveReportSettings, type ReportSettings } from '../lib/reportSettings';
+import { Foot } from './reports/Pages';
 import { type IconName } from '../ui/Icon';
 import { Avatar, NavItem } from '../ui/layout';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
 
-export type Section = 'general' | 'files' | 'connection' | 'account';
-const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key }[] = [
+export type Section = 'general' | 'files' | 'reports' | 'connection' | 'account';
+/** `permission`: the section shows only to users who have it ("*" = Super Admin only). */
+const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
   { key: 'general', label: 'general', icon: 'gear', hint: 'settingsGeneralHint' },
   { key: 'files', label: 'dmFilesSettings', icon: 'scanner', hint: 'dmFilesSettingsHint' },
-  { key: 'connection', label: 'connection', icon: 'link', hint: 'settingsConnectionHint' },
+  { key: 'reports', label: 'reportSettings', icon: 'print', hint: 'reportSettingsHint', permission: 'reports.settings' },
+  // The server address: Super Admin only (Khalat, 2026-12-14).
+  { key: 'connection', label: 'connection', icon: 'link', hint: 'settingsConnectionHint', permission: '*' },
   { key: 'account', label: 'myAccount', icon: 'user', hint: 'settingsAccountHint' },
 ];
 
@@ -39,8 +44,10 @@ export function SettingsDialogProvider({ children }: { children: ReactNode }) {
 /** This computer's settings, the server address, the signed-in account and the app version. */
 function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () => void }) {
   const { t } = useI18n();
-  const [section, setSection] = useState<Section>(initial);
-  const current = SECTIONS.find((s) => s.key === section)!;
+  const { can } = useAuth();
+  const sections = SECTIONS.filter((s) => !s.permission || can(s.permission));
+  const [section, setSection] = useState<Section>(sections.some((s) => s.key === initial) ? initial : 'general');
+  const current = sections.find((s) => s.key === section) ?? sections[0];
 
   return (
     <Dialog
@@ -52,11 +59,12 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
       onClose={onClose}
       footer={<><span className="muted small">{t('settingsSaved')}</span><span className="grow" /><Button variant="primary" onClick={onClose}>{t('close')}</Button></>}
     >
-      <SideLayout nav={SECTIONS.map((s) => <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} />)}>
+      <SideLayout nav={sections.map((s) => <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} />)}>
         <SectionTitle icon={current.icon} title={t(current.label)} hint={t(current.hint)} />
         {section === 'general' && <General />}
         {section === 'files' && <FilesSettings />}
-        {section === 'connection' && <Connection />}
+        {current.key === 'reports' && <ReportsSettings />}
+        {current.key === 'connection' && <Connection />}
         {section === 'account' && <Account />}
       </SideLayout>
     </Dialog>
@@ -162,6 +170,63 @@ function FilesSettings() {
             options={[{ value: '', label: t('dmDefaultCamera') }, ...cameras.filter((c) => c.deviceId).map((c, i) => ({ value: c.deviceId, label: c.label || `${t('dmCamera')} ${i + 1}` }))]} />
         </div>
       </Row>
+    </>
+  );
+}
+
+/** The report footer, kept on the server for every computer (permission reports.settings). */
+function ReportsSettings() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const query = useReportSettings();
+  const save = useSaveReportSettings();
+  const [form, setForm] = useState<ReportSettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<'ku' | 'en'>('ku');
+  useEffect(() => { if (query.data && !form) setForm(query.data); }, [query.data, form]);
+  if (!form) return query.isError ? <p className="muted">{t('error')}</p> : <Spinner />;
+
+  const lines = (v: string | null) => (v ?? '').split('\n').filter((l) => l.trim() !== '').length;
+  const tooMany = (v: string | null) => (lines(v) > 3 ? t('footerTooManyLines') : undefined);
+  const saved = query.data;
+  const changed = !!saved && (['footer_ku', 'footer_en', 'footer_page'] as const).some((k) => (form[k] || null) !== (saved[k] || null));
+  const set = (patch: Partial<ReportSettings>) => setForm({ ...form, ...patch });
+  const submit = async () => {
+    setBusy(true);
+    try {
+      setForm(await save(form));
+      toast(t('saved'));
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const shown = footerLines(form, preview);
+
+  return (
+    <>
+      <div className="col" style={{ gap: 12 }}>
+        <TextArea label={t('footerKu')} rows={3} style={{ resize: 'none' }} value={form.footer_ku ?? ''} onValue={(v) => set({ footer_ku: v })} error={tooMany(form.footer_ku)} />
+        <TextArea label={t('footerEn')} rows={3} style={{ resize: 'none' }} dir="ltr" value={form.footer_en ?? ''} onValue={(v) => set({ footer_en: v })} error={tooMany(form.footer_en)} />
+        <span className="muted small">{t('footerHint')}</span>
+        <div className="row" style={{ gap: 18 }}>
+          <Checkbox label={t('footerPage')} checked={form.footer_page} onValue={(v) => set({ footer_page: v })} />
+          <span className="grow" />
+          <Button variant="primary" busy={busy} disabled={!changed || !!tooMany(form.footer_ku) || !!tooMany(form.footer_en)} onClick={() => void submit()}>{t('save')}</Button>
+        </div>
+      </div>
+      <div className="row" style={{ gap: 8, margin: '16px 0 6px' }}>
+        <b className="small">{t('footerPreview')}</b>
+        <span className="grow" />
+        <div style={{ width: 180 }}>
+          <Segmented label={t('footerPreview')} value={preview} onValue={(v) => setPreview(v as 'ku' | 'en')} options={[{ value: 'ku', label: 'کوردی' }, { value: 'en', label: 'English' }]} />
+        </div>
+      </div>
+      <div className="rp-foot-sample" dir={preview === 'ku' ? 'rtl' : 'ltr'}>
+        <Foot meta={{ date: '', preparedBy: '', dateLabel: '', preparedLabel: '', pageWord: preview === 'ku' ? 'پەڕەی' : 'Page', ofWord: preview === 'ku' ? 'لە' : 'of', footer: shown, footerPage: form.footer_page }}
+          page={1} pages={3} />
+      </div>
     </>
   );
 }
