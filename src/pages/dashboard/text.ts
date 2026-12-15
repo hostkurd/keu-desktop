@@ -73,6 +73,7 @@ const VERBS: Record<string, [string, string]> = {
   unblock: ['چالاکی کردەوە', 'unblocked'],
   approve: ['ڕەزامەندی دا', 'approved'],
   promote: ['بەرزی کردەوە', 'promoted'],
+  license: ['مۆڵەتی گۆڕی', 'changed the license'],
 };
 const NOUNS: Record<string, [string, string]> = {
   engineers: ['ئەندازیار', 'engineer'],
@@ -85,10 +86,12 @@ const NOUNS: Record<string, [string, string]> = {
   users: ['بەکارهێنەر', 'user'],
   roles: ['ڕۆڵ', 'role'],
   license_devices: ['کۆمپیوتەر', 'computer'],
+  settings: ['ڕێکخستنەکان', 'settings'],
+  bureau_fields: ['بواری نووسینگە', 'bureau field'],
 };
 export const QUIET_ACTIONS = new Set(['login', 'logout', 'activate', 'request']);
 
-export function activityWords(lang: Lang, action: string, subject: string): { verb: string; noun: string } {
+export function activityWords(lang: Lang, action: string, subject: string | null): { verb: string; noun: string } {
   const i = lang === 'ku' ? 0 : 1;
-  return { verb: VERBS[action]?.[i] ?? action, noun: NOUNS[subject]?.[i] ?? subject };
+  return { verb: VERBS[action]?.[i] ?? action, noun: (subject && NOUNS[subject]?.[i]) ?? subject ?? '' };
 }

@@ -21,7 +21,7 @@ import { QUIET_ACTIONS, activityWords, dashText } from './dashboard/text';
  */
 type Count = { id: number | null; count: number };
 type Month = { month: string; count: number };
-type ActivityRow = { id: number; user_name: string | null; action: string; subject_type: string; subject_id: number | null; subject_label: string | null; created_at: string };
+type ActivityRow = { id: number; user_name: string | null; action: string; subject_type: string | null; subject_id: number | null; subject_label: string | null; created_at: string };
 export type DashboardData = {
   generated_at: string;
   engineers?: {
