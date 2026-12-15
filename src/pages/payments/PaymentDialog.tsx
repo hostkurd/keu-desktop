@@ -4,7 +4,8 @@ import { ApiError, api, type Page, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
-import type { BureauRef, EngineerRef, LookupEntry, Payment, Subscription } from '../../lib/types';
+import { priceFor, usePrices } from '../../lib/prices';
+import type { Bureau, BureauRef, EngineerRef, LookupEntry, Payment, Subscription } from '../../lib/types';
 import { Button, Checkbox, DateField, Field, SelectField, TextField } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { LookupPicker } from '../../ui/LookupPicker';
@@ -28,6 +29,8 @@ export type PaymentPreset = {
   projectId?: number;
   /** Engineer yearly fee: the years to pay (opens on the yearly fee type). */
   years?: number[];
+  /** Bureau yearly renewal: the year to pay (opens on the renewal type). */
+  renewalYear?: number;
 };
 
 type Payments = {
@@ -93,6 +96,8 @@ type Values = {
   paid_on: string;
   paid_by_name: string;
   note: string;
+  /** Renewal for a year not opened yet: the year's price (opened with the payment). */
+  year_amount: string;
 };
 
 const PRINT_KEY = 'keu.printAfterSave';
@@ -119,7 +124,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     engineer: preset.engineer ?? null,
     bureau: preset.bureau ?? null,
     type_id: '', subscription_id: '', installment_no: '', project_id: preset.projectId ? String(preset.projectId) : '',
-    for_year: String(THIS_YEAR), years: preset.years ?? [], amount: '', currency: 'IQD', receipt_no: '', paid_on: today(), paid_by_name: '', note: '',
+    for_year: String(preset.renewalYear ?? THIS_YEAR), years: preset.years ?? [], amount: '', currency: 'IQD', receipt_no: '', paid_on: today(), paid_by_name: '', note: '', year_amount: '',
   }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -138,16 +143,24 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const isYearly = v.payer === 'engineer' && type?.system_key === 'engineer_yearly';
   const fees = useEngineerFees(isYearly ? v.engineer?.id : null);
   const openYears = (fees.data?.years ?? []).filter((y) => y.state === 'unpaid' || y.state === 'upcoming').sort((a, b) => a.year - b.year);
-  /** The old "yearly renewal" type is the subscription payment. */
-  const isSubscriptionType = type?.legacy_id === 1;
+  /** The yearly renewal (the old type 1): always for a subscription year, opened with the payment when missing. */
+  const isRenewal = v.payer === 'bureau' && (type?.system_key === 'bureau_renewal' || type?.legacy_id === 1);
   const noEngineerTypes = v.payer === 'engineer' && !types.some(typeFilter);
 
   // A bureau payment type that isn't for a project: the bureau's subscription years.
   const subs = useQuery({
     queryKey: ['bureau', v.bureau?.id, 'subscriptions'],
     queryFn: () => api.get<Single<Subscription[]>>(`/bureaus/${v.bureau!.id}/subscriptions`).then((r) => r.data),
-    enabled: v.payer === 'bureau' && !!v.bureau && !!type && !isProject,
+    enabled: v.payer === 'bureau' && !!v.bureau && isRenewal,
   });
+  // A year that isn't opened yet is priced from the price table (bureau type and number of fields).
+  const bureauInfo = useQuery({
+    queryKey: ['bureau', v.bureau?.id],
+    queryFn: () => api.get<Single<Bureau>>(`/bureaus/${v.bureau!.id}`).then((r) => r.data),
+    enabled: v.payer === 'bureau' && !!v.bureau && isRenewal,
+  });
+  const prices = usePrices();
+  const tablePrice = priceFor(prices.data, bureauInfo.data?.type_id, bureauInfo.data?.fields.length ?? 0);
   const projects = useQuery({
     queryKey: ['payment-projects', v.bureau?.id],
     queryFn: () => api.get<Single<ProjectChoice[]>>('/payments/projects', { bureau_id: v.bureau!.id }).then((r) => r.data),
@@ -188,6 +201,13 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     return { ...old, years, amount: sum > 0 ? plain(sum) : '' };
   });
 
+  // Opened for a renewal year: start on the renewal type.
+  const renewalType = types.find((e) => e.is_active && e.applies_to === 'bureau' && (e.system_key === 'bureau_renewal' || e.legacy_id === 1));
+  useEffect(() => {
+    if (preset.renewalYear && renewalType && !v.type_id) set('type_id', String(renewalType.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renewalType]);
+
   // Opened from a project: start on the supervision tax type.
   const projectType = types.find((e) => e.is_active && e.applies_to === 'project');
   useEffect(() => {
@@ -195,26 +215,37 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectType]);
 
-  const sub = subs.data?.find((s) => String(s.id) === v.subscription_id) ?? null;
+  const sub = isRenewal ? subs.data?.find((s) => s.year === Number(v.for_year)) ?? null : null;
+  /** Renewal for a year the bureau doesn't have yet: it opens with this payment. */
+  const opensYear = isRenewal && !!subs.data && !sub;
   const project = projects.data?.find((p) => String(p.id) === v.project_id) ?? null;
 
-  // Subscription type: start on the oldest year that still has something to pay.
+  // Renewal: start on the oldest year that still has something to pay, else this year
+  // (unless the dialog was opened for a year).
   const subsReady = subs.data;
   useEffect(() => {
-    if (!subsReady) return;
-    if (!isSubscriptionType) return set('subscription_id', '');
+    if (!subsReady || !isRenewal || preset.renewalYear) return;
     const open = [...subsReady].sort((a, b) => a.year - b.year).find((s) => Number(s.remaining) > 0);
-    set('subscription_id', open ? String(open.id) : '');
+    set('for_year', String(open?.year ?? THIS_YEAR));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subsReady, isSubscriptionType]);
+  }, [subsReady, isRenewal]);
 
-  // The chosen subscription sets the currency, the next installment and its amount.
+  // The renewal year sets the currency and starts the amount on what is left
+  // (any amount may be paid: the year is partly paid until its price is reached).
   useEffect(() => {
     if (!sub) return;
-    const next = Math.min(sub.payments_count + 1, sub.installments);
-    const amount = Math.min(Number(sub.installment_amount), Number(sub.remaining)) || Number(sub.installment_amount);
-    setV((old) => ({ ...old, currency: sub.currency, for_year: String(sub.year), installment_no: sub.installments > 1 ? String(next) : '', amount: plain(amount) }));
+    setV((old) => ({ ...old, currency: sub.currency, installment_no: '', year_amount: '', amount: Number(sub.remaining) > 0 ? plain(sub.remaining) : '' }));
   }, [sub]);
+  // A year not opened yet starts on its price-table price.
+  useEffect(() => {
+    if (!opensYear) return;
+    setV((old) => ({
+      ...old, installment_no: '',
+      year_amount: tablePrice ? plain(tablePrice.yearly_amount) : old.year_amount,
+      currency: tablePrice?.currency ?? old.currency,
+      amount: tablePrice ? plain(tablePrice.yearly_amount) : old.amount,
+    }));
+  }, [opensYear, tablePrice, v.for_year]);
 
   // The chosen project sets the currency and what is still owed.
   useEffect(() => {
@@ -231,6 +262,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     if (!v.type_id) e.type_id = t('payRequired');
     if (isProject && !v.project_id) e.project_id = t('payRequired');
     if (isYearly && v.years.length === 0) e.years = t('feeChooseYears');
+    if (opensYear && !(amountNumber(v.year_amount) > 0)) e.year_amount = t('payRequired');
     if (!(amountNumber(v.amount) > 0)) e.amount = t('payRequired');
     if (v.receipt_no.trim() === '') e.receipt_no = t('payRequired');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v.paid_on)) e.paid_on = 'YYYY-MM-DD';
@@ -241,7 +273,8 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
       bureau_id: v.payer === 'bureau' ? v.bureau!.id : null,
       type_id: Number(v.type_id),
       subscription_id: sub ? sub.id : null,
-      installment_no: sub && v.installment_no ? Number(v.installment_no) : null,
+      installment_no: null,
+      ...(opensYear ? { year_amount: amountNumber(v.year_amount) } : {}),
       project_id: isProject && v.project_id ? Number(v.project_id) : null,
       for_year: isProject ? Number(v.paid_on.slice(0, 4)) : isYearly ? v.years[0] : Number(v.for_year),
       ...(isYearly ? { years: v.years } : {}),
@@ -264,7 +297,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
         const map: Record<string, string> = {};
         for (const key of Object.keys(err.errors)) {
           const message = err.field(key) ?? '';
-          const field = key.startsWith('years') ? 'years' : key === 'engineer_id' ? (v.payer === 'engineer' ? 'engineer' : 'bureau') : key === 'bureau_id' ? 'bureau' : key === 'subscription_id' ? 'subscription_id' : key;
+          const field = key.startsWith('years') ? 'years' : key === 'engineer_id' ? (v.payer === 'engineer' ? 'engineer' : 'bureau') : key === 'bureau_id' ? 'bureau' : key === 'subscription_id' ? 'for_year' : key;
           map[field] = key === 'receipt_no' && /already used/i.test(message) ? t('payDuplicate') : message;
         }
         setErrors(map);
@@ -280,6 +313,17 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const years = Array.from({ length: 8 }, (_, i) => THIS_YEAR + 1 - i);
   const box = (content: ReactNode) => <div className="pay-box">{content}</div>;
   const lockedCurrency = !!sub || !!project || isYearly;
+  // Renewal: the year's price, what was paid, and where this payment leaves it.
+  const yearPrice = sub ? Number(sub.amount_due) : opensYear ? amountNumber(v.year_amount) : 0;
+  const paidBefore = sub ? Number(sub.paid) : 0;
+  const afterThis = Math.max(0, yearPrice - paidBefore - (amountNumber(v.amount) || 0));
+  const renewalYears = Array.from(new Set([...years, ...(subs.data ?? []).map((s) => s.year)])).sort((a, b) => b - a);
+  const yearLabel = (y: number) => {
+    const s = subs.data?.find((x) => x.year === y);
+    if (!s) return `${y} — ${t('payYearNotOpen')}`;
+    if (Number(s.remaining) <= 0) return `${y} — ${t('subPaid')}`;
+    return `${y} — ${t('payRemaining')}: ${number(Number(s.remaining))} ${s.currency}`;
+  };
   const payerOptions = [
     { value: 'engineer' as const, label: <><Icon name="user" size={15} />{t('engineer')}</>, disabled: !canEngineer },
     { value: 'bureau' as const, label: <><Icon name="building" size={15} />{t('bureau')}</>, disabled: !canBureau },
@@ -327,10 +371,10 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
           <SelectField label={t('project')} required value={v.project_id} error={errors.project_id} placeholder={t('payChooseProject')} disabled={!v.bureau}
             onValue={(id) => set('project_id', id)}
             options={(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.remaining !== null ? `\u2068${p.name}\u2069 — ${t('payRemaining')}: ${number(Number(p.remaining))} ${p.currency}` : `\u2068${p.name}\u2069` }))} />
-        ) : v.payer === 'bureau' && (subs.data?.length ?? 0) > 0 ? (
-          <SelectField label={t('paySubYear')} value={v.subscription_id} error={errors.subscription_id} placeholder={t('payNoSub')}
-            onValue={(id) => setV((old) => ({ ...old, subscription_id: id, installment_no: '' }))}
-            options={[...(subs.data ?? [])].sort((a, b) => b.year - a.year).map((s) => ({ value: String(s.id), label: `${s.year} — ${t('payRemaining')}: ${number(Number(s.remaining))} ${s.currency}` }))} />
+        ) : isRenewal ? (
+          <SelectField label={t('payRenewalYear')} required value={v.for_year} error={errors.for_year} disabled={!v.bureau}
+            onValue={(y) => setV((old) => ({ ...old, for_year: y, year_amount: '' }))}
+            options={renewalYears.map((y) => ({ value: String(y), label: yearLabel(y) }))} />
         ) : isYearly ? (
           <div />
         ) : (
@@ -369,14 +413,28 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
           <span className="c-red grow">{t('payNoEngineerTypes')}</span>
           {canManageTypes && <Button size="sm" icon="plus" onClick={paymentTypes}>{t('payAddTypes')}</Button>}
         </>)}</div>}
-        {sub && sub.status && (
-          <Field label={`${t('subscription')} ${sub.year}`} className="span-2">
-            {() => box(<>
-              <span className="grow">{t('payDue')}: <b className="ltr">{money(sub.amount_due, sub.currency)}</b>{sub.installments > 1 ? ` · ${sub.installments} ${t('installmentsWord')}` : ''}</span>
-              <span>{t('payPaid')}: <b className="ltr">{money(sub.paid)}</b></span>
-              <span>{t('payRemaining')}: <b className="ltr" style={{ color: 'var(--warn)' }}>{money(sub.remaining, sub.currency)}</b></span>
-            </>)}
+        {isRenewal && v.bureau && (sub || opensYear) && (
+          <Field label={`${t('payRenewalOf')} ${v.for_year}`} className="span-2">
+            {() => (
+              <div className="col" style={{ gap: 6 }}>
+                {opensYear && box(<>
+                  <Icon name="calendar" size={15} className="c-amber" />
+                  <span className="grow">{t('payOpensYear')}{tablePrice ? '' : ` ${t('payNoTablePrice')}`}</span>
+                </>)}
+                {box(<>
+                  <span className="grow">{t('payYearPrice')}: <b className="ltr">{yearPrice > 0 ? money(yearPrice, v.currency) : '—'}</b></span>
+                  <span>{t('payPaid')}: <b className="ltr">{money(paidBefore, v.currency)}</b></span>
+                  <span>{t('payAfterThis')}: {yearPrice > 0 && afterThis === 0
+                    ? <b className="c-green">{t('payFullyRenewed')}</b>
+                    : <b className="ltr" style={{ color: 'var(--warn)' }}>{money(afterThis, v.currency)} {t('payLeftPartly')}</b>}</span>
+                </>)}
+              </div>
+            )}
           </Field>
+        )}
+        {opensYear && (
+          <TextField label={t('payYearPrice')} required ltr className="amount-input" value={v.year_amount} error={errors.year_amount} inputMode="decimal"
+            hint={tablePrice ? t('payYearPriceHint') : t('payNoTablePrice')} onValue={(x) => set('year_amount', formatAmount(x))} />
         )}
         {project && (
           <Field label={t('supervisionTax')} className="span-2">
@@ -396,25 +454,8 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
           </Field>
         )}
 
-        {sub && sub.installments > 1 && (
-          <Field label={t('payInstallment')} className="span-2">
-            {() => (
-              <div className="seg" role="radiogroup" aria-label={t('payInstallment')}>
-                {Array.from({ length: sub.installments }, (_, i) => String(i + 1)).map((no) => {
-                  const done = Number(no) <= sub.payments_count;
-                  return (
-                    <button key={no} type="button" role="radio" aria-checked={v.installment_no === no} className={v.installment_no === no ? 'on' : ''} disabled={done && v.installment_no !== no}
-                      onClick={() => set('installment_no', no)}>
-                      {done && <Icon name="check" size={13} className="c-green" />}{no} {t('payOf')} {sub.installments}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </Field>
-        )}
         <TextField label={t('amount')} required ltr className="amount-input" value={v.amount} error={errors.amount} inputMode="decimal"
-          readOnly={isYearly} hint={isYearly ? t('feeYearsTotal') : undefined} onValue={(x) => set('amount', formatAmount(x))} />
+          readOnly={isYearly} hint={isYearly ? t('feeYearsTotal') : isRenewal ? t('payAnyAmount') : undefined} onValue={(x) => set('amount', formatAmount(x))} />
         <Field label={t('currency')} hint={sub ? t('paySameCurrency') : project ? t('paySameCurrencyProject') : undefined}>
           {() => (
             <div className="seg" role="radiogroup" aria-label={t('currency')}>
