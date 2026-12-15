@@ -1,3 +1,4 @@
+import { useListFilter } from '../../lib/listFilter';
 import { useConnection } from '../../lib/connection';
 import { copyText } from '../../lib/clipboard';
 import { useReportViewer } from '../reports/ReportViewer';
@@ -61,6 +62,8 @@ export function EngineersPage() {
   const setScope = (s: SearchScope) => { setScopeState(s); localStorage.setItem(SCOPE_KEY, s); searchRef.current?.focus(); };
   const [view, setView] = useState<View>('living');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // From the dashboard: a chart bar opens the list filtered (living engineers, no search).
+  useListFilter('engineers', (f) => { setQ(''); setView('living'); setFilters({ ...NO_FILTERS, ...f }); setShowFilters(true); });
   const [sort, setSort] = useState('-keu_id');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number | null>(null);

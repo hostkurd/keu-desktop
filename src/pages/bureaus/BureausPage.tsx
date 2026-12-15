@@ -1,3 +1,4 @@
+import { useListFilter } from '../../lib/listFilter';
 import { useConnection } from '../../lib/connection';
 import { copyText } from '../../lib/clipboard';
 import { useReportViewer } from '../reports/ReportViewer';
@@ -60,6 +61,8 @@ export function BureausPage() {
   const [view, setView] = useState<View>('active');
   const [year, setYear] = useState(THIS_YEAR);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // From the dashboard: a chart bar opens the list filtered.
+  useListFilter('bureaus', (f) => { setQ(''); setView('all'); setFilters({ ...NO_FILTERS, ...f }); setShowFilters(true); });
   const [sort, setSort] = useState('-keu_id');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number | null>(null);
