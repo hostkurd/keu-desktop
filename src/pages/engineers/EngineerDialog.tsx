@@ -300,9 +300,10 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
           </>
         }
       >
-        {loading ? (
-          <div className="empty"><Spinner size={24} /></div>
-        ) : engineer.error ? (
+        {loading && <div className="form-loading" role="status"><span className="spinner" style={{ width: 14, height: 14 }} />{t('loading')}</div>}
+        {/* The form shows at once, locked, and fills in when the record arrives (Khalat, 2026-12-15). */}
+        <fieldset className="form-fieldset" disabled={loading}>
+        {engineer.error ? (
           <div className="empty">{engineer.error.message}</div>
         ) : section === 'documents' && e ? (
           <>
@@ -417,6 +418,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
             </div>
           </>
         )}
+        </fieldset>
       </SideLayout>
 
       {confirm === 'close' && (

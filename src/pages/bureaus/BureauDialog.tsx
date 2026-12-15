@@ -7,7 +7,7 @@ import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
 import { fieldError } from '../../lib/errors';
 import type { Bureau, BureauMember, EngineerRef } from '../../lib/types';
-import { Button, Chip, Spinner, TextArea, TextField } from '../../ui/controls';
+import { Button, Chip, TextArea, TextField } from '../../ui/controls';
 import { EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
@@ -290,9 +290,10 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
           </>
         }
       >
-        {loading ? (
-          <div className="empty"><Spinner size={24} /></div>
-        ) : bureau.error ? (
+        {loading && <div className="form-loading" role="status"><span className="spinner" style={{ width: 14, height: 14 }} />{t('loading')}</div>}
+        {/* The form shows at once, locked, and fills in when the record arrives (Khalat, 2026-12-15). */}
+        <fieldset className="form-fieldset" disabled={loading}>
+        {bureau.error ? (
           <div className="empty">{bureau.error.message}</div>
         ) : recordSection ? (
           <>
@@ -380,6 +381,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
             )}
           </>
         )}
+        </fieldset>
       </SideLayout>
 
       {confirm === 'close' && (
