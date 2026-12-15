@@ -183,7 +183,7 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
   };
 
   const columns: Column<Computer>[] = [
-    { key: 'name', label: x('name'), width: '17%', bold: true, render: (c) => <span className="row ltr" style={{ gap: 6 }}><Icon name="monitor" size={14} className={c.status === 'blocked' ? 'c-red' : 'c-blue'} />{c.name}</span> },
+    { key: 'name', label: x('name'), width: '17%', bold: true, render: (c) => <span className="row" style={{ gap: 6 }}><Icon name="monitor" size={14} className={c.status === 'blocked' ? 'c-red' : 'c-blue'} /><bdi dir="ltr">{c.name}</bdi></span> },
     { key: 'user', label: x('user'), width: '11%', render: (c) => <span className="ltr">{c.user}</span> },
     { key: 'os', label: x('os'), width: '15%', render: (c) => <span className="ltr">{c.os}</span> },
     { key: 'app', label: x('app'), width: '7%', render: (c) => <span className="ltr">{c.app_version}</span> },
