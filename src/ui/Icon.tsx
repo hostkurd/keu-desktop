@@ -91,6 +91,17 @@ const PATHS = {
   fitwidth: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M7 12h10M9 10l-2 2 2 2M15 10l2 2-2 2"/>',
   actual: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8.5 9.5L10 8.5v7M14.5 9.5L16 8.5v7M12.3 11v.01M12.3 14v.01"/>',
   sidebar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M5 8h2M5 11h2M5 14h2"/>',
+  letter: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/><circle cx="17" cy="17" r="0.01"/>',
+  bold: '<path d="M7 5h6a3.5 3.5 0 0 1 0 7H7zM7 12h7a3.5 3.5 0 0 1 0 7H7z"/>',
+  italic: '<path d="M10 5h8M6 19h8M14 5l-4 14"/>',
+  underline: '<path d="M7 4v7a5 5 0 0 0 10 0V4M5 20h14"/>',
+  alignstart: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
+  aligncenter: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>',
+  alignjustify: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
+  listnum: '<path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1v5M4 13.5a1.5 1.5 0 1 1 2.5 1L4 17h3"/>',
+  qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2M18 14h2"/>',
+  stamp: '<path d="M9 13V9a3 3 0 1 1 6 0v4M5 13h14v4H5zM7 21h10"/>',
+  send: '<path d="M4 12l16-8-6 16-3-7z"/><path d="M11 13l9-9"/>',
 } as const;
 
 export type IconName = keyof typeof PATHS;

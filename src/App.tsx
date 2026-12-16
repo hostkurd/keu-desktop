@@ -1,3 +1,4 @@
+import { LettersPage } from './pages/letters/LettersPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
 import { HashRouter, Navigate, type RouteObject } from 'react-router';
 import { useAuth } from './lib/auth';
@@ -19,6 +20,7 @@ const routes: RouteObject[] = [
   { path: '/bureaus', element: <BureausPage /> },
   { path: '/projects', element: <ProjectsPage /> },
   { path: '/payments', element: <PaymentsPage /> },
+  { path: '/letters', element: <LettersPage /> },
   { path: '/reports/*', element: <ReportsPage /> },
   { path: '/admin/*', element: <AdminPage /> },
   { path: '*', element: <Navigate to="/" replace /> },

@@ -11,6 +11,7 @@ export const MODULES: Module[] = [
   { key: 'bureaus', label: 'bureaus', icon: 'building', path: '/bureaus', permissions: ['bureaus.view'] },
   { key: 'projects', label: 'projects', icon: 'project', path: '/projects', permissions: ['supervision.view'] },
   { key: 'payments', label: 'payments', icon: 'money', path: '/payments', permissions: ['payments.engineers.view', 'payments.bureaus.view'] },
+  { key: 'letters', label: 'letters', icon: 'letter', path: '/letters', permissions: ['letters.view'] },
   { key: 'reports', label: 'reports', icon: 'chart', path: '/reports', permissions: ['reports.view'] },
   { key: 'admin', label: 'admin', icon: 'shield', path: '/admin', permissions: ['users.manage', 'roles.manage', ...ALL_LIST_PERMISSIONS, 'activity.view', 'license.view'] },
 ];

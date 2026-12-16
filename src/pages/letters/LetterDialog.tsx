@@ -1,0 +1,444 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError, api, type Single } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { useI18n } from '../../lib/i18n';
+import { useLookups } from '../../lib/lookups';
+import type { Bureau, BureauRef, Engineer, EngineerRef, LookupType } from '../../lib/types';
+import { Button, Chip, DateField, Segmented, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
+import { Icon } from '../../ui/Icon';
+import { Dialog, MessageBox, useToast } from '../../ui/popups';
+import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
+import { LetterSheet, type SheetData } from './LetterSheet';
+import { RichEditor } from './RichEditor';
+import { fillTemplate, useNumbering, useRecipients, useSigners, useTemplates, type Letter, type LetterCheck, type LetterLang, type LetterOwner } from './letters';
+import { useLetterText, type LtKey } from './text';
+
+/* ---- Opening a letter from anywhere -------------------------------------- */
+
+export type LetterTarget =
+  | { id: number }
+  | { new: true; engineer?: EngineerRef & { id: number }; bureau?: BureauRef; templateId?: number; copyOf?: number };
+type Opener = (target: LetterTarget) => void;
+const LetterDialogContext = createContext<Opener>(() => {});
+
+/** `useLetterDialog()({ new: true, engineer })` starts a letter for that engineer; `({ id })` opens one. */
+export function useLetterDialog() {
+  return useContext(LetterDialogContext);
+}
+
+export function LetterDialogProvider({ children }: { children: ReactNode }) {
+  const [target, setTarget] = useState<(LetterTarget & { n: number }) | null>(null);
+  const open = useCallback<Opener>((t) => setTarget((old) => ({ ...t, n: (old?.n ?? 0) + 1 })), []);
+  return (
+    <LetterDialogContext.Provider value={open}>
+      {children}
+      {target && ('id' in target
+        ? <IssuedLetter key={target.n} id={target.id} onClose={() => setTarget(null)} onOpen={open} />
+        : <LetterEditor key={target.n} start={target} onClose={() => setTarget(null)} onOpen={open} />)}
+    </LetterDialogContext.Provider>
+  );
+}
+
+/* ---- Field values for a template ---------------------------------------- */
+
+function useNames(lang: LetterLang) {
+  const lookups = useLookups();
+  return (type: LookupType, id: number | null | undefined) => {
+    const e = lookups.list(type).find((x) => x.id === id);
+    if (!e) return '';
+    return lang === 'en' ? e.name_en || e.name_ku : e.name_ku;
+  };
+}
+
+function useFieldValues(owner: LetterOwner, engineerId: number | null, bureauId: number | null, lang: LetterLang, letter: { recipient: string; date: string; valid_until: string }) {
+  const names = useNames(lang);
+  const eng = useQuery({ queryKey: ['engineer', engineerId], enabled: owner === 'engineer' && !!engineerId, queryFn: () => api.get<Single<Engineer>>(`/engineers/${engineerId}`).then((r) => r.data) });
+  const bur = useQuery({ queryKey: ['bureau', bureauId], enabled: owner === 'bureau' && !!bureauId, queryFn: () => api.get<Single<Bureau>>(`/bureaus/${bureauId}`).then((r) => r.data) });
+  const e = owner === 'engineer' ? eng.data : undefined;
+  const b = owner === 'bureau' ? bur.data : undefined;
+  const ymd = (d: string | null | undefined) => (d ? d.slice(0, 10).replace(/-/g, '/') : '');
+  const values: Record<string, string> = {
+    'letter.recipient': letter.recipient,
+    'letter.date': ymd(letter.date),
+    'letter.valid_until': ymd(letter.valid_until),
+  };
+  if (e) Object.assign(values, {
+    'engineer.name': e.full_name,
+    'engineer.keu': String(e.keu_id),
+    'engineer.rank': names('engineer-ranks', e.rank_id),
+    'engineer.field': names('fields', e.field_id),
+    'engineer.join_date': ymd(e.join_date_suly),
+    'engineer.national_id': e.national_id ?? '',
+    'engineer.branch': names('branches', e.branch_id),
+    'engineer.university': names('universities', e.university_id),
+    'engineer.graduation_year': e.graduation_year ? String(e.graduation_year) : '',
+  });
+  if (b) Object.assign(values, {
+    'bureau.name': b.name,
+    'bureau.keu': String(b.keu_id),
+    'bureau.type': names('bureau-types', b.type_id),
+    'bureau.fields': b.fields.map((f) => names('fields', f.field_id)).filter(Boolean).join(lang === 'en' ? ', ' : '، '),
+    'bureau.owner': b.owner?.full_name ?? b.owner_name ?? '',
+    'bureau.renewed_year': String(new Date().getFullYear()),
+  });
+  return { values, loading: eng.isFetching || bur.isFetching, engineer: e, bureau: b };
+}
+
+/* ---- Writing a letter --------------------------------------------------- */
+
+type Form = {
+  owner: LetterOwner;
+  engineer: (EngineerRef & { id: number }) | null;
+  bureau: BureauRef | null;
+  person: string;
+  template_id: string;
+  recipient_id: string;
+  recipient: string;
+  subject: string;
+  copies: string[];
+  signer_id: string;
+  valid_until: string;
+  language: LetterLang;
+};
+
+const today = () => new Date().toISOString().slice(0, 10);
+const plusDays = (days: number) => new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10);
+
+function LetterEditor({ start, onClose, onOpen }: { start: Extract<LetterTarget, { new: true }>; onClose: () => void; onOpen: Opener }) {
+  const l = useLetterText();
+  const { t, lang: uiLang, number } = useI18n();
+  const { can } = useAuth();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const templates = useTemplates().data ?? [];
+  const recipients = useRecipients().data ?? [];
+  const signers = useSigners().data ?? [];
+  const numbering = useNumbering().data;
+
+  const [f, setF] = useState<Form>(() => ({
+    owner: start.bureau ? 'bureau' : 'engineer',
+    engineer: start.engineer ?? null,
+    bureau: start.bureau ?? null,
+    person: '',
+    template_id: start.templateId ? String(start.templateId) : '',
+    recipient_id: '',
+    recipient: '',
+    subject: '',
+    copies: [],
+    signer_id: '',
+    valid_until: '',
+    language: 'ku',
+  }));
+  const set = (changes: Partial<Form>) => setF((old) => ({ ...old, ...changes }));
+  const template = templates.find((x) => String(x.id) === f.template_id) ?? null;
+
+  // The first template that fits, and the default signer, once they load.
+  useEffect(() => {
+    if (!f.template_id && templates.length) {
+      const first = templates.find((x) => x.active && (x.applies_to === f.owner || x.applies_to === 'any'));
+      if (first) chooseTemplate(String(first.id));
+    }
+  }, [templates.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!f.signer_id && signers.length) set({ signer_id: String((signers.find((s) => s.is_default) ?? signers[0]).id) });
+  }, [signers.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The recipient's name in the letter's language (also once the list loads).
+  useEffect(() => {
+    if (!f.recipient_id || f.recipient_id === 'other') return;
+    const r = recipients.find((x) => String(x.id) === f.recipient_id);
+    if (r) set({ recipient: f.language === 'en' ? r.name_en || r.name : r.name });
+  }, [recipients.length, f.recipient_id, f.language]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [bodyHtml, setBodyHtml] = useState('');
+  const [edited, setEdited] = useState(false);
+  const [version, setVersion] = useState(0);
+
+  const { values, loading } = useFieldValues(f.owner, f.engineer?.id ?? null, f.bureau?.id ?? null, f.language, { recipient: f.recipient, date: today(), valid_until: f.valid_until });
+  const filled = useMemo(() => (template ? fillTemplate(template.body, values, uiLang) : ''), [template, values, uiLang]);
+  // Until the text is changed by hand it follows the template and the person picked.
+  useEffect(() => {
+    if (!edited) { setBodyHtml(filled); setVersion((v) => v + 1); }
+  }, [filled]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  function chooseTemplate(id: string) {
+    const tp = templates.find((x) => String(x.id) === id);
+    const changes: Partial<Form> = { template_id: id };
+    if (tp) {
+      changes.subject = tp.subject;
+      changes.language = tp.language;
+      changes.valid_until = tp.valid_days ? plusDays(tp.valid_days) : '';
+      if (tp.recipient_id) {
+        const r = recipients.find((x) => x.id === tp.recipient_id);
+        changes.recipient_id = String(tp.recipient_id);
+        changes.recipient = r ? r.name : '';
+      }
+    }
+    set(changes);
+    setEdited(false);
+  }
+
+  const checks = useQuery({
+    queryKey: ['letter-checks', f.owner, f.engineer?.id, f.bureau?.id, f.template_id, f.recipient_id],
+    enabled: (f.owner === 'engineer' && !!f.engineer) || (f.owner === 'bureau' && !!f.bureau),
+    queryFn: () => api.get<Single<LetterCheck[]>>('/letters/checks', { engineer_id: f.owner === 'engineer' ? f.engineer?.id : undefined, bureau_id: f.owner === 'bureau' ? f.bureau?.id : undefined, template_id: f.template_id, recipient_id: f.recipient_id }).then((r) => r.data),
+  });
+  const warnings = checks.data ?? [];
+
+  const signer = signers.find((s) => String(s.id) === f.signer_id) ?? null;
+  const sheet: SheetData = {
+    number: null, date: today(), recipient: f.recipient, subject: f.subject, body: bodyHtml, copies_to: f.copies,
+    signer, language: f.language, status: 'draft', verify_code: null, verify_url: null, valid_until: f.valid_until || null, images: numbering?.print_images ?? true,
+  };
+
+  const personOk = f.owner === 'engineer' ? !!f.engineer : f.owner === 'bureau' ? !!f.bureau : f.person.trim() !== '';
+  const ready = personOk && f.recipient.trim() !== '' && f.subject.trim() !== '' && bodyHtml.replace(/<[^>]+>/g, '').trim() !== '';
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState<'draft' | 'issue' | null>(null);
+  const [newCopy, setNewCopy] = useState('');
+
+  const payload = () => ({
+    owner_type: f.owner,
+    engineer_id: f.owner === 'engineer' ? f.engineer?.id : null,
+    bureau_id: f.owner === 'bureau' ? f.bureau?.id : null,
+    person_name: f.owner === 'other' ? f.person : null,
+    template_id: f.template_id ? Number(f.template_id) : null,
+    recipient_id: f.recipient_id ? Number(f.recipient_id) : null,
+    recipient: f.recipient, subject: f.subject, body: bodyHtml, copies_to: f.copies,
+    signer_id: f.signer_id ? Number(f.signer_id) : null, valid_until: f.valid_until || null, language: f.language,
+  });
+  const save = async (issue: boolean) => {
+    setBusy(issue ? 'issue' : 'draft');
+    try {
+      const draft = (await api.post<Single<Letter>>('/letters', payload())).data;
+      if (!issue) {
+        toast(l('ltDraftSaved'));
+        await queryClient.invalidateQueries({ queryKey: ['letters'] });
+        onClose();
+        return;
+      }
+      const done = (await api.post<Single<Letter>>(`/letters/${draft.id}/issue`, {})).data;
+      toast(l('ltIssuedToast', { number: done.number ?? '' }));
+      await queryClient.invalidateQueries({ queryKey: ['letters'] });
+      onOpen({ id: done.id });
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const ownerTemplates = templates.filter((x) => x.active && (x.applies_to === 'any' || x.applies_to === f.owner));
+  const recipientOther = f.recipient_id === 'other';
+
+  return (
+    <Dialog large bare icon="letter" title={l('ltNew')} subtitle={personOk ? (f.owner === 'engineer' ? f.engineer?.full_name : f.owner === 'bureau' ? f.bureau?.name : f.person) : undefined}
+      onClose={onClose}
+      footer={<>
+        <span className="row" style={{ gap: 8 }}>
+          <Chip tone="mute">{l('ltDraft')}</Chip>
+          <span className="muted small">{l('ltDraftNumber')}: <b className="ltr">{numbering?.next ?? '…'}</b></span>
+        </span>
+        <span className="grow" />
+        <Button onClick={onClose}>{t('cancel')}</Button>
+        <Button icon="save" onClick={() => void save(false)} busy={busy === 'draft'} disabled={!ready}>{l('ltSaveDraft')}</Button>
+        <Button variant="primary" icon="stamp" onClick={() => setConfirm(true)} disabled={!ready || !can('letters.issue')}>{l('ltIssueLetter')}</Button>
+      </>}>
+      <div className="lt-editor">
+        <div className="lt-form">
+          <div className="lt-form-title"><Icon name="user" size={16} />{l('ltForWho')}</div>
+          <Segmented value={f.owner} onValue={(v) => { set({ owner: v, template_id: '' }); setEdited(false); }} options={[
+            { value: 'engineer', label: l('ltEngineer') }, { value: 'bureau', label: l('ltBureau') }, { value: 'other', label: l('ltOther') },
+          ]} />
+          {f.owner === 'engineer' && <EngineerSearch label={l('ltEngineer')} required value={f.engineer?.id ?? null} shown={f.engineer} onValue={(id, e) => set({ engineer: id && e ? { ...e, id } : null })} />}
+          {f.owner === 'bureau' && <BureauSearch label={l('ltBureau')} required value={f.bureau?.id ?? null} shown={f.bureau} onValue={(_, b) => set({ bureau: b })} />}
+          {f.owner === 'other' && <TextField label={l('ltPersonName')} required value={f.person} onValue={(v) => set({ person: v })} />}
+
+          {warnings.length > 0 && (
+            <div className="lt-warn">
+              {warnings.map((w, i) => <div key={i} className="row" style={{ gap: 8, alignItems: 'flex-start' }}><Icon name="alert" size={15} /><span>{checkText(w, l, number)}</span></div>)}
+            </div>
+          )}
+
+          <div className="lt-form-title"><Icon name="letter" size={16} />{l('ltLetter')}</div>
+          <SelectField label={l('ltTemplate')} value={f.template_id} onValue={chooseTemplate} placeholder={l('ltNoTemplate')}
+            options={ownerTemplates.map((x) => ({ value: String(x.id), label: uiLang === 'en' ? x.name_en || x.name : x.name }))} />
+          <SelectField label={l('ltRecipient')} required value={f.recipient_id} placeholder="—"
+            onValue={(v) => { const r = recipients.find((x) => String(x.id) === v); set({ recipient_id: v, recipient: r ? (f.language === 'en' ? r.name_en || r.name : r.name) : '' }); }}
+            options={[...recipients.filter((r) => r.active).map((r) => ({ value: String(r.id), label: r.name })), { value: 'other', label: uiLang === 'ku' ? 'لایەنێکی تر (نووسین)…' : 'Other (type it)…' }]} />
+          {recipientOther && <TextField label={l('ltRecipient')} value={f.recipient} onValue={(v) => set({ recipient: v })} placeholder={l('ltRecipientPh')} />}
+          <TextField label={l('ltSubject')} required value={f.subject} onValue={(v) => set({ subject: v })} />
+          <div className="field">
+            <label>{l('ltCopiesTo')}</label>
+            <div className="lt-copies-edit">
+              {f.copies.map((c, i) => <span key={i} className="chip info">{c}<button type="button" aria-label={t('clear')} onClick={() => set({ copies: f.copies.filter((_, j) => j !== i) })}><Icon name="x" size={11} /></button></span>)}
+              <select className="input" value={newCopy} onChange={(e) => { if (e.target.value) set({ copies: [...f.copies, e.target.value] }); setNewCopy(''); }}>
+                <option value="">+ {l('ltAddCopy')}</option>
+                {[uiLang === 'ku' ? 'دۆسیەی ئەندازیار' : 'Engineer file', uiLang === 'ku' ? 'تۆماری دەرچوو' : 'Outgoing register', ...recipients.map((r) => r.name)].filter((x) => !f.copies.includes(x)).map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="grid-2">
+            <SelectField label={l('ltSigner')} value={f.signer_id} onValue={(v) => set({ signer_id: v })} options={signers.map((s) => ({ value: String(s.id), label: `${s.name} · ${s.title}` }))} />
+            <DateField label={l('ltValidUntil')} value={f.valid_until} onValue={(v) => set({ valid_until: v })} />
+          </div>
+          <div className="field">
+            <label>{l('ltLanguage')}</label>
+            <Segmented value={f.language} onValue={(v) => set({ language: v })} options={[{ value: 'ku', label: l('ltKurdish') }, { value: 'en', label: l('ltEnglish') }, { value: 'ar', label: l('ltArabic') }]} />
+          </div>
+          {template?.fee && Number(template.fee) > 0 && (
+            <div className="lt-fee"><Icon name="money" size={15} /><span className="grow">{l('ltFee')}</span><b className="ltr">{number(Number(template.fee))} IQD</b></div>
+          )}
+        </div>
+
+        <div className="lt-text">
+          <div className="lt-text-head">
+            <b>{l('ltBody')}</b>
+            {loading && <Spinner size={14} />}
+            <span className="grow" />
+            {template && <span className="muted small">{edited ? '' : l('ltFromTemplate')}</span>}
+            {template && edited && <Button size="sm" icon="undo" onClick={() => { setEdited(false); setBodyHtml(filled); setVersion((v) => v + 1); }}>{l('ltResetText')}</Button>}
+          </div>
+          <RichEditor value={bodyHtml} version={version} dir={f.language === 'en' ? 'ltr' : 'rtl'} onValue={(h) => { setBodyHtml(h); setEdited(true); }} minHeight={420} />
+        </div>
+
+        <div className="lt-preview">
+          <div className="lt-preview-head"><Icon name="eye" size={15} />{l('ltPreview')}</div>
+          <div className="lt-preview-scroll"><LetterSheet data={sheet} scale={0.56} /></div>
+        </div>
+      </div>
+
+      {confirm && (
+        <MessageBox kind={warnings.length ? 'warning' : 'question'} title={l('ltIssueLetter')} width={500} onClose={() => setConfirm(false)}
+          buttons={[
+            { label: warnings.length ? l('ltIssueAnyway') : l('ltRbIssue'), primary: true, onClick: () => { setConfirm(false); void save(true); } },
+            { label: t('cancel'), onClick: () => setConfirm(false), focus: true },
+          ]}>
+          <p>{l('ltNumberNext')}: <b className="ltr">{numbering?.next}</b></p>
+          <p className="muted small">{l('ltIssueHint')}</p>
+          {warnings.length > 0 ? (
+            <div className="lt-warn" style={{ marginTop: 10 }}>
+              {warnings.map((w, i) => <div key={i} className="row" style={{ gap: 8, alignItems: 'flex-start' }}><Icon name="alert" size={15} /><span>{checkText(w, l, number)}</span></div>)}
+              <div className="muted small">{l('ltWarnOnly')}</div>
+            </div>
+          ) : <p className="c-green row" style={{ gap: 6 }}><Icon name="check" size={15} />{l('ltChecksOk')}</p>}
+          {f.owner !== 'other' && <p className="muted small">{l('ltSavedToDocs', { name: f.owner === 'engineer' ? f.engineer?.full_name ?? '' : f.bureau?.name ?? '' })}</p>}
+        </MessageBox>
+      )}
+    </Dialog>
+  );
+}
+
+export function checkText(w: LetterCheck, l: (k: LtKey, v?: Record<string, string | number>) => string, number: (v: number) => string) {
+  switch (w.code) {
+    case 'owes_fees': return l('ltOwesFees', { years: w.years.join('، '), amount: `${number(Number(w.amount))} IQD` });
+    case 'not_renewed': return l('ltNotRenewed', { year: w.year });
+    case 'same_letter': return l('ltSameLetter', { date: w.date, number: w.number });
+    case 'suspended': return l('ltSuspended');
+  }
+}
+
+/* ---- An issued letter ---------------------------------------------------- */
+
+export function statusChip(s: Letter['status'], l: (k: LtKey) => string) {
+  const map: Record<Letter['status'], [LtKey, 'mute' | 'info' | 'ok' | 'bad']> = { draft: ['ltDraft', 'mute'], issued: ['ltIssued', 'info'], delivered: ['ltDelivered', 'ok'], cancelled: ['ltCancelled', 'bad'] };
+  const [k, tone] = map[s];
+  return <Chip tone={tone}>{l(k)}</Chip>;
+}
+
+export function sheetOf(x: Letter, images = true): SheetData {
+  return {
+    number: x.number, date: x.date, recipient: x.recipient, subject: x.subject, body: x.body, copies_to: x.copies_to, signer: x.signer,
+    language: x.language, status: x.status, verify_code: x.verify_code, verify_url: x.verify_url, valid_until: x.valid_until, images,
+  };
+}
+
+function IssuedLetter({ id, onClose, onOpen }: { id: number; onClose: () => void; onOpen: Opener }) {
+  const l = useLetterText();
+  const { t, number } = useI18n();
+  const { can } = useAuth();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const q = useQuery({ queryKey: ['letter', id], queryFn: () => api.get<Single<Letter>>(`/letters/${id}`).then((r) => r.data) });
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState('');
+  const [delivering, setDelivering] = useState(false);
+  const [receivedBy, setReceivedBy] = useState('');
+  const x = q.data;
+
+  const act = async (path: string, body: object) => {
+    try {
+      await api.post(`/letters/${id}/${path}`, body);
+      await queryClient.invalidateQueries({ queryKey: ['letters'] });
+      await q.refetch();
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+    }
+  };
+
+  const facts: [string, ReactNode][] = x ? [
+    [l('ltNumberLong'), <b className="ltr">{x.number ?? '—'}</b>],
+    [l('ltDate'), <span className="ltr">{x.date}</span>],
+    [l('ltFor'), x.person_name],
+    [l('ltTemplate'), x.template_name ?? l('ltNoTemplate')],
+    [l('ltRecipient'), x.recipient],
+    [l('ltSigner'), x.signer ? `${x.signer.name} · ${x.signer.title}` : '—'],
+    [l('ltValidUntil'), x.valid_until ? <span className="ltr">{x.valid_until}</span> : l('ltNoExpiry')],
+    [l('ltCreatedBy'), x.created_by],
+    [l('ltIssuedBy'), x.issued_by ? <>{x.issued_by} · <span className="ltr">{x.issued_at?.slice(0, 16).replace('T', ' ')}</span></> : '—'],
+    [l('ltVerifyCode'), <span className="ltr mono">{x.verify_code ?? '—'}</span>],
+    [l('ltFee'), x.fee ? <span>{number(Number(x.fee))} IQD · {x.fee_paid ? <span className="c-green">{l('ltFeePaid')} ({l('ltReceipt')} <span className="ltr">{x.receipt_no}</span>)</span> : '—'}</span> : l('ltNoFee')],
+    ...(x.delivered_at ? [[l('ltDelivered'), <>{x.delivered_to} · <span className="ltr">{x.delivered_at.slice(0, 10)}</span></>] as [string, ReactNode]] : []),
+    ...(x.cancel_reason ? [[l('ltCancelReason'), <span className="c-red">{x.cancel_reason}</span>] as [string, ReactNode]] : []),
+  ] : [];
+
+  return (
+    <Dialog large bare icon="letter" title={x ? `${l('ltLetter')} ${x.number ?? ''}` : l('ltLetter')} subtitle={x?.person_name} onClose={onClose}
+      footer={x && <>
+        {statusChip(x.status, l)}
+        <span className="grow" />
+        <Button icon="copy" onClick={() => onOpen({ new: true, engineer: x.engineer ?? undefined, bureau: x.bureau ?? undefined, templateId: x.template_id ?? undefined, copyOf: x.id })}>{l('ltRbCopy')}</Button>
+        {x.status === 'issued' && <Button icon="check" onClick={() => setDelivering(true)}>{l('ltRbDelivered')}</Button>}
+        {x.status !== 'cancelled' && <Button icon="void" variant="danger" onClick={() => setCancelling(true)} disabled={!can('letters.cancel')}>{l('ltRbCancel')}</Button>}
+        <Button icon="pdf">PDF</Button>
+        <Button variant="primary" icon="print" disabled={x.status === 'cancelled'}>{l('ltRbPrint')}</Button>
+      </>}>
+      {!x ? <div className="empty"><Spinner /></div> : (
+        <div className="lt-issued">
+          <div className="lt-facts">
+            <div className="lt-form-title"><Icon name="info" size={16} />{l('ltDetails')}</div>
+            {x.status !== 'draft' && <div className="lt-note"><Icon name="lock" size={14} /><span>{l('ltReadOnly')}</span></div>}
+            <dl>
+              {facts.map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt className="muted">{k}</dt><dd>{v}</dd></div>)}
+            </dl>
+            {x.copies_to.length > 0 && <>
+              <div className="lt-form-title"><Icon name="copy" size={16} />{l('ltCopiesTo')}</div>
+              <ul className="lt-copy-list">{x.copies_to.map((c) => <li key={c}>{c}</li>)}</ul>
+            </>}
+          </div>
+          <div className="lt-preview big">
+            <div className="lt-preview-scroll"><LetterSheet data={sheetOf(x)} scale={0.655} /></div>
+          </div>
+        </div>
+      )}
+
+      {cancelling && x && (
+        <MessageBox kind="warning" title={l('ltCancelLetter')} width={480} onClose={() => setCancelling(false)}
+          buttons={[{ label: l('ltRbCancel'), primary: true, onClick: () => { setCancelling(false); void act('cancel', { reason }); } }, { label: t('close'), onClick: () => setCancelling(false), focus: true }]}>
+          <p><b className="ltr">{x.number}</b> · {x.person_name}</p>
+          <p className="muted small">{l('ltCancelHint')}</p>
+          <TextArea label={l('ltCancelReason')} required value={reason} onValue={setReason} rows={3} />
+        </MessageBox>
+      )}
+      {delivering && x && (
+        <MessageBox kind="info" title={l('ltDeliveredTitle')} width={480} onClose={() => setDelivering(false)}
+          buttons={[{ label: t('save'), primary: true, onClick: () => { setDelivering(false); void act('deliver', { delivered_to: receivedBy }); } }, { label: t('cancel'), onClick: () => setDelivering(false) }]}>
+          <p><b className="ltr">{x.number}</b> · {x.person_name}</p>
+          <TextField label={l('ltDeliveredTo')} value={receivedBy} onValue={setReceivedBy} placeholder={x.person_name} />
+          <Button icon="scanner" style={{ marginTop: 10 }}>{l('ltAttachScan')}</Button>
+        </MessageBox>
+      )}
+    </Dialog>
+  );
+}

@@ -26,6 +26,8 @@ import { FeesProvider } from '../pages/fees/EngineerFees';
 import { MembersManagerProvider } from '../pages/bureaus/MembersManager';
 import { FieldsDialogProvider } from '../pages/FieldsDialog';
 import { SettingsDialogProvider, useSettingsDialog } from '../pages/SettingsDialog';
+import { LetterDialogProvider } from '../pages/letters/LetterDialog';
+import { LetterSetupProvider } from '../pages/letters/LetterSetup';
 import { ReportViewerProvider } from '../pages/reports/ReportViewer';
 import { APP_VERSION } from '../version';
 import { AboutUpdate, DownloadDialog, UnsavedUpdateBox, UpdateBar, UpdateStatus, WhatsNewDialog, installUpdate, useJustUpdated, useUpdate, useUpdateChecks } from '../lib/updater';
@@ -44,7 +46,11 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
           <PaymentsProvider>
           <FeesProvider>
           <ReportViewerProvider>
+          <LetterSetupProvider>
+          <LetterDialogProvider>
             <Window routes={routes} />
+          </LetterDialogProvider>
+          </LetterSetupProvider>
           </ReportViewerProvider>
           </FeesProvider>
           </PaymentsProvider>
