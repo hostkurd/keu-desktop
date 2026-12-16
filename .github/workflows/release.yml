@@ -1,0 +1,107 @@
+name: Release
+
+# Push a version tag (git tag v0.3.0 && git push origin v0.3.0) to build the
+# setup and upload it to R2 under releases/<version>/. Nothing reaches staff
+# until the "Publish release" workflow is run for that version.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  R2_BUCKET: keu-cdn
+  CDN_URL: https://cdn.keu92.org
+
+jobs:
+  windows:
+    name: Build setup and upload to R2
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version matches the tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for file in package.json src-tauri/tauri.conf.json; do
+            found=$(node -p "require('./$file').version")
+            [ "$found" = "$version" ] || { echo "::error::$file has $found, the tag is $GITHUB_REF_NAME (run node scripts/bump-version.mjs $version)"; exit 1; }
+          done
+          grep -q "APP_VERSION = '$version'" src/version.ts || { echo "::error::src/version.ts is not $version"; exit 1; }
+          grep -q "^version = \"$version\"" src-tauri/Cargo.toml || { echo "::error::src-tauri/Cargo.toml is not $version"; exit 1; }
+          [ -f "release-notes/$version.json" ] || { echo "::error::Missing release-notes/$version.json"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+
+      # With the updater signing key (TAURI_SIGNING_PRIVATE_KEY secret, public key in
+      # tauri.conf.json plugins.updater.pubkey) the build also writes the setup's .sig
+      # and the app updates itself. Without it the app offers a "Download" link instead.
+      - name: Build the setup
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "Signing key found: building update files too."
+            npx tauri build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":true}}'
+          else
+            echo "::warning::No TAURI_SIGNING_PRIVATE_KEY secret: the app will offer a download link, not a self update."
+            npx tauri build --bundles nsis
+          fi
+
+      - name: Name the setup and write the manifest
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          mkdir -p out
+          setup=$(ls src-tauri/target/release/bundle/nsis/*-setup.exe | head -1)
+          cp "$setup" "out/KEU-Setup-$version.exe"
+          [ -f "$setup.sig" ] && cp "$setup.sig" "out/KEU-Setup-$version.exe.sig"
+          node scripts/release-manifest.mjs "$version" "out/KEU-Setup-$version.exe" "$CDN_URL" out/manifest.json
+          ls -l out
+
+      - name: Upload to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          [ -n "$R2_ACCOUNT_ID" ] && [ -n "$AWS_ACCESS_KEY_ID" ] || { echo "::error::Missing R2 secrets (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY)"; exit 1; }
+          version="${{ steps.version.outputs.version }}"
+          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          dest="s3://$R2_BUCKET/releases/$version"
+          # A version's files never change once uploaded: they can be cached for a year.
+          aws s3 cp "out/KEU-Setup-$version.exe" "$dest/" --endpoint-url "$endpoint" \
+            --content-type application/vnd.microsoft.portable-executable --cache-control "public, max-age=31536000, immutable"
+          if [ -f "out/KEU-Setup-$version.exe.sig" ]; then
+            aws s3 cp "out/KEU-Setup-$version.exe.sig" "$dest/" --endpoint-url "$endpoint" --content-type text/plain --cache-control "public, max-age=31536000, immutable"
+          fi
+          aws s3 cp out/manifest.json "$dest/manifest.json" --endpoint-url "$endpoint" --content-type application/json --cache-control "no-cache"
+          echo "### $GITHUB_REF_NAME uploaded" >> "$GITHUB_STEP_SUMMARY"
+          echo "Setup: $CDN_URL/releases/$version/KEU-Setup-$version.exe" >> "$GITHUB_STEP_SUMMARY"
+          echo "Test it, then run **Publish release** with version $version." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keu-setup-${{ steps.version.outputs.version }}
+          path: out/*

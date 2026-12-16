@@ -1,0 +1,55 @@
+name: Publish release
+
+# Makes an uploaded version the one staff get: copies releases/<version>/manifest.json
+# to stable/latest.json (read by keu-api, so every PC sees the update within about
+# 10 minutes) and the setup to KEU-Setup.exe (the fixed download link
+# https://cdn.keu92.org/KEU-Setup.exe). Run it with an older version to roll back:
+# computers already on a newer version are not offered the older one.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish (e.g. 0.3.0), already built by the Release workflow
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-release
+
+env:
+  R2_BUCKET: keu-cdn
+  CDN_URL: https://cdn.keu92.org
+
+jobs:
+  publish:
+    name: Publish ${{ inputs.version }}
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Publish
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version must look like 1.2.3"; exit 1; }
+          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          src="s3://$R2_BUCKET/releases/$VERSION"
+          aws s3 cp "$src/manifest.json" manifest.json --endpoint-url "$endpoint" \
+            || { echo "::error::releases/$VERSION/manifest.json not found: run the Release workflow (tag v$VERSION) first"; exit 1; }
+          jq -e --arg v "$VERSION" '.version == $v' manifest.json > /dev/null || { echo "::error::Manifest is not for $VERSION"; exit 1; }
+          aws s3 cp "$src/KEU-Setup-$VERSION.exe" "s3://$R2_BUCKET/KEU-Setup.exe" --endpoint-url "$endpoint" \
+            --metadata-directive REPLACE --content-type application/vnd.microsoft.portable-executable \
+            --content-disposition 'attachment; filename="KEU-Setup.exe"' --cache-control "public, max-age=300"
+          aws s3 cp manifest.json "s3://$R2_BUCKET/stable/latest.json" --endpoint-url "$endpoint" \
+            --content-type application/json --cache-control "public, max-age=60"
+          echo "### KEU $VERSION published" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Update manifest: $CDN_URL/stable/latest.json" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Download link: $CDN_URL/KEU-Setup.exe" >> "$GITHUB_STEP_SUMMARY"

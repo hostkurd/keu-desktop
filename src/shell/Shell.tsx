@@ -27,7 +27,7 @@ import { FieldsDialogProvider } from '../pages/FieldsDialog';
 import { SettingsDialogProvider, useSettingsDialog } from '../pages/SettingsDialog';
 import { ReportViewerProvider } from '../pages/reports/ReportViewer';
 import { APP_VERSION } from '../version';
-import { AboutUpdate, DownloadDialog, SAMPLE_UPDATE, UnsavedUpdateBox, UpdateBar, UpdateStatus, WhatsNewDialog, mockAbout, mockAfter, mockUnsaved, mockWhatsNew } from '../lib/updater';
+import { AboutUpdate, DownloadDialog, UnsavedUpdateBox, UpdateBar, UpdateStatus, WhatsNewDialog, installUpdate, useJustUpdated, useUpdate, useUpdateChecks } from '../lib/updater';
 
 /** The main window: title bar, ribbon tabs, ribbon, document tabs, the open screens and the status bar. */
 export function Shell({ routes }: { routes: RouteObject[] }) {
@@ -59,7 +59,7 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
 }
 
 function Window({ routes }: { routes: RouteObject[] }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const { docs, active, open, close, pendingClose, cancelClose } = useDocs();
   const openSettings = useSettingsDialog();
   const { ribbonCollapsed: collapsed, update, idleLock, separateWindows } = useSettings();
@@ -68,10 +68,18 @@ function Window({ routes }: { routes: RouteObject[] }) {
   // A dialog window made ahead of time, so the first dialog opens at once (ui/popout.ts).
   useEffect(() => { if (separateWindows) prewarmDialogWindow(1500); }, [separateWindows]);
   const [palette, setPalette] = useState(false);
-  // Update windows (mockup 2026-12-16).
-  const [whatsNew, setWhatsNew] = useState<'before' | 'after' | null>(() => (mockAfter() ? 'after' : mockWhatsNew() ? 'before' : null));
-  const [unsaved, setUnsaved] = useState(mockUnsaved);
-  const [download, setDownload] = useState(true);
+  // App updates (lib/updater.tsx): checks, What's new, Restart now.
+  useUpdateChecks();
+  const upd = useUpdate();
+  const [justUpdated, clearJustUpdated] = useJustUpdated();
+  const [whatsNew, setWhatsNew] = useState(false);
+  const [unsaved, setUnsaved] = useState<string[] | null>(null);
+  const install = () => { void installUpdate().catch(() => { /* the bar stays; Later installs it on close */ }); };
+  const restartToUpdate = () => {
+    const dirty = docs.filter((d) => d.dirty).map((d) => d.title || t(moduleOf(d.path).label));
+    if (dirty.length) setUnsaved(dirty);
+    else install();
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -102,7 +110,7 @@ function Window({ routes }: { routes: RouteObject[] }) {
       <RibbonHost collapsed={collapsed}>
         <ConnectionBar />
         <LicenseBar />
-        <UpdateBar onWhatsNew={() => setWhatsNew('before')} onRestart={() => setUnsaved(true)} />
+        <UpdateBar onWhatsNew={() => setWhatsNew(true)} onRestart={restartToUpdate} />
         <div className="doctabs" role="tablist" aria-label={t('openTabs')}>
           {docs.map((d) => {
             const title = d.title || t(moduleOf(d.path).label);
@@ -144,10 +152,13 @@ function Window({ routes }: { routes: RouteObject[] }) {
           ))}
         </main>
       </RibbonHost>
-      <StatusBar onUpdate={() => setWhatsNew('before')} />
-      {whatsNew && <WhatsNewDialog info={SAMPLE_UPDATE} after={whatsNew === 'after'} onRestart={() => { setWhatsNew(null); setUnsaved(true); }} onClose={() => setWhatsNew(null)} />}
-      {unsaved && <UnsavedUpdateBox forms={[lang === 'en' ? 'Engineer 1011 (Aram Kamal Ahmed)' : 'ئەندازیار ١٠١١ (ئارام کەمال ئەحمەد)']} onUpdate={() => setUnsaved(false)} onClose={() => setUnsaved(false)} />}
-      {download && <DownloadDialog onClose={() => setDownload(false)} />}
+      <StatusBar onUpdate={() => setWhatsNew(true)} />
+      {whatsNew && (upd.phase === 'ready' || upd.phase === 'available') && (
+        <WhatsNewDialog info={upd.info} onRestart={() => { setWhatsNew(false); restartToUpdate(); }} onClose={() => setWhatsNew(false)} />
+      )}
+      {justUpdated && <WhatsNewDialog info={justUpdated} after onClose={clearJustUpdated} />}
+      {unsaved && <UnsavedUpdateBox forms={unsaved} onUpdate={() => { setUnsaved(null); install(); }} onClose={() => setUnsaved(null)} />}
+      <DownloadDialog />
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
       {pendingClose && (
         <MessageBox kind="warning" title={t('unsavedTitle')} onClose={cancelClose}
@@ -254,7 +265,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
   const { docs, active, open } = useDocs();
   const openSettings = useSettingsDialog();
   const menu = useMenu();
-  const [about, setAbout] = useState(mockAbout);
+  const [about, setAbout] = useState(false);
   const current = moduleOf(active);
 
   const go = (path: string) => {

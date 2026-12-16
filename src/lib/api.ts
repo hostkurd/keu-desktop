@@ -1,6 +1,7 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { fetch as tauriFetch } from '@tauri-apps/plugin-http';
 import { reportFail, reportOk } from './connection';
+import { APP_VERSION } from '../version';
 
 /**
  * The KEU API client. In the Tauri app requests go through the Rust side
@@ -106,7 +107,8 @@ function withQuery(path: string, query?: Query): string {
 }
 
 export async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown; headers?: Record<string, string>; quiet401?: boolean } = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json', ...deviceHeaders, ...options.headers };
+  // X-KEU-App-Version: Admin > Computers shows which version each computer runs.
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-KEU-App-Version': APP_VERSION, ...deviceHeaders, ...options.headers };
   const token = getToken();
   if (token) {
     headers.Authorization = `Bearer ${token}`;

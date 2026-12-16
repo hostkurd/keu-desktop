@@ -23,7 +23,7 @@ jobs:
       - run: npm run build
 
   windows:
-    name: Windows portable exe
+    name: Windows setup and portable exe
     runs-on: windows-latest
     needs: check
     steps:
@@ -37,9 +37,15 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
-      # No installer for now: build only the app's .exe (the installer comes at the end of the project).
-      - run: npx tauri build --no-bundle
-      # Download the exe from the run's "Artifacts" section.
+      # The test setup (NSIS) and the app's own .exe. Releases for staff are built
+      # by the "Release" workflow from a version tag and published to R2.
+      - run: npx tauri build --bundles nsis
+      # Download them from the run's "Artifacts" section.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keu-windows-setup
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: keu-windows-portable

@@ -13,10 +13,45 @@ Runs on Windows 10 and 11 (it uses Microsoft WebView2, which they already have).
 
 ## Getting the app
 
-Every push builds a portable Windows `.exe` on GitHub Actions ("Build" workflow). Open the run
-and download **keu-windows-portable** under *Artifacts*, unzip it and run the `.exe`; nothing is
-installed. It needs WebView2, which Windows 11 already has. The installer will be designed at
-the end of the project.
+Staff install the app with the setup: **https://cdn.keu92.org/KEU-Setup.exe** (Kurdish or
+English, installs for the Windows user without asking for admin rights). After that the app
+checks for updates when it starts and every 4 hours.
+
+Every push also builds a test setup and the portable `.exe` on GitHub Actions ("Build"
+workflow): open the run and download **keu-windows-setup** or **keu-windows-portable** under
+*Artifacts*.
+
+## Releasing a new version
+
+1. `node scripts/bump-version.mjs 0.3.0` sets the version in package.json, package-lock.json,
+   tauri.conf.json, Cargo.toml, Cargo.lock and src/version.ts, and starts
+   `release-notes/0.3.0.json`. Write the notes there in Kurdish (`ku`) and English (`en`): staff
+   see them in "What's new". Commit and merge.
+2. Tag it: `git tag v0.3.0 && git push origin v0.3.0`. The **Release** workflow builds the setup
+   and uploads it to Cloudflare R2 (`keu-cdn` bucket) under `releases/0.3.0/`
+   (`KEU-Setup-0.3.0.exe`, its `.sig` when signed, `manifest.json`). Staff don't see it yet:
+   install it from the link in the run summary and test it.
+3. Run **Publish release** (Actions, Run workflow) with `0.3.0`. It copies the manifest to
+   `stable/latest.json` and the setup to `KEU-Setup.exe`. keu-api reads the manifest
+   (`KEU_UPDATE_MANIFEST_URL=https://cdn.keu92.org/stable/latest.json`, kept 10 minutes), so
+   every computer is offered the update within about 10 minutes. Run it with an older version to
+   roll back the download link and stop new offers.
+
+To force everyone onto a version (for example after a database change), set
+`KEU_APP_MIN_VERSION=0.3.0` in keu-api's `.env`: older apps then show "Update required" instead
+of the sign-in form.
+
+Secrets (repository settings, Actions): `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
+`R2_SECRET_ACCESS_KEY` (an R2 token with Object Read & Write on `keu-cdn`). Optional:
+`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (from
+`npx tauri signer generate`), with the public key in `src-tauri/tauri.conf.json` under
+`plugins.updater.pubkey`. Without the key the app can't install updates itself: it shows the
+update and a "Download" button that opens the setup.
+
+The setup is a custom NSIS template (`src-tauri/nsis/`): `installer.nsi` (Tauri's template
+with KEU changes: welcome page language choice, Kurdish texts), `Sorani.nlf`/`Sorani.nsh`
+(Kurdish Sorani, right to left), `keu-strings.nsh`, and the side and header pictures
+(`sidebar.bmp` 246x471, `header.bmp` 225x86, 24-bit BMP).
 
 The app uses `https://keu.apps.hostkurd.com/api/v1` unless another server is set under
 "Server address" on the sign-in screen.
@@ -28,7 +63,7 @@ npm install
 npm run dev          # the screens in a browser at http://127.0.0.1:1420
 npm run tauri dev    # the real app window (needs Rust and, on Linux, webkit2gtk)
 npm run build        # type check + production build of the screens
-npm run tauri build  # the portable Windows .exe (on Windows)
+npm run tauri build  # the setup and the app's .exe (on Windows)
 ```
 
 In the browser, `/api` is forwarded to a local KEU API at `http://127.0.0.1:8099`
@@ -40,9 +75,10 @@ In the browser, `/api` is forwarded to a local KEU API at `http://127.0.0.1:8099
 - `src/lib/api.ts` the API client (token, errors, Tauri or browser fetch)
 - `src/lib/auth.tsx` sign-in and permissions (`can('engineers.edit')`)
 - `src/lib/i18n.tsx` Kurdish and English texts; Kurdish texts are machine-written, have a native speaker check them
+- `src/lib/updater.tsx` update checks, the update bar, What's new and "Update required"
 - `src/lib/lookups.ts` the lookup lists (cities, fields, ...) loaded once after sign-in
 - `src/pages/` the screens; `src/components/Layout.tsx` the window frame and menu
-- `src-tauri/` the Rust side: window, HTTP plugin, allowed API hosts (`capabilities/default.json`), installer settings
+- `src-tauri/` the Rust side: window, HTTP plugin, allowed API hosts (`capabilities/default.json`), the setup (`nsis/`), updates (`src/update.rs`)
 
 Lookups arrive from the API as ids and are shown by name from `GET /lookups`. Money is shown
 with its currency (IQD or USD) and never added across currencies.

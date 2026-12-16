@@ -2,6 +2,7 @@
 /// comes from the KEU API over HTTPS; requests go through tauri-plugin-http so
 /// the server needs no CORS settings. The app holds no database or S3 keys.
 mod device;
+mod update;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -557,12 +558,15 @@ fn show_main(app: &tauri::AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .manage(Saved::default())
+        .manage(update::Pending::default())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![save_export,
             save_binary, show_in_folder, open_file, open_url, save_url, save_urls, list_scanners, scan_pages, dialog_window_do, app_ready,
-            device::device_info, device::device_token, device::set_device_token])
+            device::device_info, device::device_token, device::set_device_token,
+            update::update_supported, update::update_download, update::update_install])
         .setup(|app| {
             // The main window is built here (not from the config alone) so that it can open pop-out windows.
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("no main window in the config")?;
@@ -592,6 +596,8 @@ pub fn run() {
             if let tauri::WindowEvent::Destroyed = event {
                 let app = tauri::Manager::app_handle(window);
                 if window.label() == "main" {
+                    // An update downloaded earlier ("Later") installs as KEU closes.
+                    update::install_on_exit(app);
                     app.exit(0);
                 } else if is_dialog_label(window.label()) {
                     dialog_window_gone(app, window.label());
