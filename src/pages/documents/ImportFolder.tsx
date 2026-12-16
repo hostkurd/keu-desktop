@@ -25,7 +25,8 @@ type Folder = {
   done: number; failed: number; state: 'ready' | 'nothing' | 'unknown' | 'notnum' | 'wait' | 'up' | 'done' | 'bad';
 };
 
-const IGNORED = /^(thumbs\.db|desktop\.ini|\.ds_store)$/i;
+/** Windows and Office leftovers that are never documents: thumbnail caches, folder settings, shortcuts, temp and lock files. */
+const IGNORED = /^(thumbs\.db|ehthumbs(_vista)?\.db|desktop\.ini|\.ds_store|~\$.*|.*\.(lnk|tmp|db|ini|url))$/i;
 const POOL = 3;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -91,7 +92,8 @@ export function ImportFolderDialog({ owner: first, onClose }: { owner?: ImportOw
     for (const f of Array.from(list)) {
       const parts = (f.webkitRelativePath || f.name).split('/');
       top = parts[0];
-      if (parts.length < 3 || IGNORED.test(f.name) || f.name.startsWith('.')) continue;
+      // Empty files (0 bytes) have nothing to keep.
+      if (parts.length < 3 || IGNORED.test(f.name) || f.name.startsWith('.') || f.size === 0) continue;
       const g = groups.get(parts[1]) ?? [];
       g.push(f);
       groups.set(parts[1], g);
