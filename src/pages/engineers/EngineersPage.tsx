@@ -2,11 +2,10 @@ import { useListFilter } from '../../lib/listFilter';
 import { useConnection } from '../../lib/connection';
 import { copyText } from '../../lib/clipboard';
 import { useReportViewer } from '../reports/ReportViewer';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Query, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { openSavedFile, saveCsv, showSavedFile } from '../../lib/csv';
 import { useI18n } from '../../lib/i18n';
 import { usePayments } from '../payments/PaymentDialog';
 import { useLookups } from '../../lib/lookups';
@@ -19,23 +18,21 @@ import { useSettings } from '../../lib/settings';
 import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
-import { Button, Chip, SearchBox, Segmented, Spinner } from '../../ui/controls';
+import { Button, Chip, Segmented } from '../../ui/controls';
 import { LookupPicker } from '../../ui/LookupPicker';
-import { DataTable, type Column } from '../../ui/DataTable';
-import { Icon } from '../../ui/Icon';
-import { Avatar, NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
-import { Dialog, Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
+import { useGrid, type Column } from '../../ui/DataTable';
+import { describeFilters, ExportRibbonGroup, ListFrame, ListSearchBox, useListRows, useListSelection, type ListChip, type ScopeDef } from '../../ui/ListFrame';
+import { useListSearch } from '../../lib/listSearch';
+import { useGridExport } from '../../ui/gridExport';
+import { Avatar, NavItem, Pane, PaneTitle } from '../../ui/layout';
+import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { Highlight } from '../../ui/Highlight';
 import { FileManagerDialog } from '../documents/FileManager';
-import { SEARCH_SCOPES, exactKeu, searchParams, type SearchScope } from '../../lib/search';
+import { SEARCH_SCOPES, type SearchScope } from '../../lib/search';
 
 type View = 'all' | 'living' | 'deceased' | 'blacklisted';
 type Filters = { branch: string; field: string; rank: string; gender: string };
 const NO_FILTERS: Filters = { branch: '', field: '', rank: '', gender: '' };
-const SCOPE_KEY = 'keu.engineerSearchScope';
-const SCOPE_LABEL = { all: 'searchInAll', keu: 'searchInKeu', name: 'searchInName', phone: 'searchInPhone', id: 'searchInId' } as const;
-const SCOPE_PLACEHOLDER = { all: 'searchEngineers', keu: 'searchPhKeu', name: 'searchPhName', phone: 'searchPhPhone', id: 'searchPhId' } as const;
-const SCOPE_ICON = { all: 'search', keu: 'idcard', name: 'user', phone: 'phone', id: 'shield' } as const;
 
 export function EngineersPage() {
   const payments = usePayments();
@@ -43,12 +40,11 @@ export function EngineersPage() {
   const fees = useFees();
   const [history, setHistory] = useState<EngineerRow | null>(null);
   const [docsFor, setDocsFor] = useState<EngineerRow | null>(null);
-  const { t, number } = useI18n();
+  const { t, number, lang } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
   const { open } = useDocs();
   const openEngineer = useEngineerDialog();
-  const searchRef = useRef<HTMLInputElement>(null);
   const { pageSize: PER_PAGE } = useSettings();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -56,30 +52,28 @@ export function EngineersPage() {
   const report = useReportViewer();
   useDocument(t('engineers'), 'users');
 
-  const [q, setQ] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
-  const [scope, setScopeState] = useState<SearchScope>(() => (SEARCH_SCOPES as string[]).includes(localStorage.getItem(SCOPE_KEY) ?? '') ? localStorage.getItem(SCOPE_KEY) as SearchScope : 'all');
-  const setScope = (s: SearchScope) => { setScopeState(s); localStorage.setItem(SCOPE_KEY, s); searchRef.current?.focus(); };
+  const search = useListSearch<SearchScope>({ storageKey: 'keu.engineerSearchScope', scopes: SEARCH_SCOPES, number: 'keu', phone: 'phone' });
+  const scopes: Record<SearchScope, ScopeDef> = {
+    all: { label: t('searchInAll'), placeholder: t('searchEngineers'), icon: 'search' },
+    keu: { label: t('searchInKeu'), placeholder: t('searchPhKeu'), icon: 'idcard' },
+    name: { label: t('searchInName'), placeholder: t('searchPhName'), icon: 'user' },
+    phone: { label: t('searchInPhone'), placeholder: t('searchPhPhone'), icon: 'phone' },
+    id: { label: t('searchInId'), placeholder: t('searchPhId'), icon: 'shield' },
+  };
   const [view, setView] = useState<View>('living');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   // From the dashboard: a chart bar opens the list filtered (living engineers, no search).
-  useListFilter('engineers', (f) => { setQ(''); setView('living'); setFilters({ ...NO_FILTERS, ...f }); setShowFilters(true); });
+  useListFilter('engineers', (f) => { search.setQ(''); setView('living'); setFilters({ ...NO_FILTERS, ...f }); setShowFilters(true); });
   const [sort, setSort] = useState('-keu_id');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<number | null>(null);
   const [showFilters, setShowFilters] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
   const [deleting, setDeleting] = useState<EngineerRow | null>(null);
-  const [exporting, setExporting] = useState(false);
 
-  useEffect(() => {
-    const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
-    return () => clearTimeout(id);
-  }, [q]);
-  useEffect(() => setPage(1), [debouncedQ, scope, view, filters, sort]);
+  useEffect(() => setPage(1), [search.text, search.scope, view, filters, sort]);
 
   const query: Query = useMemo(() => ({
-    ...searchParams(debouncedQ, scope),
+    ...search.params,
     sort,
     deceased: view === 'living' ? false : view === 'deceased' ? true : undefined,
     'filter[blacklisted]': view === 'blacklisted' ? 1 : undefined,
@@ -87,75 +81,46 @@ export function EngineersPage() {
     'filter[field_id]': filters.field,
     'filter[rank_id]': filters.rank,
     'filter[gender]': filters.gender,
-  }), [debouncedQ, scope, sort, view, filters]);
-
-  const list = useQuery({
-    queryKey: ['engineers', query, page],
-    queryFn: () => api.get<Page<EngineerRow>>('/engineers', { ...query, page, per_page: PER_PAGE }),
-    placeholderData: keepPreviousData,
-  });
-  const rows = list.data?.data ?? [];
-  const total = list.data?.meta.total ?? 0;
-  const current = rows.find((r) => r.id === selected) ?? null;
-
-  // An exact KEU number comes first (the server puts it there): mark it and select it.
-  const exact = exactKeu(debouncedQ, scope);
-  const exactRow = exact !== null && rows[0]?.keu_id === exact && page === 1 ? rows[0] : null;
-  useEffect(() => {
-    if (exactRow) setSelected(exactRow.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exactRow?.id]);
-  useEffect(() => {
-    if (rows.length > 0 && !rows.some((r) => r.id === selected)) setSelected(rows[0].id);
-  }, [rows, selected]);
+  }), [search.text, search.scope, sort, view, filters]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const status = (e: EngineerRow) =>
     e.deceased ? <Chip tone="mute">{t('deceased')}</Chip> : e.blacklisted ? <Chip tone="bad">{t('blacklisted')}</Chip> : <Chip tone="ok">{t('active')}</Chip>;
 
-  const columns: Column<EngineerRow>[] = [
-    { key: 'keu', label: t('keuId'), width: '9%', sort: 'keu_id', bold: true, render: (e) => e.keu_id },
-    { key: 'name', label: t('fullName'), width: '27%', sort: 'full_name', render: (e) => <span className="row"><Avatar name={e.full_name} size={26} /><span><Highlight text={e.full_name} q={scope === 'all' || scope === 'name' ? debouncedQ : ''} />{e === exactRow && <span className="exact-tag">{t('searchExactKeu')}</span>}</span></span> },
-    { key: 'rank', label: t('rank'), width: '14%', render: (e) => lookups.label('engineer-ranks', e.rank_id) },
-    { key: 'branch', label: t('branch'), width: '11%', render: (e) => lookups.label('branches', e.branch_id) },
-    { key: 'field', label: t('field'), width: '14%', render: (e) => lookups.label('fields', e.field_id) },
-    { key: 'phone', label: t('phone'), width: '13%', ltr: true, render: (e) => <Highlight text={e.phone} q={scope === 'all' || scope === 'phone' ? debouncedQ.replace(/\s+/g, '') : ''} /> },
-    { key: 'status', label: t('status'), width: '12%', render: status },
+  const statusText = (e: EngineerRow) => (e.deceased ? t('deceased') : e.blacklisted ? t('blacklisted') : t('active'));
+  const allColumns: Column<EngineerRow>[] = [
+    { key: 'keu', label: t('keuId'), width: '9%', sort: 'keu_id', bold: true, text: (e) => e.keu_id, render: (e) => e.keu_id },
+    { key: 'name', label: t('fullName'), width: '27%', sort: 'full_name', text: (e) => e.full_name, render: (e) => <span className="row"><Avatar name={e.full_name} size={26} /><span><Highlight text={e.full_name} q={search.hl(['all', 'name'])} />{e === exactRow && <span className="exact-tag">{t('searchExactKeu')}</span>}</span></span> },
+    { key: 'rank', label: t('rank'), width: '14%', groupable: true, text: (e) => lookups.label('engineer-ranks', e.rank_id), render: (e) => lookups.label('engineer-ranks', e.rank_id) },
+    { key: 'branch', label: t('branch'), width: '11%', groupable: true, text: (e) => lookups.label('branches', e.branch_id), render: (e) => lookups.label('branches', e.branch_id) },
+    { key: 'field', label: t('field'), width: '14%', groupable: true, text: (e) => lookups.label('fields', e.field_id), render: (e) => lookups.label('fields', e.field_id) },
+    { key: 'subField', label: t('subField'), width: '12%', groupable: true, hidden: true, text: (e) => lookups.label('fields', e.sub_field_id), render: (e) => lookups.label('fields', e.sub_field_id) },
+    { key: 'gender', label: t('gender'), width: '8%', groupable: true, hidden: true, text: (e) => (e.gender === 1 ? t('male') : e.gender === 2 ? t('female') : ''), render: (e) => (e.gender === 1 ? t('male') : e.gender === 2 ? t('female') : '') },
+    { key: 'phone', label: t('phone'), width: '13%', ltr: true, text: (e) => e.phone ?? '', render: (e) => <Highlight text={e.phone} q={search.hl(['all', 'phone']).replace(/\s+/g, '')} /> },
+    { key: 'status', label: t('status'), width: '12%', groupable: true, text: statusText, render: status },
   ];
+  const grid = useGrid('engineers', allColumns);
+  // Grouped: the whole filtered list in one request (as Excel does), otherwise one page.
+  const { list, rows, total, lastPage, loadAll } = useListRows({
+    queryKey: 'engineers', path: '/engineers', query, page, perPage: PER_PAGE, grid,
+    all: async (q) => (await api.get<{ data: EngineerRow[] }>('/engineers/export', q)).data,
+  });
+  // An exact KEU number comes first (the server puts it there): mark it and select it.
+  const exact = search.exact;
+  const exactRow = exact !== null && rows[0]?.keu_id === exact && page === 1 ? rows[0] : null;
+  const { selected, setSelected, chosen: current } = useListSelection(rows, (e) => e.id, exactRow);
 
   const openRow = (e: EngineerRow) => openEngineer(e.id);
   const chosen = current;
 
-  /** Rows above this ask first: big exports take a while and make a large file. */
-  const EXPORT_WARN = 1000;
-  const [confirmExport, setConfirmExport] = useState(false);
-  const [saved, setSaved] = useState<{ path: string; rows: number } | null>(null);
-  const after = (action: (p: string) => Promise<unknown>) => () => {
-    if (!saved) return;
-    action(saved.path).catch(() => toast(t('error'), 'bad'));
-    setSaved(null);
-  };
-  const askExport = () => (total > EXPORT_WARN ? setConfirmExport(true) : void exportCsv());
-
-  const exportCsv = async () => {
-    setConfirmExport(false);
-    setExporting(true);
-    try {
-      // One request for the whole filtered list (the API caps it at 50,000 rows).
-      const r = await api.get<{ data: EngineerRow[]; meta: { total: number; limit: number } }>('/engineers/export', query);
-      const all = r.data;
-      const path = await saveCsv(`engineers-${new Date().toISOString().slice(0, 10)}.csv`, t('csvFilter'),
-        [t('keuId'), t('fullName'), t('rank'), t('branch'), t('field'), t('phone'), t('status')],
-        all.map((e) => [e.keu_id, e.full_name, lookups.label('engineer-ranks', e.rank_id), lookups.label('branches', e.branch_id), lookups.label('fields', e.field_id), e.phone, e.deceased ? t('deceased') : e.blacklisted ? t('blacklisted') : t('active')]));
-      if (path === null) return; // cancelled in the Save dialog
-      if (path) setSaved({ path, rows: all.length });
-      else toast(`${number(all.length)} ${t('rowsExported')}`);
-    } catch (e) {
-      const why = e instanceof ApiError ? e.message : typeof e === 'string' ? e : '';
-      toast(why ? `${t('exportFailed')}: ${why}` : t('exportFailed'), 'bad');
-    } finally {
-      setExporting(false);
-    }
-  };
+  const exporter = useGridExport<EngineerRow>();
+  const viewLabel: Record<View, string> = { living: t('livingEngineers'), all: t('allEngineers'), deceased: t('deceased'), blacklisted: t('blacklisted') };
+  /** Every row of the list as filtered now (one request, the API stops at 50,000), for Excel and PDF. */
+  const source = () => ({
+    title: `${t('engineers')} · ${viewLabel[view]}`,
+    fileName: lang === 'en' ? 'engineers' : 'ئەندازیاران',
+    subtitle: describeFilters(t('search'), search.text, chips),
+    grid, total, rows: loadAll,
+  });
 
   const remove = async () => {
     if (!deleting) return;
@@ -190,19 +155,20 @@ export function EngineersPage() {
   useShortcut(keys.ctrl('n'), () => openEngineer('new'), can('engineers.create'));
   useShortcut(keys.plain('F5'), () => void list.refetch());
   useShortcut(keys.plain('F2'), () => chosen && openRow(chosen), !!chosen);
-  useShortcut(keys.ctrl('f'), () => { searchRef.current?.focus(); searchRef.current?.select(); });
+  useShortcut(keys.ctrl('f'), search.focus);
+  useShortcut(keys.ctrl('p'), () => exporter.print(source()));
   useShortcut(keys.plain('Delete'), () => chosen && setDeleting(chosen), can('engineers.delete') && !!chosen);
   useShortcut((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString() && (document.activeElement?.tagName === 'TABLE'), () => {
     if (chosen) { void copyText(String(chosen.keu_id)); toast(t('copied')); }
   });
 
   const filterCount = Object.values(filters).filter(Boolean).length;
-  const chips: { key: keyof Filters; text: string }[] = [
+  const chips: ListChip[] = ([
     filters.branch && { key: 'branch' as const, text: `${t('branch')}: ${lookups.label('branches', Number(filters.branch))}` },
     filters.field && { key: 'field' as const, text: `${t('field')}: ${lookups.label('fields', Number(filters.field))}` },
     filters.rank && { key: 'rank' as const, text: `${t('rank')}: ${lookups.label('engineer-ranks', Number(filters.rank))}` },
     filters.gender && { key: 'gender' as const, text: `${t('gender')}: ${filters.gender === '1' ? t('male') : t('female')}` },
-  ].filter(Boolean) as { key: keyof Filters; text: string }[];
+  ].filter(Boolean) as { key: keyof Filters; text: string }[]).map((c) => ({ ...c, onClear: () => setFilters({ ...filters, [c.key]: '' }) }));
 
   return (
     <>
@@ -224,8 +190,8 @@ export function EngineersPage() {
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
           <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => void list.refetch()} shortcut="F5" />
-          <RibbonButton icon="excel" tone="green" label={exporting ? t('loading') : t('rbExport')} onClick={askExport} disabled={exporting} />
         </RibbonGroup>
+        <ExportRibbonGroup exporter={exporter} source={source} total={total} />
         <RibbonGroup label={t('view')}>
           <RibbonColumn>
             <RibbonSmall icon="filter" tone="blue" label={t('rbFilters')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
@@ -267,46 +233,21 @@ export function EngineersPage() {
         </Pane>
       )}
 
-      <div className="col grow">
-        <Toolbar>
-          <SearchBox value={q} onValue={setQ} placeholder={`${t(SCOPE_PLACEHOLDER[scope])}  (Ctrl+F)`} width={380} inputRef={searchRef}
-            onEnter={() => { if (exactRow) openRow(exactRow); }}
-            scope={{ label: t(SCOPE_LABEL[scope]), title: t('searchScopeTip'), onOpen: (b) => {
-              const r = b.getBoundingClientRect();
-              const rtl = document.documentElement.dir === 'rtl';
-              menu.open({ x: rtl ? r.right : r.left, y: r.bottom + 4, head: t('searchIn'), items: SEARCH_SCOPES.map((s) => ({
-                label: <span className="row" style={{ gap: 8 }}>{t(SCOPE_LABEL[s])}{s === scope && <Icon name="check" size={13} />}</span>,
-                icon: SCOPE_ICON[s], tone: 'blue' as const, onSelect: () => setScope(s),
-              })) });
-            } }} />
-          {chips.map((c) => (
-            <button key={c.key} type="button" className="chip info" onClick={() => setFilters({ ...filters, [c.key]: '' })} aria-label={`${t('clear')} ${c.text}`}>
-              {c.text} <Icon name="x" size={11} />
-            </button>
-          ))}
-          <span className="grow" />
-          {list.isFetching && <Spinner size={16} />}
-          <span className="muted small">{number(total)} {t('results')}</span>
-          <Button size="sm" icon="excel" onClick={askExport} busy={exporting}>Excel</Button>
-        </Toolbar>
-        <DataTable
-          label={t('engineers')}
-          columns={columns}
-          rows={rows}
-          rowKey={(e) => e.id}
-          selected={selected}
-          onSelect={(e) => setSelected(e.id)}
-          onOpen={openRow}
-          rowClass={(e) => (e === exactRow ? 'exact' : undefined)}
-          onContextMenu={rowMenu}
-          sort={sort}
-          onSort={setSort}
-          loading={list.isLoading}
-          dim={(e) => e.deceased}
-          empty={t('noResults')}
-        />
-        <Pager page={page} lastPage={list.data?.meta.last_page ?? 1} perPage={PER_PAGE} total={total} onPage={setPage} />
-      </div>
+      <ListFrame
+        search={<ListSearchBox search={search} scopes={scopes} tip={t('searchScopeTip')} onEnter={() => { if (exactRow) openRow(exactRow); }} />}
+        chips={chips}
+        fetching={list.isFetching}
+        total={total}
+        exporter={exporter}
+        source={source}
+        grid={grid}
+        pager={{ page, lastPage, perPage: PER_PAGE, onPage: setPage }}
+        table={{
+          label: t('engineers'), rows, rowKey: (e) => e.id, selected, onSelect: (e) => setSelected(e.id), onOpen: openRow,
+          rowClass: (e) => (e === exactRow ? 'exact' : undefined), onContextMenu: rowMenu, sort, onSort: setSort,
+          loading: list.isLoading, dim: (e) => e.deceased, empty: t('noResults'),
+        }}
+      />
 
       {showPreview && (
         <Pane width={300} side="end">
@@ -317,31 +258,6 @@ export function EngineersPage() {
       {docsFor && <FileManagerDialog owner={{ owner: 'engineer', id: docsFor.id, name: docsFor.full_name, no: docsFor.keu_id }} onClose={() => setDocsFor(null)} />}
       {history && <BureauHistoryDialog engineerId={history.id} engineer={history} onClose={() => setHistory(null)} />}
       <Menu state={menu.state} onClose={menu.close} />
-      {confirmExport && (
-        <Dialog
-          title={t('exportLarge')}
-          icon="excel"
-          iconTone="green"
-          width={460}
-          onClose={() => setConfirmExport(false)}
-          footer={<><span className="grow" /><Button onClick={() => setConfirmExport(false)}>{t('cancel')}</Button><Button variant="primary" icon="excel" onClick={() => void exportCsv()}>{t('exportAnyway')}</Button></>}
-        >
-          <p style={{ margin: 0 }}>{t('exportLargeBody').replace('{n}', number(total))}</p>
-        </Dialog>
-      )}
-      {saved && (
-        <Dialog
-          title={t('exportSaved')}
-          icon="excel"
-          iconTone="green"
-          width={500}
-          onClose={() => setSaved(null)}
-          footer={<><Button onClick={after(showSavedFile)}>{t('showInFolder')}</Button><span className="grow" /><Button onClick={() => setSaved(null)}>{t('close')}</Button><Button variant="primary" icon="excel" onClick={after(openSavedFile)}>{t('openFile')}</Button></>}
-        >
-          <p style={{ margin: 0 }}>{number(saved.rows)} {t('rowsExported')}.</p>
-          <p className="muted small ltr" dir="ltr" style={{ margin: '8px 0 0', wordBreak: 'break-all' }}>{saved.path}</p>
-        </Dialog>
-      )}
       {deleting && (
         <MessageBox kind="warning" title={t('deleteEngineer')} onClose={() => setDeleting(null)}
           buttons={[{ label: t('delete'), onClick: remove, primary: true }, { label: t('cancel'), onClick: () => setDeleting(null), focus: true }]}>

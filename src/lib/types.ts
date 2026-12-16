@@ -196,6 +196,9 @@ export type BureauRow = {
   subscription: SubscriptionBrief | null;
   /** Renewed (paid), partly paid, or not renewed (unpaid: also when the year isn't opened and the bureau's status must renew); null when it need not renew. */
   renewal?: SubscriptionStatus | null;
+  /** Current members. */
+  members_count?: number;
+  created_at?: string;
 };
 
 /** heads: current members with a Head of Department role in this field (old data can have two). */

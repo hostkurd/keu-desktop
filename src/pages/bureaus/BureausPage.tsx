@@ -2,9 +2,9 @@ import { useListFilter } from '../../lib/listFilter';
 import { useConnection } from '../../lib/connection';
 import { copyText } from '../../lib/clipboard';
 import { useReportViewer } from '../reports/ReportViewer';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, api, type Page, type Query } from '../../lib/api';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError, api, type Query, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { usePayments } from '../payments/PaymentDialog';
@@ -14,11 +14,15 @@ import type { BureauRow, SubscriptionBrief, SubscriptionStatus } from '../../lib
 import { useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
-import { Button, Chip, SearchBox, SelectField, Spinner } from '../../ui/controls';
+import { Button, Chip, SelectField } from '../../ui/controls';
 import { LookupPicker } from '../../ui/LookupPicker';
-import { DataTable, type Column } from '../../ui/DataTable';
+import { useGrid, type Column } from '../../ui/DataTable';
+import { describeFilters, ExportRibbonGroup, ListFrame, ListSearchBox, useListRows, useListSelection, type ListChip, type ScopeDef } from '../../ui/ListFrame';
+import { useListSearch } from '../../lib/listSearch';
+import { useGridExport } from '../../ui/gridExport';
+import { Highlight } from '../../ui/Highlight';
 import { Icon } from '../../ui/Icon';
-import { NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
+import { NavItem, Pane, PaneTitle } from '../../ui/layout';
 import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { useMembersManager } from './MembersManager';
 import { useBureauDialog, type BureauSection } from './BureauDialog';
@@ -26,7 +30,7 @@ import { RenewDialog } from './RenewDialog';
 import { PriceTableDialog } from './PriceTableDialog';
 import { FileManagerDialog } from '../documents/FileManager';
 
-type View = 'active' | 'all' | 'unpaid' | 'unlinked';
+type View = 'active' | 'all' | 'unpaid' | 'unlinked' | 'nohead';
 type Filters = { type: string; status: string; branch: string; field: string; subscription: string };
 const NO_FILTERS: Filters = { type: '', status: '', branch: '', field: '', subscription: '' };
 /** Bureau status "active" (کارایە) in the lookup list. */
@@ -43,31 +47,41 @@ export function SubscriptionChip({ sub, year, renewal }: { sub: SubscriptionBrie
   return <Chip tone="bad">{t('subUnpaid')}</Chip>;
 }
 
+type BureauScope = 'all' | 'keu' | 'name' | 'owner' | 'phone' | 'member';
+const SCOPES: BureauScope[] = ['all', 'keu', 'name', 'owner', 'phone', 'member'];
+type Counts = { all: number; active: number; not_renewed: number; owner_not_linked: number; missing_head: number };
+
 export function BureausPage() {
   const payments = usePayments();
   const openMembers = useMembersManager();
-  const { t, number } = useI18n();
+  const { t, number, lang } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
   const openBureau = useBureauDialog();
-  const searchRef = useRef<HTMLInputElement>(null);
   const { pageSize: PER_PAGE } = useSettings();
   const toast = useToast();
   const queryClient = useQueryClient();
   const menu = useMenu();
   const report = useReportViewer();
+  const exporter = useGridExport<BureauRow>();
   useDocument(t('bureaus'), 'building');
 
-  const [q, setQ] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
+  const search = useListSearch<BureauScope>({ storageKey: 'keu.bureauSearchScope', scopes: SCOPES, number: 'keu', phone: 'phone' });
+  const scopes: Record<BureauScope, ScopeDef> = {
+    all: { label: t('searchInAll'), placeholder: t('bSearchPhAll'), icon: 'search' },
+    keu: { label: t('searchInKeu'), placeholder: t('bSearchPhKeu'), icon: 'idcard' },
+    name: { label: t('searchInName'), placeholder: t('bSearchPhName'), icon: 'building' },
+    owner: { label: t('bSearchInOwner'), placeholder: t('bSearchPhOwner'), icon: 'user' },
+    phone: { label: t('searchInPhone'), placeholder: t('searchPhPhone'), icon: 'phone' },
+    member: { label: t('bSearchInMember'), placeholder: t('bSearchPhMember'), icon: 'users' },
+  };
   const [view, setView] = useState<View>('active');
   const [year, setYear] = useState(THIS_YEAR);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   // From the dashboard: a chart bar opens the list filtered.
-  useListFilter('bureaus', (f) => { setQ(''); setView('all'); setFilters({ ...NO_FILTERS, ...f }); setShowFilters(true); });
+  useListFilter('bureaus', (f) => { search.setQ(''); setView('all'); setFilters({ ...NO_FILTERS, ...f }); setShowFilters(true); });
   const [sort, setSort] = useState('-keu_id');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<number | null>(null);
   const [docsFor, setDocsFor] = useState<BureauRow | null>(null);
   const [showFilters, setShowFilters] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
@@ -75,47 +89,43 @@ export function BureausPage() {
   const [renewing, setRenewing] = useState(false);
   const [pricing, setPricing] = useState(false);
 
-  useEffect(() => {
-    const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
-    return () => clearTimeout(id);
-  }, [q]);
-  useEffect(() => setPage(1), [debouncedQ, view, filters, sort, year]);
+  useEffect(() => setPage(1), [search.text, search.scope, view, filters, sort, year]);
 
-  const query: Query = useMemo(() => ({
-    q: debouncedQ,
-    sort,
-    year,
-    'filter[status_id]': view === 'active' ? ACTIVE_STATUS : filters.status || undefined,
-    'filter[type_id]': filters.type || undefined,
-    'filter[branch_id]': filters.branch || undefined,
-    field_id: filters.field || undefined,
-    subscription: view === 'unpaid' ? 'unpaid' : filters.subscription || undefined,
-    owner_linked: view === 'unlinked' ? 0 : undefined,
-  }), [debouncedQ, sort, view, filters, year]);
+  const query: Query = useMemo(() => {
+    return {
+      ...search.params,
+      sort,
+      year,
+      'filter[status_id]': view === 'active' ? ACTIVE_STATUS : filters.status || undefined,
+      'filter[type_id]': filters.type || undefined,
+      'filter[branch_id]': filters.branch || undefined,
+      field_id: filters.field || undefined,
+      subscription: view === 'unpaid' ? 'unpaid' : filters.subscription || undefined,
+      owner_linked: view === 'unlinked' ? 0 : undefined,
+      missing_head: view === 'nohead' ? 1 : undefined,
+    };
+  }, [search.text, search.scope, sort, view, filters, year]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const list = useQuery({
-    queryKey: ['bureaus', query, page],
-    queryFn: () => api.get<Page<BureauRow>>('/bureaus', { ...query, page, per_page: PER_PAGE }),
-    placeholderData: keepPreviousData,
+  const counts = useQuery({
+    queryKey: ['bureaus', 'counts', year],
+    queryFn: () => api.get<Single<Counts>>('/bureaus/counts', { year }).then((r) => r.data),
+    staleTime: 30_000,
   });
-  const rows = list.data?.data ?? [];
-  const total = list.data?.meta.total ?? 0;
-  const chosen = rows.find((r) => r.id === selected) ?? null;
-  useEffect(() => {
-    if (rows.length > 0 && !rows.some((r) => r.id === selected)) setSelected(rows[0].id);
-  }, [rows, selected]);
 
+  const exact = search.exact;
+  const hl = search.hl;
   const owner = (b: BureauRow): ReactNode => b.owner
-    ? b.owner.full_name
+    ? <Highlight text={b.owner.full_name} q={hl(['all', 'owner'])} />
     : (
       <span className="row" style={{ gap: 6 }} title={t('ownerNotLinked')}>
-        <span className="muted">{b.owner_name || '—'}</span>
+        <span className="muted"><Highlight text={b.owner_name || '—'} q={hl(['all', 'owner'])} /></span>
         <Icon name="link" size={14} className="c-amber" />
       </span>
     );
+  const fieldText = (b: BureauRow) => b.fields.map((f) => lookups.label('fields', f)).join('، ');
   const fieldNames = (b: BureauRow): ReactNode => {
     const missing = b.fields_without_head ?? [];
-    const text = b.fields.map((f) => lookups.label('fields', f)).join('، ');
+    const text = fieldText(b);
     return missing.length === 0 ? text : (
       <span className="row" style={{ gap: 6 }} title={`${t('fieldsNoHead')}: ${missing.map((f) => lookups.label('fields', f)).join('، ')}`}>
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</span>
@@ -123,15 +133,35 @@ export function BureausPage() {
       </span>
     );
   };
+  const subText = (b: BureauRow) => {
+    const s = b.subscription?.status ?? (b.renewal === 'unpaid' ? 'unpaid' : 'none');
+    return t(SUB_LABEL[s] ?? 'subNone');
+  };
+  const money = (v: string | undefined) => (v === undefined ? '' : number(Number(v)));
 
-  const columns: Column<BureauRow>[] = [
-    { key: 'keu', label: t('bureauNo'), width: '9%', sort: 'keu_id', bold: true, render: (b) => b.keu_id },
-    { key: 'name', label: t('bureauName'), width: '22%', sort: 'name', render: (b) => <span className="row"><span className="bureau-ico"><Icon name="building" size={14} /></span>{b.name}</span> },
-    { key: 'owner', label: t('owner'), width: '24%', render: owner },
-    { key: 'fields', label: t('fields'), width: '20%', render: fieldNames },
-    { key: 'type', label: t('type'), width: '11%', render: (b) => lookups.label('bureau-types', b.type_id) },
-    { key: 'sub', label: `${t('subscription')} ${year}`, width: '14%', render: (b) => <SubscriptionChip sub={b.subscription} year={year} renewal={b.renewal} /> },
+  const allColumns: Column<BureauRow>[] = [
+    { key: 'keu', label: t('bureauNo'), width: '8%', sort: 'keu_id', bold: true, text: (b) => b.keu_id, render: (b) => b.keu_id },
+    { key: 'name', label: t('bureauName'), width: '20%', sort: 'name', text: (b) => b.name, render: (b) => <span className="row"><span className="bureau-ico"><Icon name="building" size={14} /></span><span><Highlight text={b.name} q={hl(['all', 'name'])} />{b === exactRow && <span className="exact-tag">{t('bExactNo')}</span>}</span></span> },
+    { key: 'owner', label: t('owner'), width: '20%', text: (b) => b.owner?.full_name ?? b.owner_name ?? '', render: owner },
+    { key: 'fields', label: t('fields'), width: '18%', groupable: true, text: fieldText, render: fieldNames },
+    { key: 'type', label: t('type'), width: '10%', groupable: true, text: (b) => lookups.label('bureau-types', b.type_id), render: (b) => lookups.label('bureau-types', b.type_id) },
+    { key: 'status', label: t('status'), width: '9%', groupable: true, hidden: true, text: (b) => lookups.label('bureau-statuses', b.status_id), render: (b) => lookups.label('bureau-statuses', b.status_id) },
+    { key: 'branch', label: t('branch'), width: '9%', groupable: true, hidden: true, text: (b) => lookups.label('branches', b.branch_id), render: (b) => lookups.label('branches', b.branch_id) },
+    { key: 'phone', label: t('phone'), width: '11%', ltr: true, hidden: true, text: (b) => b.phone ?? '', render: (b) => <Highlight text={b.phone} q={hl(['all', 'phone'])} /> },
+    { key: 'members', label: t('members'), width: '7%', ltr: true, hidden: true, groupable: true, text: (b) => b.members_count ?? 0, sum: (b) => b.members_count ?? 0, render: (b) => number(b.members_count ?? 0) },
+    { key: 'fieldCount', label: t('fieldCount'), width: '6%', ltr: true, hidden: true, groupable: true, text: (b) => b.fields.length, render: (b) => number(b.fields.length) },
+    { key: 'head', label: t('noHeadShort'), width: '10%', hidden: true, groupable: true, text: (b) => (b.fields_without_head ?? []).map((f) => lookups.label('fields', f)).join('، '), render: (b) => <span className="c-amber">{(b.fields_without_head ?? []).map((f) => lookups.label('fields', f)).join('، ')}</span> },
+    { key: 'sub', label: `${t('subscription')} ${year}`, name: `${t('subscription')} ${year}`, width: '12%', groupable: true, text: subText, render: (b) => <SubscriptionChip sub={b.subscription} year={year} renewal={b.renewal} /> },
+    { key: 'due', label: t('amountDue'), width: '10%', ltr: true, hidden: true, text: (b) => (b.subscription ? Number(b.subscription.amount_due) : null), sum: (b) => Number(b.subscription?.amount_due ?? 0), render: (b) => money(b.subscription?.amount_due) },
+    { key: 'paid', label: t('paidAmount'), width: '10%', ltr: true, hidden: true, text: (b) => (b.subscription ? Number(b.subscription.paid) : null), sum: (b) => Number(b.subscription?.paid ?? 0), render: (b) => <span className="c-green">{money(b.subscription?.paid)}</span> },
+    { key: 'remaining', label: t('remaining'), width: '10%', ltr: true, hidden: true, text: (b) => (b.subscription ? Number(b.subscription.remaining) : null), sum: (b) => Number(b.subscription?.remaining ?? 0), render: (b) => <b>{money(b.subscription?.remaining)}</b> },
+    { key: 'created', label: t('createdOn'), width: '10%', ltr: true, hidden: true, sort: 'created_at', text: (b) => b.created_at?.slice(0, 10) ?? '', render: (b) => b.created_at?.slice(0, 10) ?? '' },
   ];
+  const grid = useGrid('bureaus', allColumns);
+
+  const { list, rows, total, lastPage, loadAll } = useListRows({ queryKey: 'bureaus', path: '/bureaus', query, page, perPage: PER_PAGE, grid });
+  const exactRow = exact !== null && page === 1 && rows[0]?.keu_id === exact ? rows[0] : null;
+  const { selected, setSelected, chosen } = useListSelection(rows, (b) => b.id, exactRow);
 
   const openRow = (b: BureauRow, section?: BureauSection) => openBureau(b.id, section);
 
@@ -154,12 +184,6 @@ export function BureausPage() {
     ],
   });
 
-  useShortcut(keys.ctrl('n'), () => openBureau('new'), can('bureaus.create'));
-  useShortcut(keys.plain('F5'), () => void list.refetch());
-  useShortcut(keys.plain('F2'), () => chosen && openRow(chosen), !!chosen);
-  useShortcut(keys.ctrl('f'), () => { searchRef.current?.focus(); searchRef.current?.select(); });
-  useShortcut(keys.plain('Delete'), () => chosen && setDeleting(chosen), can('bureaus.delete') && !!chosen);
-
   const remove = async () => {
     if (!deleting) return;
     try {
@@ -172,16 +196,36 @@ export function BureausPage() {
     }
   };
 
+  const viewLabel: Record<View, string> = {
+    active: t('activeBureaus'), all: t('allBureaus'), unpaid: `${t('unpaidIn')} ${year}`, unlinked: t('ownerNotLinkedView'), nohead: t('missingHeadView'),
+  };
   const filterCount = Object.values(filters).filter(Boolean).length;
-  const chips = ([
+  const chips: ListChip[] = ([
     filters.type && ['type', `${t('type')}: ${lookups.label('bureau-types', Number(filters.type))}`],
     filters.status && view !== 'active' && ['status', `${t('status')}: ${lookups.label('bureau-statuses', Number(filters.status))}`],
     filters.branch && ['branch', `${t('branch')}: ${lookups.label('branches', Number(filters.branch))}`],
     filters.field && ['field', `${t('field')}: ${lookups.label('fields', Number(filters.field))}`],
-    filters.subscription && view !== 'unpaid' && ['subscription', `${t('subscription')}: ${t(SUB_LABEL[filters.subscription])}`],
-  ].filter(Boolean)) as [keyof Filters, string][];
+    filters.subscription && view !== 'unpaid' && ['subscription', `${t('subscription')} ${year}: ${t(SUB_LABEL[filters.subscription])}`],
+  ].filter(Boolean) as [keyof Filters, string][]).map(([key, text]) => ({ key, text, onClear: () => setFilters({ ...filters, [key]: '' }) }));
+
+  /** Every row of the list as filtered now, for Excel and PDF. */
+  const source = () => ({
+    title: `${t('bureaus')} · ${viewLabel[view]}`,
+    fileName: lang === 'en' ? 'bureaus' : 'نووسینگەکان',
+    subtitle: describeFilters(t('search'), search.text, chips),
+    grid, total, rows: loadAll,
+  });
+
+  useShortcut(keys.ctrl('n'), () => openBureau('new'), can('bureaus.create'));
+  useShortcut(keys.plain('F5'), () => { void list.refetch(); void counts.refetch(); });
+  useShortcut(keys.plain('F2'), () => chosen && openRow(chosen), !!chosen);
+  useShortcut(keys.ctrl('f'), search.focus);
+  useShortcut(keys.ctrl('p'), () => exporter.print(source()));
+  useShortcut(keys.plain('Delete'), () => chosen && setDeleting(chosen), can('bureaus.delete') && !!chosen);
 
   const years = Array.from({ length: 6 }, (_, i) => THIS_YEAR + 1 - i);
+  const c = counts.data;
+  const count = (n: number | undefined) => (n === undefined ? undefined : number(n));
 
   return (
     <>
@@ -205,10 +249,9 @@ export function BureausPage() {
           <RibbonButton icon="money" tone="green" label={t('rbPrices')} onClick={() => setPricing(true)} />
           <RibbonButton icon="alert" tone="red" label={t('rbUnpaid')} onClick={() => setView('unpaid')} />
         </RibbonGroup>
-        <RibbonGroup label={t('data')}>
-          <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => void list.refetch()} shortcut="F5" />
-        </RibbonGroup>
+        <ExportRibbonGroup exporter={exporter} source={source} total={total} />
         <RibbonGroup label={t('view')}>
+          <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => { void list.refetch(); void counts.refetch(); }} shortcut="F5" />
           <RibbonColumn>
             <RibbonSmall icon="filter" tone="blue" label={t('rbFilters')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
             <RibbonSmall icon="eye" tone="blue" label={t('rbPreview')} pressed={showPreview} onClick={() => setShowPreview(!showPreview)} />
@@ -221,10 +264,11 @@ export function BureausPage() {
         <Pane width={236}>
           <PaneTitle>{t('views')}</PaneTitle>
           <div style={{ padding: '0 6px' }} className="col">
-            <NavItem icon="building" label={t('activeBureaus')} active={view === 'active'} onClick={() => setView('active')} />
-            <NavItem icon="list" label={t('allBureaus')} active={view === 'all'} onClick={() => setView('all')} />
-            <NavItem icon="alert" label={`${t('unpaidIn')} ${year}`} active={view === 'unpaid'} onClick={() => setView('unpaid')} />
-            <NavItem icon="link" label={t('ownerNotLinkedView')} active={view === 'unlinked'} onClick={() => setView('unlinked')} />
+            <NavItem icon="building" label={viewLabel.active} count={count(c?.active)} active={view === 'active'} onClick={() => setView('active')} />
+            <NavItem icon="list" label={viewLabel.all} count={count(c?.all)} active={view === 'all'} onClick={() => setView('all')} />
+            <NavItem icon="alert" label={viewLabel.unpaid} count={count(c?.not_renewed)} active={view === 'unpaid'} onClick={() => setView('unpaid')} />
+            <NavItem icon="crown" label={viewLabel.nohead} count={count(c?.missing_head)} active={view === 'nohead'} onClick={() => setView('nohead')} />
+            <NavItem icon="link" label={viewLabel.unlinked} count={count(c?.owner_not_linked)} active={view === 'unlinked'} onClick={() => setView('unlinked')} />
           </div>
           <PaneTitle action={filterCount > 0 && <button type="button" className="small" style={{ border: 'none', background: 'none', color: 'var(--accent)', cursor: 'pointer' }} onClick={() => setFilters(NO_FILTERS)}>{t('clear')}</button>}>
             {t('filters')}
@@ -243,35 +287,21 @@ export function BureausPage() {
         </Pane>
       )}
 
-      <div className="col grow">
-        <Toolbar>
-          <SearchBox value={q} onValue={setQ} placeholder={`${t('searchBureaus')}  (Ctrl+F)`} width={340} inputRef={searchRef} />
-          {chips.map(([key, text]) => (
-            <button key={key} type="button" className="chip info" onClick={() => setFilters({ ...filters, [key]: '' })} aria-label={`${t('clear')} ${text}`}>
-              {text} <Icon name="x" size={11} />
-            </button>
-          ))}
-          <span className="grow" />
-          {list.isFetching && <Spinner size={16} />}
-          <span className="muted small">{number(total)} {t('results')}</span>
-        </Toolbar>
-        <DataTable
-          label={t('bureaus')}
-          columns={columns}
-          rows={rows}
-          rowKey={(b) => b.id}
-          selected={selected}
-          onSelect={(b) => setSelected(b.id)}
-          onOpen={(b) => openRow(b)}
-          onContextMenu={rowMenu}
-          sort={sort}
-          onSort={setSort}
-          loading={list.isLoading}
-          dim={(b) => b.status_id !== ACTIVE_STATUS}
-          empty={t('noResults')}
-        />
-        <Pager page={page} lastPage={list.data?.meta.last_page ?? 1} perPage={PER_PAGE} total={total} onPage={setPage} />
-      </div>
+      <ListFrame
+        search={<ListSearchBox search={search} scopes={scopes} tip={t('bSearchTip')} onEnter={() => { if (exactRow) openRow(exactRow); }} />}
+        chips={chips}
+        fetching={list.isFetching}
+        total={total}
+        exporter={exporter}
+        source={source}
+        grid={grid}
+        pager={{ page, lastPage, perPage: PER_PAGE, onPage: setPage }}
+        table={{
+          label: t('bureaus'), rows, rowKey: (b) => b.id, selected, onSelect: (b) => setSelected(b.id), onOpen: (b) => openRow(b),
+          rowClass: (b) => (b === exactRow ? 'exact' : undefined), onContextMenu: rowMenu, sort, onSort: setSort,
+          loading: list.isLoading, dim: (b) => b.status_id !== ACTIVE_STATUS, empty: t('noResults'),
+        }}
+      />
 
       {showPreview && (
         <Pane width={300} side="end">
