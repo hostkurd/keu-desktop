@@ -47,7 +47,14 @@ export type Computer = {
 /** A one-time code not used yet (the code itself is shown only when it is made). */
 export type OneTimeCode = { id: number; hint: string; note: string | null; expires_at: string; created_at: string; created_by: string | null };
 
-type DevicesAnswer = { computers: Computer[]; codes: OneTimeCode[]; counts: { used: number; pending: number; max: number | null }; inactive_days: number };
+type DevicesAnswer = { computers: Computer[]; codes: OneTimeCode[]; counts: { used: number; pending: number; max: number | null }; inactive_days: number; /** Newest published app version (mockup 2026-12-16). */ latest_version?: string | null };
+
+/** a < b for versions like 0.2.0. */
+function olderThan(a: string, b: string): boolean {
+  const pa = a.split('.').map(Number), pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) < (pb[i] ?? 0);
+  return false;
+}
 
 const T = {
   title: ['کۆمپیوتەرەکان', 'Computers'],
@@ -66,6 +73,8 @@ const T = {
   user: ['بەکارهێنەری ویندۆز', 'Windows user'],
   os: ['ویندۆز', 'Windows'],
   app: ['وەشان', 'App'],
+  oldVersion: ['وەشانی کۆن', 'Old version'],
+  oldHint: ['هێشتا نوێ نەکراوەتەوە. نوێترین وەشان {v}ە؛ کاتێک KEU لەم کۆمپیوتەرە دادەخرێت یان دەکرێتەوە دادەمەزرێت.', 'Not updated yet. The newest version is {v}; it installs the next time KEU is closed or opened on this computer.'],
   ip: ['IP', 'IP address'],
   lastStaff: ['دوایین کارمەند', 'Last staff user'],
   lastSeen: ['دوایین بەکارهێنان', 'Last used'],
@@ -133,7 +142,7 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
   const menu = useMenu();
   const queryClient = useQueryClient();
   const list = useQuery({ queryKey: ['license-devices'], queryFn: () => api.get<Single<DevicesAnswer>>('/license/devices').then((r) => r.data) });
-  const [status, setStatus] = useState<'all' | 'active' | 'blocked' | 'pending' | 'inactive'>(() => 'all');
+  const [status, setStatus] = useState<'all' | 'active' | 'blocked' | 'pending' | 'inactive' | 'old'>(() => 'all');
   const [making, setMaking] = useState(false);
   const [note, setNote] = useState('');
   const [made, setMade] = useState<{ code: string; expires_at: string; note: string | null } | null>(null);
@@ -198,10 +207,12 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
 
   const all = useMemo(() => list.data?.computers ?? [], [list.data]);
   const codes = list.data?.codes ?? [];
+  const latest = list.data?.latest_version ?? null;
+  const isOld = (c: Computer) => latest !== null && c.status === 'active' && olderThan(c.app_version, latest);
   const inactiveDays = list.data?.inactive_days ?? 90;
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return all.filter((c) => (status === 'all' || (status === 'inactive' ? c.inactive : c.status === status))
+    return all.filter((c) => (status === 'all' || (status === 'inactive' ? c.inactive : status === 'old' ? isOld(c) : c.status === status))
       && (branch === null || (branch === 'none' ? c.branch_id === null : c.branch_id === branch))
       && (!needle || [c.name, c.label ?? '', c.note ?? '', branchName(c.branch_id), c.user, c.ip ?? '', c.last_staff ?? ''].some((v) => v.toLowerCase().includes(needle))));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -238,7 +249,9 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
     ) },
     { key: 'branch', label: x('branch'), width: '12%', render: (c) => (c.branch_id ? branchName(c.branch_id) : <span className="muted">—</span>) },
     { key: 'user', label: x('user'), width: '11%', render: (c) => <span className="ltr">{c.user}</span> },
-    { key: 'app', label: x('app'), width: '7%', render: (c) => <span className="ltr">{c.app_version}</span> },
+    { key: 'app', label: x('app'), width: '7%', render: (c) => isOld(c)
+      ? <span className="ltr row" style={{ gap: 4, color: '#b54708', fontWeight: 600 }} title={x('oldHint', { v: latest ?? '' })}><Icon name="alert" size={13} />{c.app_version}</span>
+      : <span className="ltr">{c.app_version}</span> },
     { key: 'ip', label: x('ip'), width: '12%', render: (c) => <span className="ltr">{c.ip ?? '—'}</span> },
     { key: 'staff', label: x('lastStaff'), width: '13%', render: (c) => c.last_staff ?? <span className="muted">—</span> },
     { key: 'seen', label: x('lastSeen'), width: '13%', render: (c) => <span className="ltr">{shortTime(c.last_seen_at) || '—'}</span> },
@@ -293,6 +306,9 @@ export function ComputersView({ nav }: { nav: ReactNode }) {
           <NavItem icon="monitor" label={x('all')} count={number(all.length)} active={status === 'all'} onClick={() => setStatus('all')} />
           <NavItem icon="check" label={x('active')} count={number(all.filter((c) => c.status === 'active').length)} active={status === 'active'} onClick={() => setStatus('active')} />
           <NavItem icon="pause" label={x('blocked')} count={number(all.filter((c) => c.status === 'blocked').length)} active={status === 'blocked'} onClick={() => setStatus('blocked')} />
+          {all.some(isOld) && (
+            <NavItem icon="download" label={x('oldVersion')} count={<span className="c-amber" style={{ fontWeight: 700 }}>{number(all.filter(isOld).length)}</span>} active={status === 'old'} onClick={() => setStatus('old')} />
+          )}
           {all.some((c) => c.inactive) && (
             <NavItem icon="clock" label={x('inactive')} count={number(all.filter((c) => c.inactive).length)} active={status === 'inactive'} onClick={() => setStatus('inactive')} />
           )}

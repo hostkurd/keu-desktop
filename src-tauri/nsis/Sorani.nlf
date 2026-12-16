@@ -1,0 +1,191 @@
+﻿# Header, don't edit
+NLF v6
+# Start editing here
+# Language ID
+1170
+# Font and size - dash (-) means default
+-
+-
+# Codepage - dash (-) means ASCII code page
+1256
+# RTL - anything else than RTL means LTR
+RTL
+# Translation by ..... (any credits should go here)
+# ^Branding
+Nullsoft Install System %s
+# ^SetupCaption
+دامەزراندنی $(^Name)
+# ^UninstallCaption
+سڕینەوەی $(^Name)
+# ^LicenseSubCaption
+: ڕێککەوتنی مۆڵەت
+# ^ComponentsSubCaption
+: هەڵبژاردنەکانی دامەزراندن
+# ^DirSubCaption
+: بوخچەی دامەزراندن
+# ^InstallingSubCaption
+: دامەزراندن
+# ^CompletedSubCaption
+: تەواو بوو
+# ^UnComponentsSubCaption
+: هەڵبژاردنەکانی لابردن
+# ^UnDirSubCaption
+: بوخچەی لابردن
+# ^ConfirmSubCaption
+: دڵنیاکردنەوە
+# ^UninstallingSubCaption
+: لابردن
+# ^UnCompletedSubCaption
+: تەواو بوو
+# ^BackBtn
+گەڕانەوە
+# ^NextBtn
+دواتر
+# ^AgreeBtn
+&ڕازیم
+# ^AcceptBtn
+&مەرجەکانی ڕێککەوتنەکە وەردەگرم
+# ^DontAcceptBtn
+&مەرجەکانی ڕێککەوتنەکە وەرناگرم
+# ^InstallBtn
+دامەزراندن
+# ^UninstallBtn
+سڕینەوە
+# ^CancelBtn
+هەڵوەشاندنەوە
+# ^CloseBtn
+داخستن
+# ^BrowseBtn
+&گەڕان...
+# ^ShowDetailsBtn
+&وردەکاری
+# ^ClickNext
+بۆ بەردەوامبوون «دواتر» دابگرە.
+# ^ClickInstall
+بۆ دەستپێکردنی دامەزراندن «دامەزراندن» دابگرە.
+# ^ClickUninstall
+بۆ دەستپێکردنی لابردن «لابردن» دابگرە.
+# ^Name
+ناو
+# ^Completed
+تەواو بوو
+# ^LicenseText
+Please review the license agreement before installing $(^NameDA). If you accept all terms of the agreement, click I Agree.
+# ^LicenseTextCB
+Please review the license agreement before installing $(^NameDA). If you accept all terms of the agreement, click the check box below. $_CLICK
+# ^LicenseTextRB
+Please review the license agreement before installing $(^NameDA). If you accept all terms of the agreement, select the first option below. $_CLICK
+# ^UnLicenseText
+Please review the license agreement before uninstalling $(^NameDA). If you accept all terms of the agreement, click I Agree.
+# ^UnLicenseTextCB
+Please review the license agreement before uninstalling $(^NameDA). If you accept all terms of the agreement, click the check box below. $_CLICK
+# ^UnLicenseTextRB
+Please review the license agreement before uninstalling $(^NameDA). If you accept all terms of the agreement, select the first option below. $_CLICK
+# ^Custom
+تایبەت
+# ^ComponentsText
+Check the components you want to install and uncheck the components you don't want to install. $_CLICK
+# ^ComponentsSubText1
+Select the type of install:
+# ^ComponentsSubText2_NoInstTypes
+Select components to install:
+# ^ComponentsSubText2
+Or, select the optional components you wish to install:
+# ^UnComponentsText
+Check the components you want to uninstall and uncheck the components you don't want to uninstall. $_CLICK
+# ^UnComponentsSubText1
+Select the type of uninstall:
+# ^UnComponentsSubText2_NoInstTypes
+Select components to uninstall:
+# ^UnComponentsSubText2
+Or, select the optional components you wish to uninstall:
+# ^DirText
+$(^NameDA) لەم بوخچەیەدا دادەمەزرێت. بۆ بوخچەیەکی تر «گەڕان» دابگرە. $_CLICK
+# ^DirSubText
+بوخچەی مەبەست
+# ^DirBrowseText
+بوخچەی دامەزراندنی $(^NameDA) هەڵبژێرە:
+# ^UnDirText
+$(^NameDA) لەم بوخچەیە لادەبرێت. $_CLICK
+# ^UnDirSubText
+""
+# ^UnDirBrowseText
+بوخچەی لابردنی $(^NameDA) هەڵبژێرە:
+# ^SpaceAvailable
+"شوێنی بەردەست: "
+# ^SpaceRequired
+"شوێنی پێویست: "
+# ^UninstallingText
+$(^NameDA) لەم بوخچەیە لادەبرێت. $_CLICK
+# ^UninstallingSubText
+لابردن لە:
+# ^FileError
+ناتوانرێت فایل بنووسرێت: \r\n\r\n$0\r\n\r\n«Abort» بۆ ڕاگرتن، «Retry» بۆ هەوڵدانەوە، «Ignore» بۆ تێپەڕاندنی ئەم فایلە.
+# ^FileError_NoIgnore
+ناتوانرێت فایل بنووسرێت: \r\n\r\n$0\r\n\r\n«Retry» بۆ هەوڵدانەوە، «Cancel» بۆ ڕاگرتنی دامەزراندن.
+# ^CantWrite
+"ناتوانرێت بنووسرێت: "
+# ^CopyFailed
+کۆپیکردن سەرنەکەوت
+# ^CopyTo
+"کۆپی بۆ "
+# ^Registering
+"Registering: "
+# ^Unregistering
+"Unregistering: "
+# ^SymbolNotFound
+"Could not find symbol: "
+# ^CouldNotLoad
+"Could not load: "
+# ^CreateFolder
+"دروستکردنی بوخچە: "
+# ^CreateShortcut
+"دروستکردنی کورتەڕێ: "
+# ^CreatedUninstaller
+"لابەر دروستکرا: "
+# ^Delete
+"سڕینەوەی فایل: "
+# ^DeleteOnReboot
+"Delete on reboot: "
+# ^ErrorCreatingShortcut
+"هەڵە لە دروستکردنی کورتەڕێ: "
+# ^ErrorCreating
+"هەڵە لە دروستکردن: "
+# ^ErrorDecompressing
+هەڵە لە کردنەوەی زانیاری! لەوانەیە فایلی دامەزراندن تێکچووبێت.
+# ^ErrorRegistering
+Error registering DLL
+# ^ExecShell
+"ExecShell: "
+# ^Exec
+"جێبەجێکردن: "
+# ^Extract
+"دەرهێنان: "
+# ^ErrorWriting
+"دەرهێنان: هەڵە لە نووسینی فایل "
+# ^InvalidOpcode
+فایلی دامەزراندن تێکچووە
+# ^NoOLE
+"No OLE for: "
+# ^OutputFolder
+"بوخچەی دەرچوون: "
+# ^RemoveFolder
+"لابردنی بوخچە: "
+# ^RenameOnReboot
+"Rename on reboot: "
+# ^Rename
+"ناوگۆڕین: "
+# ^Skipped
+"تێپەڕێنرا: "
+# ^CopyDetails
+کۆپیکردنی وردەکاری
+# ^LogInstall
+تۆمارکردنی دامەزراندن
+# ^Byte
+B
+# ^Kilo
+ K
+# ^Mega
+ M
+# ^Giga
+ G

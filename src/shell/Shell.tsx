@@ -28,6 +28,7 @@ import { FieldsDialogProvider } from '../pages/FieldsDialog';
 import { SettingsDialogProvider, useSettingsDialog } from '../pages/SettingsDialog';
 import { ReportViewerProvider } from '../pages/reports/ReportViewer';
 import { APP_VERSION } from '../version';
+import { AboutUpdate, DownloadDialog, UnsavedUpdateBox, UpdateBar, UpdateStatus, WhatsNewDialog, installUpdate, useJustUpdated, useUpdate, useUpdateChecks } from '../lib/updater';
 
 /** The main window: title bar, ribbon tabs, ribbon, document tabs, the open screens and the status bar. */
 export function Shell({ routes }: { routes: RouteObject[] }) {
@@ -68,6 +69,18 @@ function Window({ routes }: { routes: RouteObject[] }) {
   // A dialog window made ahead of time, so the first dialog opens at once (ui/popout.ts).
   useEffect(() => { if (separateWindows) prewarmDialogWindow(1500); }, [separateWindows]);
   const [palette, setPalette] = useState(false);
+  // App updates (lib/updater.tsx): checks, What's new, Restart now.
+  useUpdateChecks();
+  const upd = useUpdate();
+  const [justUpdated, clearJustUpdated] = useJustUpdated();
+  const [whatsNew, setWhatsNew] = useState(false);
+  const [unsaved, setUnsaved] = useState<string[] | null>(null);
+  const install = () => { void installUpdate().catch(() => { /* the bar stays; Later installs it on close */ }); };
+  const restartToUpdate = () => {
+    const dirty = docs.filter((d) => d.dirty).map((d) => d.title || t(moduleOf(d.path).label));
+    if (dirty.length) setUnsaved(dirty);
+    else install();
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -98,6 +111,7 @@ function Window({ routes }: { routes: RouteObject[] }) {
       <RibbonHost collapsed={collapsed}>
         <ConnectionBar />
         <LicenseBar />
+        <UpdateBar onWhatsNew={() => setWhatsNew(true)} onRestart={restartToUpdate} />
         <div className="doctabs" role="tablist" aria-label={t('openTabs')}>
           {docs.map((d) => {
             const title = d.title || t(moduleOf(d.path).label);
@@ -139,7 +153,13 @@ function Window({ routes }: { routes: RouteObject[] }) {
           ))}
         </main>
       </RibbonHost>
-      <StatusBar />
+      <StatusBar onUpdate={() => setWhatsNew(true)} />
+      {whatsNew && (upd.phase === 'ready' || upd.phase === 'available') && (
+        <WhatsNewDialog info={upd.info} onRestart={() => { setWhatsNew(false); restartToUpdate(); }} onClose={() => setWhatsNew(false)} />
+      )}
+      {justUpdated && <WhatsNewDialog info={justUpdated} after onClose={clearJustUpdated} />}
+      {unsaved && <UnsavedUpdateBox forms={unsaved} onUpdate={() => { setUnsaved(null); install(); }} onClose={() => setUnsaved(null)} />}
+      <DownloadDialog />
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
       {pendingClose && (
         <MessageBox kind="warning" title={t('unsavedTitle')} onClose={cancelClose}
@@ -294,10 +314,10 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
       {about && (
         <Dialog title={t('appName')} icon="alert" width={420} onClose={() => setAbout(false)}>
           <div className="col" style={{ gap: 6 }}>
-            <span>KEU <span className="ltr">v{APP_VERSION}</span></span>
             <span className="muted">{t('appAbout')}</span>
             {can('*') && <span className="muted small ltr" style={{ textAlign: 'start' }}>{serverUrl()}</span>}
           </div>
+          <AboutUpdate />
           <AboutLicense />
         </Dialog>
       )}
@@ -305,7 +325,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
   );
 }
 
-function StatusBar() {
+function StatusBar({ onUpdate }: { onUpdate: () => void }) {
   const { t, lang, setLang } = useI18n();
   const { can } = useAuth();
   const conn = useConnection();
@@ -330,6 +350,7 @@ function StatusBar() {
       </span>
       <span id="status-slot" className="row" style={{ gap: 18 }} />
       <span className="grow" />
+      <UpdateStatus onClick={onUpdate} />
       <button type="button" className="muted small" style={{ border: 'none', background: 'none', cursor: 'pointer' }} onClick={() => setLang(lang === 'ku' ? 'en' : 'ku')}>
         {lang === 'ku' ? 'کوردی' : 'English'}
       </button>
