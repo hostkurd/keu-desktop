@@ -71,7 +71,11 @@ jobs:
           AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
         run: |
-          [ -n "$R2_ACCOUNT_ID" ] && ls shots/*.png >/dev/null 2>&1 || exit 0
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ]; then
+            echo "::warning title=Screenshot link::R2 secrets missing (account id: ${R2_ACCOUNT_ID:+set}, key id: ${AWS_ACCESS_KEY_ID:+set}, secret: ${AWS_SECRET_ACCESS_KEY:+set})"
+            exit 0
+          fi
+          ls shots/*.png > /dev/null || { echo "::warning title=Screenshot link::no screenshots"; exit 0; }
           7z a -tzip shots.zip ./shots/*.png > /dev/null
           endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
           key="ci-shots/$GITHUB_RUN_ID/setup-shots.zip"
