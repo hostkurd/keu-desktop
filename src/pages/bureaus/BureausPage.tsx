@@ -10,7 +10,7 @@ import { useI18n } from '../../lib/i18n';
 import { usePayments } from '../payments/PaymentDialog';
 import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
-import type { BureauRow, SubscriptionBrief } from '../../lib/types';
+import type { BureauRow, SubscriptionBrief, SubscriptionStatus } from '../../lib/types';
 import { useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
@@ -33,8 +33,10 @@ const NO_FILTERS: Filters = { type: '', status: '', branch: '', field: '', subsc
 const ACTIVE_STATUS = 1;
 const THIS_YEAR = new Date().getFullYear();
 
-export function SubscriptionChip({ sub, year }: { sub: SubscriptionBrief | null; year?: number }) {
+export function SubscriptionChip({ sub, year, renewal }: { sub: SubscriptionBrief | null; year?: number; renewal?: SubscriptionStatus | null }) {
   const { t, number } = useI18n();
+  // No year opened: not renewed when the bureau's status must renew (as in the old app).
+  if (!sub && renewal === 'unpaid') return <Chip tone="bad" title={t('noSubscriptionYear')}>{t('subUnpaid')}</Chip>;
   if (!sub) return <Chip tone="mute" title={year ? `${year}` : undefined}>{t('subNone')}</Chip>;
   if (sub.status === 'paid') return <Chip tone="ok">{t('subPaid')}</Chip>;
   if (sub.status === 'partly_paid') return <Chip tone="warn" title={`${t('remaining')}: ${number(Number(sub.remaining))} ${sub.currency}`}>{t('subPartly')}</Chip>;
@@ -128,7 +130,7 @@ export function BureausPage() {
     { key: 'owner', label: t('owner'), width: '24%', render: owner },
     { key: 'fields', label: t('fields'), width: '20%', render: fieldNames },
     { key: 'type', label: t('type'), width: '11%', render: (b) => lookups.label('bureau-types', b.type_id) },
-    { key: 'sub', label: `${t('subscription')} ${year}`, width: '14%', render: (b) => <SubscriptionChip sub={b.subscription} year={year} /> },
+    { key: 'sub', label: `${t('subscription')} ${year}`, width: '14%', render: (b) => <SubscriptionChip sub={b.subscription} year={year} renewal={b.renewal} /> },
   ];
 
   const openRow = (b: BureauRow, section?: BureauSection) => openBureau(b.id, section);
@@ -334,7 +336,7 @@ function Preview({ row, year, onOpen }: { row: BureauRow; year: number; onOpen: 
         ))}
       </dl>
       <div style={{ margin: '0 18px', padding: 12, border: '1px solid var(--line)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5 }}>
-        <div className="row"><b className="grow">{t('subscription')} {year}</b><SubscriptionChip sub={sub} year={year} /></div>
+        <div className="row"><b className="grow">{t('subscription')} {year}</b><SubscriptionChip sub={sub} year={year} renewal={row.renewal} /></div>
         {sub ? (
           <>
             <div className="row"><span className="muted grow">{t('amountDue')}</span><span>{money(sub.amount_due, sub.currency)}</span></div>
@@ -347,7 +349,8 @@ function Preview({ row, year, onOpen }: { row: BureauRow; year: number; onOpen: 
       </div>
       <div style={{ padding: '14px 18px 18px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
         <Button variant="primary" icon="edit" onClick={() => onOpen()}>{t('open')}</Button>
-        <Button icon="money" onClick={() => payments.newPayment({ bureau: { id: row.id, keu_id: row.keu_id, name: row.name } })} disabled={offline || !can('payments.bureaus.create')}>{t('payment')}</Button>
+        {/* Not renewed or partly paid: the payment opens on that year's renewal. */}
+        <Button icon="money" onClick={() => payments.newPayment({ bureau: { id: row.id, keu_id: row.keu_id, name: row.name }, ...(row.renewal && row.renewal !== 'paid' ? { renewalYear: year } : {}) })} disabled={offline || !can('payments.bureaus.create')}>{row.renewal && row.renewal !== 'paid' ? t('rbRenew') : t('payment')}</Button>
       </div>
     </>
   );

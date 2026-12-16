@@ -69,6 +69,7 @@ export function RenewDialog({ defaultYear, onClose }: { defaultYear: number; onC
         <div className="col" style={{ gap: 8 }}>
           <b>{t('yearOpened')} {result.year}</b>
           <span>{number(result.created)} {t('bureausGotYear')}</span>
+          {result.linked_payments > 0 && <span>{number(result.linked_payments)} {t('renewLinkedPayments')}</span>}
           {result.skipped_bureau_ids.length > 0 && (
             <div className="dup-box">
               <b>{number(result.skipped_bureau_ids.length)} {t('bureausSkipped')}</b>

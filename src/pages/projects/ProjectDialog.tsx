@@ -179,7 +179,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
   const isForm = formSection !== undefined;
   const money = (v: string | null, c: string) => <span className="ltr">{v === null ? '—' : `${number(Number(v))} ${c}`}</span>;
   const taxState = p && p.tax !== null && Number(p.tax) > 0
-    ? (Number(p.remaining) <= 0 ? <Chip tone="ok">{t('taxPaid')}</Chip> : Number(p.paid) > 0 ? <Chip tone="warn">{t('subPartly')}</Chip> : <Chip tone="bad">{t('subUnpaid')}</Chip>)
+    ? (Number(p.remaining) <= 0 ? <Chip tone="ok">{t('taxPaid')}</Chip> : Number(p.paid) > 0 ? <Chip tone="warn">{t('taxPartly')}</Chip> : <Chip tone="bad">{t('taxUnpaid')}</Chip>)
     : null;
 
   const subtitle = (

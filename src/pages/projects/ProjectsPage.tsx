@@ -33,8 +33,8 @@ export function TaxChip({ p }: { p: { tax: string | null; paid: string; remainin
   const { t, number } = useI18n();
   if (p.tax === null || Number(p.tax) === 0) return <Chip tone="mute">{t('noTax')}</Chip>;
   if (Number(p.remaining) <= 0) return <Chip tone="ok">{t('taxPaid')}</Chip>;
-  if (Number(p.paid) > 0) return <Chip tone="warn" title={`${t('remaining')}: ${number(Number(p.remaining))} ${p.currency}`}>{t('subPartly')}</Chip>;
-  return <Chip tone="bad">{t('subUnpaid')}</Chip>;
+  if (Number(p.paid) > 0) return <Chip tone="warn" title={`${t('remaining')}: ${number(Number(p.remaining))} ${p.currency}`}>{t('taxPartly')}</Chip>;
+  return <Chip tone="bad">{t('taxUnpaid')}</Chip>;
 }
 
 export function ProjectsPage() {

@@ -21,6 +21,8 @@ export type LookupEntry = Named & {
   is_head?: boolean;
   /** bureau-types: every field of such a bureau must have a Head of Department (Consultant). */
   needs_head?: boolean;
+  /** Bureau statuses: bureaus in it must renew every year (else not renewed). */
+  must_renew?: boolean;
   /** payment-types: who pays it (a project type needs a project). document-categories: whose files (null = all). */
   applies_to?: 'engineer' | 'bureau' | 'project' | null;
   /** payment-types: amount filled in on a new payment (2-decimal string), and its currency. */
@@ -192,6 +194,8 @@ export type BureauRow = {
   /** The bureau's type needs a Head of Department in every field (Consultant). */
   needs_head?: boolean;
   subscription: SubscriptionBrief | null;
+  /** Renewed (paid), partly paid, or not renewed (unpaid: also when the year isn't opened and the bureau's status must renew); null when it need not renew. */
+  renewal?: SubscriptionStatus | null;
 };
 
 /** heads: current members with a Head of Department role in this field (old data can have two). */
