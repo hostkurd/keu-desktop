@@ -16,7 +16,7 @@ function cssText(doc: Document): string {
  * Print the pages on A4 through a hidden frame in the window the report is in
  * (Windows shows its print dialog). Each page is one sheet of paper.
  */
-export async function printPages(pages: HTMLElement, setup: PageSetup): Promise<void> {
+export async function printPages(pages: HTMLElement, setup: PageSetup, extraCss = ''): Promise<void> {
   const doc = pages.ownerDocument;
   const frame = doc.createElement('iframe');
   frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0;visibility:hidden';
@@ -25,7 +25,7 @@ export async function printPages(pages: HTMLElement, setup: PageSetup): Promise<
 <style>@page { size: A4 ${setup.orientation}; margin: 0; } html, body { margin: 0 !important; background: #fff !important; overflow: visible !important; height: auto !important; }
 .rp-pages { zoom: 1 !important; gap: 0 !important; padding: 0 !important; display: block !important; }
 .rp-page { box-shadow: none !important; margin: 0 !important; break-after: page; content-visibility: visible !important; }
-.rp-page:last-child { break-after: auto; } mark.rp-hit { background: none !important; color: inherit !important; }</style></head><body>${pages.outerHTML}</body></html>`;
+.rp-page:last-child { break-after: auto; } mark.rp-hit { background: none !important; color: inherit !important; }${extraCss}</style></head><body>${pages.outerHTML}</body></html>`;
   await new Promise<void>((resolve) => {
     frame.onload = () => resolve();
     frame.srcdoc = html;
@@ -119,9 +119,9 @@ function drawPage(page: HTMLElement, css: string, scale: number, font: string): 
  * The pages as a PDF file, one A4 page each, drawn at print quality
  * (about 190 dots per inch) so Kurdish text looks exactly as on screen.
  */
-export async function pdfOf(pages: HTMLElement, onProgress?: (done: number, total: number) => void): Promise<Uint8Array> {
+export async function pdfOf(pages: HTMLElement, onProgress?: (done: number, total: number) => void, selector = '.rp-page', title?: string): Promise<Uint8Array> {
   const doc = pages.ownerDocument;
-  const list = [...pages.querySelectorAll<HTMLElement>('.rp-page')];
+  const list = [...pages.querySelectorAll<HTMLElement>(selector)];
   // Pictures (logo, photos) go into the page itself.
   const holder = pages.cloneNode(true) as HTMLElement;
   holder.style.cssText = 'position:fixed;left:-99999px;top:0;zoom:1';
@@ -132,7 +132,7 @@ export async function pdfOf(pages: HTMLElement, onProgress?: (done: number, tota
     // The page's font comes from <body>, which a page drawn on its own does not have.
     const font = getComputedStyle(list[0] ?? doc.body).fontFamily;
     const pdf = await PDFDocument.create();
-    const clones = [...holder.querySelectorAll<HTMLElement>('.rp-page')];
+    const clones = [...holder.querySelectorAll<HTMLElement>(selector)];
     for (let i = 0; i < clones.length; i++) {
       const page = clones[i];
       const jpg = await pdf.embedJpg(await (await drawPage(page, css, 2, font)).arrayBuffer());
@@ -140,7 +140,7 @@ export async function pdfOf(pages: HTMLElement, onProgress?: (done: number, tota
       p.drawImage(jpg, { x: 0, y: 0, width: p.getWidth(), height: p.getHeight() });
       onProgress?.(i + 1, list.length);
     }
-    pdf.setTitle(list[0]?.querySelector('.rp-title h2')?.textContent ?? 'KEU');
+    pdf.setTitle(title ?? list[0]?.querySelector('.rp-title h2')?.textContent ?? 'KEU');
     pdf.setProducer('KEU');
     return await pdf.save();
   } finally {

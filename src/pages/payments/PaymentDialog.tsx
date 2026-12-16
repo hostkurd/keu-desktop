@@ -31,6 +31,12 @@ export type PaymentPreset = {
   years?: number[];
   /** Bureau yearly renewal: the year to pay (opens on the renewal type). */
   renewalYear?: number;
+  /** Start on the payment type with this system key (such as a letter fee), with this amount and note. */
+  systemKey?: string;
+  amount?: number;
+  note?: string;
+  /** Told about the saved payment (such as a letter linking its fee). */
+  onSaved?: (payment: Payment) => void;
 };
 
 type Payments = {
@@ -68,7 +74,7 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
   return (
     <PaymentsContext.Provider value={value}>
       {children}
-      {open?.kind === 'new' && <PaymentDialog key={open.n} preset={open.preset} onClose={close} onSaved={(p, print) => (print ? receipt(p) : close())} />}
+      {open?.kind === 'new' && <PaymentDialog key={open.n} preset={open.preset} onClose={close} onSaved={(p, print) => { open.preset.onSaved?.(p); if (print) receipt(p); else close(); }} />}
       {open?.kind === 'receipt' && <ReceiptDialog key={open.n} payment={open.payment} onClose={close} />}
       {open?.kind === 'void' && <VoidDialog key={open.n} payment={open.payment} onClose={close} />}
       {open?.kind === 'day' && <DayTotalsDialog key={open.n} day={open.day} onClose={close} />}
@@ -207,6 +213,14 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     if (preset.renewalYear && renewalType && !v.type_id) set('type_id', String(renewalType.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [renewalType]);
+
+  // Opened for a set type (a letter fee): start on it with the amount.
+  const keyType = preset.systemKey ? types.find((e) => e.is_active && e.system_key === preset.systemKey) : undefined;
+  useEffect(() => {
+    if (!keyType || v.type_id) return;
+    setV((old) => ({ ...old, type_id: String(keyType.id), amount: preset.amount ? plain(preset.amount) : old.amount, currency: 'IQD', note: preset.note ?? old.note }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyType]);
 
   // Opened from a project: start on the supervision tax type.
   const projectType = types.find((e) => e.is_active && e.applies_to === 'project');

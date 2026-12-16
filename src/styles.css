@@ -982,3 +982,4 @@ button.lt-field:hover { background: #d6e6f8; }
 .lt-tpl-row2 { display: grid; grid-template-columns: minmax(270px, 1.3fr) minmax(0, .8fr) minmax(0, 1.4fr) minmax(0, .6fr) minmax(0, .7fr); gap: 10px 12px; align-items: end; }
 .rte-bar { flex-wrap: wrap; }
 .lt-tpl-list { width: 250px; }
+.lt-print-holder { position: fixed; left: -99999px; top: 0; pointer-events: none; }

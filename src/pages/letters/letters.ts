@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { api, type Single } from '../../lib/api';
+import { ApiError, api, type Single } from '../../lib/api';
 import type { BureauRef, EngineerRef } from '../../lib/types';
 
 /* ---- Records ------------------------------------------------------------ */
@@ -41,6 +41,9 @@ export type LetterRow = {
   fee: string | null;
   fee_paid: boolean;
   receipt_no: string | null;
+  /** The letter's PDF or its signed scan, in the owner's documents. */
+  document_id: number | null;
+  payment_id: number | null;
 };
 
 /** A whole letter: the row plus what is printed. */
@@ -82,16 +85,29 @@ export type Signer = {
   is_default: boolean;
   signature_url: string | null;
   stamp_url: string | null;
+  /** Only in the setup list (?all=1). */
+  active?: boolean;
 };
 
-export type NumberingSettings = { prefix: string; start_at: number; restart_yearly: boolean; last_issued: string | null; next: string; print_images: boolean; block_fees: boolean };
+export type NumberingSettings = { prefix: string; start_at: number; restart_yearly: boolean; last_issued: string | null; next: string; print_images: boolean; block_fees: boolean; require_approval: boolean };
 
 /** Warnings before issuing (the server checks fees, renewals, duplicates, suspensions). */
 export type LetterCheck =
   | { code: 'owes_fees'; years: number[]; amount: string }
   | { code: 'not_renewed'; year: number }
   | { code: 'same_letter'; date: string; number: string }
-  | { code: 'suspended' };
+  | { code: 'suspended' }
+  | { code: 'deceased' }
+  | { code: 'renewal_partly'; year: number; remaining: string; currency: string };
+
+/** The server's message for a failed save (the first field message), or the fallback. */
+export function errorOf(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const first = e.errors ? Object.values(e.errors).flat()[0] : null;
+    return String(first ?? e.message);
+  }
+  return fallback;
+}
 
 /* ---- Fields that fill themselves --------------------------------------- */
 
@@ -149,8 +165,9 @@ export function useTemplates() {
 export function useRecipients() {
   return useQuery({ queryKey: ['letter-recipients'], queryFn: () => api.get<Single<Recipient[]>>('/letter-recipients').then((r) => r.data), staleTime: 60_000 });
 }
-export function useSigners() {
-  return useQuery({ queryKey: ['letter-signers'], queryFn: () => api.get<Single<Signer[]>>('/letter-signers').then((r) => r.data), staleTime: 60_000 });
+/** Active signers; `all` adds the switched-off ones (setup). */
+export function useSigners(all = false) {
+  return useQuery({ queryKey: ['letter-signers', all], queryFn: () => api.get<Single<Signer[]>>('/letter-signers', all ? { all: 1 } : undefined).then((r) => r.data), staleTime: 60_000 });
 }
 export function useNumbering() {
   return useQuery({ queryKey: ['letter-numbering'], queryFn: () => api.get<Single<NumberingSettings>>('/letter-settings').then((r) => r.data) });

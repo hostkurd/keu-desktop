@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, api, type Single } from '../../lib/api';
+import { api, type Single } from '../../lib/api';
+import { saveBinary } from '../../lib/files';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
@@ -11,13 +12,23 @@ import { Dialog, MessageBox, useToast } from '../../ui/popups';
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { LetterSheet, type SheetData } from './LetterSheet';
 import { RichEditor } from './RichEditor';
-import { fillTemplate, useNumbering, useRecipients, useSigners, useTemplates, type Letter, type LetterCheck, type LetterLang, type LetterOwner } from './letters';
+import { errorOf, fillTemplate, useNumbering, useRecipients, useSigners, useTemplates, type Letter, type LetterCheck, type LetterLang, type LetterOwner } from './letters';
+import { uploadOne } from '../documents/docs';
+import { usePayments } from '../payments/PaymentDialog';
+import { printPages, pdfOf } from '../reports/output';
 import { useLetterText, type LtKey } from './text';
 
 /* ---- Opening a letter from anywhere -------------------------------------- */
 
+/**
+ * What to do once an issued letter is open: print it, save its PDF, mark it
+ * handed over or cancel it. 'archive' (just issued) keeps its PDF in the
+ * person's documents.
+ */
+export type LetterAction = 'print' | 'pdf' | 'deliver' | 'cancel' | 'archive';
+
 export type LetterTarget =
-  | { id: number }
+  | { id: number; action?: LetterAction }
   | { new: true; engineer?: EngineerRef & { id: number }; bureau?: BureauRef; templateId?: number; copyOf?: number };
 type Opener = (target: LetterTarget) => void;
 const LetterDialogContext = createContext<Opener>(() => {});
@@ -34,10 +45,34 @@ export function LetterDialogProvider({ children }: { children: ReactNode }) {
     <LetterDialogContext.Provider value={open}>
       {children}
       {target && ('id' in target
-        ? <IssuedLetter key={target.n} id={target.id} onClose={() => setTarget(null)} onOpen={open} />
-        : <LetterEditor key={target.n} start={target} onClose={() => setTarget(null)} onOpen={open} />)}
+        ? <LetterOpen key={target.n} id={target.id} action={target.action} onClose={() => setTarget(null)} onOpen={open} />
+        : target.copyOf
+          ? <LetterCopy key={target.n} id={target.copyOf} onClose={() => setTarget(null)} onOpen={open} />
+          : <LetterEditor key={target.n} start={target} onClose={() => setTarget(null)} onOpen={open} />)}
     </LetterDialogContext.Provider>
   );
+}
+
+const useLetter = (id: number) => useQuery({ queryKey: ['letter', id], queryFn: () => api.get<Single<Letter>>(`/letters/${id}`).then((r) => r.data) });
+
+function Loading({ onClose }: { onClose: () => void }) {
+  const l = useLetterText();
+  return <Dialog icon="letter" title={l('ltLetter')} width={360} onClose={onClose}><div className="empty"><Spinner /></div></Dialog>;
+}
+
+/** A draft opens in the editor; an issued letter opens read-only. */
+function LetterOpen({ id, action, onClose, onOpen }: { id: number; action?: LetterAction; onClose: () => void; onOpen: Opener }) {
+  const q = useLetter(id);
+  if (!q.data) return <Loading onClose={onClose} />;
+  if (q.data.status === 'draft') return <LetterEditor start={{ new: true }} seed={q.data} draftId={id} onClose={onClose} onOpen={onOpen} />;
+  return <IssuedLetter id={id} action={action} onClose={onClose} onOpen={onOpen} />;
+}
+
+/** A new letter that starts as a copy of another (same person, text, recipient and copies). */
+function LetterCopy({ id, onClose, onOpen }: { id: number; onClose: () => void; onOpen: Opener }) {
+  const q = useLetter(id);
+  if (!q.data) return <Loading onClose={onClose} />;
+  return <LetterEditor start={{ new: true }} seed={q.data} onClose={onClose} onOpen={onOpen} />;
 }
 
 /* ---- Field values for a template ---------------------------------------- */
@@ -105,7 +140,15 @@ type Form = {
 const today = () => new Date().toISOString().slice(0, 10);
 const plusDays = (days: number) => new Date(Date.now() + days * 86400_000).toISOString().slice(0, 10);
 
-function LetterEditor({ start, onClose, onOpen }: { start: Extract<LetterTarget, { new: true }>; onClose: () => void; onOpen: Opener }) {
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400_000);
+
+function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
+  start: Extract<LetterTarget, { new: true }>;
+  /** A draft to go on with, or a letter to copy. */
+  seed?: Letter;
+  draftId?: number;
+  onClose: () => void; onOpen: Opener;
+}) {
   const l = useLetterText();
   const { t, lang: uiLang, number } = useI18n();
   const { can } = useAuth();
@@ -116,7 +159,21 @@ function LetterEditor({ start, onClose, onOpen }: { start: Extract<LetterTarget,
   const signers = useSigners().data ?? [];
   const numbering = useNumbering().data;
 
-  const [f, setF] = useState<Form>(() => ({
+  const [f, setF] = useState<Form>(() => (seed ? {
+    owner: seed.owner_type,
+    engineer: seed.engineer,
+    bureau: seed.bureau,
+    person: seed.owner_type === 'other' ? seed.person_name : '',
+    template_id: seed.template_id ? String(seed.template_id) : '',
+    recipient_id: seed.recipient_id ? String(seed.recipient_id) : seed.recipient ? 'other' : '',
+    recipient: seed.recipient,
+    subject: seed.subject,
+    copies: seed.copies_to,
+    signer_id: seed.signer_id ? String(seed.signer_id) : '',
+    // A copy is valid for as long as the letter it copies was.
+    valid_until: draftId ? seed.valid_until ?? '' : seed.valid_until ? plusDays(daysBetween(seed.date, seed.valid_until)) : '',
+    language: seed.language,
+  } : {
     owner: start.bureau ? 'bureau' : 'engineer',
     engineer: start.engineer ?? null,
     bureau: start.bureau ?? null,
@@ -135,7 +192,7 @@ function LetterEditor({ start, onClose, onOpen }: { start: Extract<LetterTarget,
 
   // The first template that fits, and the default signer, once they load.
   useEffect(() => {
-    if (!f.template_id && templates.length) {
+    if (!seed && !f.template_id && templates.length) {
       const first = templates.find((x) => x.active && (x.applies_to === f.owner || x.applies_to === 'any'));
       if (first) chooseTemplate(String(first.id));
     }
@@ -151,9 +208,10 @@ function LetterEditor({ start, onClose, onOpen }: { start: Extract<LetterTarget,
     if (r) set({ recipient: f.language === 'en' ? r.name_en || r.name : r.name });
   }, [recipients.length, f.recipient_id, f.language]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const [bodyHtml, setBodyHtml] = useState('');
-  const [edited, setEdited] = useState(false);
-  const [version, setVersion] = useState(0);
+  // A draft or a copy keeps its own text (Reset text brings back the template's).
+  const [bodyHtml, setBodyHtml] = useState(seed?.body ?? '');
+  const [edited, setEdited] = useState(!!seed);
+  const [version, setVersion] = useState(seed ? 1 : 0);
 
   const { values, loading } = useFieldValues(f.owner, f.engineer?.id ?? null, f.bureau?.id ?? null, f.language, { recipient: f.recipient, date: today(), valid_until: f.valid_until });
   const filled = useMemo(() => (template ? fillTemplate(template.body, values, uiLang) : ''), [template, values, uiLang]);
@@ -195,7 +253,9 @@ function LetterEditor({ start, onClose, onOpen }: { start: Extract<LetterTarget,
   const personOk = f.owner === 'engineer' ? !!f.engineer : f.owner === 'bureau' ? !!f.bureau : f.person.trim() !== '';
   const ready = personOk && f.recipient.trim() !== '' && f.subject.trim() !== '' && bodyHtml.replace(/<[^>]+>/g, '').trim() !== '';
   const [confirm, setConfirm] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState<'draft' | 'issue' | null>(null);
+  const canIssue = can('letters.issue') || (!!numbering && !numbering.require_approval && can('letters.create'));
   const [newCopy, setNewCopy] = useState('');
 
   const payload = () => ({
@@ -211,7 +271,9 @@ function LetterEditor({ start, onClose, onOpen }: { start: Extract<LetterTarget,
   const save = async (issue: boolean) => {
     setBusy(issue ? 'issue' : 'draft');
     try {
-      const draft = (await api.post<Single<Letter>>('/letters', payload())).data;
+      const draft = draftId
+        ? (await api.put<Single<Letter>>(`/letters/${draftId}`, payload())).data
+        : (await api.post<Single<Letter>>('/letters', payload())).data;
       if (!issue) {
         toast(l('ltDraftSaved'));
         await queryClient.invalidateQueries({ queryKey: ['letters'] });
@@ -221,11 +283,23 @@ function LetterEditor({ start, onClose, onOpen }: { start: Extract<LetterTarget,
       const done = (await api.post<Single<Letter>>(`/letters/${draft.id}/issue`, {})).data;
       toast(l('ltIssuedToast', { number: done.number ?? '' }));
       await queryClient.invalidateQueries({ queryKey: ['letters'] });
-      onOpen({ id: done.id });
+      queryClient.setQueryData(['letter', done.id], done);
+      // The issued letter opens and keeps its PDF in the person's documents.
+      onOpen({ id: done.id, action: 'archive' });
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+      toast(errorOf(e, t('error')), 'bad');
+      if (draftId) void queryClient.invalidateQueries({ queryKey: ['letters'] });
     } finally {
       setBusy(null);
+    }
+  };
+  const removeDraft = async () => {
+    try {
+      await api.delete(`/letters/${draftId}`);
+      await queryClient.invalidateQueries({ queryKey: ['letters'] });
+      onClose();
+    } catch (e) {
+      toast(errorOf(e, t('error')), 'bad');
     }
   };
 
@@ -233,7 +307,7 @@ function LetterEditor({ start, onClose, onOpen }: { start: Extract<LetterTarget,
   const recipientOther = f.recipient_id === 'other';
 
   return (
-    <Dialog large bare icon="letter" title={l('ltNew')} subtitle={personOk ? (f.owner === 'engineer' ? f.engineer?.full_name : f.owner === 'bureau' ? f.bureau?.name : f.person) : undefined}
+    <Dialog large bare icon="letter" title={draftId ? `${l('ltLetter')} · ${l('ltDraft')}` : l('ltNew')} subtitle={personOk ? (f.owner === 'engineer' ? f.engineer?.full_name : f.owner === 'bureau' ? f.bureau?.name : f.person) : undefined}
       onClose={onClose}
       footer={<>
         <span className="row" style={{ gap: 8 }}>
@@ -241,9 +315,10 @@ function LetterEditor({ start, onClose, onOpen }: { start: Extract<LetterTarget,
           <span className="muted small">{l('ltDraftNumber')}: <b className="ltr">{numbering?.next ?? '…'}</b></span>
         </span>
         <span className="grow" />
+        {draftId && <Button icon="trash" variant="danger" onClick={() => setDeleting(true)}>{l('ltDeleteDraft')}</Button>}
         <Button onClick={onClose}>{t('cancel')}</Button>
         <Button icon="save" onClick={() => void save(false)} busy={busy === 'draft'} disabled={!ready}>{l('ltSaveDraft')}</Button>
-        <Button variant="primary" icon="stamp" onClick={() => setConfirm(true)} disabled={!ready || !can('letters.issue')}>{l('ltIssueLetter')}</Button>
+        <Button variant="primary" icon="stamp" onClick={() => setConfirm(true)} busy={busy === 'issue'} disabled={!ready || !canIssue}>{l('ltIssueLetter')}</Button>
       </>}>
       <div className="lt-editor">
         <div className="lt-form">
@@ -326,16 +401,27 @@ function LetterEditor({ start, onClose, onOpen }: { start: Extract<LetterTarget,
           {f.owner !== 'other' && <p className="muted small">{l('ltSavedToDocs', { name: f.owner === 'engineer' ? f.engineer?.full_name ?? '' : f.bureau?.name ?? '' })}</p>}
         </MessageBox>
       )}
+      {deleting && (
+        <MessageBox kind="warning" title={l('ltDeleteDraft')} width={420} onClose={() => setDeleting(false)}
+          buttons={[{ label: l('ltDeleteDraft'), primary: true, onClick: () => { setDeleting(false); void removeDraft(); } }, { label: t('cancel'), onClick: () => setDeleting(false), focus: true }]}>
+          <p>{l('ltDeleteDraftQ')}</p>
+          <p className="muted small">{f.subject}</p>
+        </MessageBox>
+      )}
     </Dialog>
   );
 }
 
 export function checkText(w: LetterCheck, l: (k: LtKey, v?: Record<string, string | number>) => string, number: (v: number) => string) {
   switch (w.code) {
-    case 'owes_fees': return l('ltOwesFees', { years: w.years.join('، '), amount: `${number(Number(w.amount))} IQD` });
+    case 'owes_fees': return Number(w.amount) > 0
+      ? l('ltOwesFees', { years: w.years.join('، '), amount: `${number(Number(w.amount))} IQD` })
+      : l('ltOwesFeesYears', { years: w.years.join('، ') });
     case 'not_renewed': return l('ltNotRenewed', { year: w.year });
-    case 'same_letter': return l('ltSameLetter', { date: w.date, number: w.number });
+    case 'renewal_partly': return l('ltRenewalPartly', { year: w.year, amount: `${number(Number(w.remaining))} ${w.currency}` });
+    case 'same_letter': return l('ltSameLetter', { date: w.date.slice(0, 10).replace(/-/g, '/'), number: w.number });
     case 'suspended': return l('ltSuspended');
+    case 'deceased': return l('ltDeceased');
   }
 }
 
@@ -354,28 +440,118 @@ export function sheetOf(x: Letter, images = true): SheetData {
   };
 }
 
-function IssuedLetter({ id, onClose, onOpen }: { id: number; onClose: () => void; onOpen: Opener }) {
+/** Print: the sheet at full size on A4, nothing else. */
+const PRINT_CSS = `.lt-print-holder { position: static !important; } .lt-sheet-wrap { width: 794px !important; height: 1122px !important; overflow: hidden; }
+.lt-sheet { position: relative !important; transform: none !important; box-shadow: none !important; } @page { size: A4 portrait; margin: 0; }`;
+
+const fileName = (x: Letter) => `${(x.number ?? 'letter').replace(/[\\/:*?"<>|]+/g, '-')}`;
+
+function IssuedLetter({ id, action, onClose, onOpen }: { id: number; action?: LetterAction; onClose: () => void; onOpen: Opener }) {
   const l = useLetterText();
   const { t, number } = useI18n();
   const { can } = useAuth();
   const toast = useToast();
+  const payments = usePayments();
   const queryClient = useQueryClient();
-  const q = useQuery({ queryKey: ['letter', id], queryFn: () => api.get<Single<Letter>>(`/letters/${id}`).then((r) => r.data) });
-  const [cancelling, setCancelling] = useState(false);
+  const q = useLetter(id);
+  const numbering = useNumbering().data;
+  const [cancelling, setCancelling] = useState(action === 'cancel');
   const [reason, setReason] = useState('');
-  const [delivering, setDelivering] = useState(false);
+  const [delivering, setDelivering] = useState(action === 'deliver');
   const [receivedBy, setReceivedBy] = useState('');
+  const [scan, setScan] = useState<File | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const scanInput = useRef<HTMLInputElement>(null);
+  const holder = useRef<HTMLDivElement>(null);
   const x = q.data;
+  const images = numbering?.print_images ?? true;
+  const owner = x && x.owner_type !== 'other' ? (x.owner_type === 'engineer' ? { owner: 'engineer' as const, id: x.engineer_id! } : { owner: 'bureau' as const, id: x.bureau_id! }) : null;
 
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ['letters'] });
+    await q.refetch();
+  };
   const act = async (path: string, body: object) => {
     try {
       await api.post(`/letters/${id}/${path}`, body);
-      await queryClient.invalidateQueries({ queryKey: ['letters'] });
-      await q.refetch();
+      await refresh();
     } catch (e) {
-      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+      toast(errorOf(e, t('error')), 'bad');
     }
   };
+
+  // The sheet at full size (off screen) is what is printed and saved.
+  const waitSheet = async () => {
+    for (let i = 0; i < 100 && !holder.current?.querySelector('.lt-sheet'); i++) await new Promise((r) => setTimeout(r, 30));
+    return holder.current!;
+  };
+  const makePdf = async (letter: Letter) => pdfOf(await waitSheet(), undefined, '.lt-sheet', `${l('ltLetter')} ${letter.number ?? ''}`);
+  const print = async () => {
+    setBusy('print');
+    try { await printPages(await waitSheet(), { orientation: 'portrait', margins: 'normal' }, PRINT_CSS); } catch (e) { toast(errorOf(e, t('error')), 'bad'); } finally { setBusy(null); }
+  };
+  const savePdf = async (letter: Letter) => {
+    setBusy('pdf');
+    try { await saveBinary(`${fileName(letter)}.pdf`, 'PDF', 'pdf', await makePdf(letter)); } catch (e) { toast(errorOf(e, t('error')), 'bad'); } finally { setBusy(null); }
+  };
+  /** The letter's PDF goes into the engineer's or bureau's documents and is linked to the letter. */
+  const archive = async (letter: Letter) => {
+    if (!owner) return;
+    setBusy('archive');
+    try {
+      const bytes = await makePdf(letter);
+      const doc = await uploadOne(owner, { name: `${fileName(letter)}.pdf`, type: 'application/pdf', data: new Blob([bytes as BlobPart], { type: 'application/pdf' }) },
+        { title: `${letter.subject} · ${letter.number ?? ''}`, category_id: null, note: letter.recipient, guess_type: true });
+      await api.put(`/letters/${id}/document`, { document_id: doc.id });
+      await refresh();
+      toast(l('ltPdfSaved'));
+    } catch {
+      toast(l('ltPdfNotSaved'), 'bad');
+    } finally {
+      setBusy(null);
+    }
+  };
+  const deliver = async () => {
+    setBusy('deliver');
+    try {
+      let documentId: number | undefined;
+      if (scan && owner && x) {
+        const doc = await uploadOne(owner, { name: scan.name, type: scan.type, data: scan }, { title: `${l('ltScanFile')} · ${x.number ?? ''}`, category_id: null, note: x.recipient, guess_type: true });
+        documentId = doc.id;
+      }
+      await api.post(`/letters/${id}/deliver`, { delivered_to: receivedBy.trim() || null, ...(documentId ? { document_id: documentId } : {}) });
+      await refresh();
+      if (documentId) toast(l('ltScanSaved'));
+    } catch (e) {
+      toast(errorOf(e, t('error')), 'bad');
+    } finally {
+      setBusy(null);
+      setScan(null);
+    }
+  };
+  const takeFee = () => {
+    if (!x || !x.fee) return;
+    payments.newPayment({
+      engineer: x.engineer ? { id: x.engineer.id, ref: x.engineer } : undefined,
+      bureau: x.bureau ?? undefined,
+      systemKey: x.owner_type === 'bureau' ? 'letter_fee_bureau' : 'letter_fee_engineer',
+      amount: Number(x.fee),
+      note: `${l('ltLetter')} ${x.number ?? ''}`,
+      onSaved: (p) => {
+        void api.put(`/letters/${id}/fee`, { payment_id: p.id }).then(refresh).then(() => toast(l('ltFeeTaken'))).catch((e) => toast(errorOf(e, t('error')), 'bad'));
+      },
+    });
+  };
+
+  // Opened to print, to save the PDF, or just issued: do it once the letter is here.
+  const done = useRef(false);
+  useEffect(() => {
+    if (!x || done.current || !numbering) return;
+    done.current = true;
+    if (action === 'print' && x.status !== 'cancelled') void print();
+    if (action === 'pdf') void savePdf(x);
+    if (action === 'archive' && !x.document_id) void archive(x);
+  }, [x, numbering]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const facts: [string, ReactNode][] = x ? [
     [l('ltNumberLong'), <b className="ltr">{x.number ?? '—'}</b>],
@@ -388,7 +564,17 @@ function IssuedLetter({ id, onClose, onOpen }: { id: number; onClose: () => void
     [l('ltCreatedBy'), x.created_by],
     [l('ltIssuedBy'), x.issued_by ? <>{x.issued_by} · <span className="ltr">{x.issued_at?.slice(0, 16).replace('T', ' ')}</span></> : '—'],
     [l('ltVerifyCode'), <span className="ltr mono">{x.verify_code ?? '—'}</span>],
-    [l('ltFee'), x.fee ? <span>{number(Number(x.fee))} IQD · {x.fee_paid ? <span className="c-green">{l('ltFeePaid')} ({l('ltReceipt')} <span className="ltr">{x.receipt_no}</span>)</span> : '—'}</span> : l('ltNoFee')],
+    [l('ltFee'), x.fee ? (
+      <span className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <span className="ltr">{number(Number(x.fee))} IQD</span>
+        {x.fee_paid
+          ? <span className="c-green">{l('ltFeePaid')} ({l('ltReceipt')} <span className="ltr">{x.receipt_no}</span>)</span>
+          : x.status !== 'cancelled' && owner && <Button size="sm" icon="money" onClick={takeFee} disabled={!can(x.owner_type === 'bureau' ? 'payments.bureaus.create' : 'payments.engineers.create')}>{l('ltTakeFee')}</Button>}
+      </span>
+    ) : l('ltNoFee')],
+    ...(owner ? [[l('ltDocsLabel'), x.document_id
+      ? <span className="c-green row" style={{ gap: 6 }}><Icon name="check" size={14} />{l('ltInDocs')}</span>
+      : <span className="col" style={{ gap: 6, alignItems: 'flex-start' }}><span className="muted">{l('ltNotInDocs')}</span>{x.status !== 'cancelled' && <Button size="sm" icon="save" busy={busy === 'archive'} onClick={() => void archive(x)}>{l('ltSaveToDocs')}</Button>}</span>] as [string, ReactNode]] : []),
     ...(x.delivered_at ? [[l('ltDelivered'), <>{x.delivered_to} · <span className="ltr">{x.delivered_at.slice(0, 10)}</span></>] as [string, ReactNode]] : []),
     ...(x.cancel_reason ? [[l('ltCancelReason'), <span className="c-red">{x.cancel_reason}</span>] as [string, ReactNode]] : []),
   ] : [];
@@ -397,18 +583,19 @@ function IssuedLetter({ id, onClose, onOpen }: { id: number; onClose: () => void
     <Dialog large bare icon="letter" title={x ? `${l('ltLetter')} ${x.number ?? ''}` : l('ltLetter')} subtitle={x?.person_name} onClose={onClose}
       footer={x && <>
         {statusChip(x.status, l)}
+        {busy === 'archive' && <span className="muted small row" style={{ gap: 6 }}><Spinner size={13} />{l('ltSaveToDocs')}…</span>}
         <span className="grow" />
-        <Button icon="copy" onClick={() => onOpen({ new: true, engineer: x.engineer ?? undefined, bureau: x.bureau ?? undefined, templateId: x.template_id ?? undefined, copyOf: x.id })}>{l('ltRbCopy')}</Button>
-        {x.status === 'issued' && <Button icon="check" onClick={() => setDelivering(true)}>{l('ltRbDelivered')}</Button>}
+        <Button icon="copy" onClick={() => onOpen({ new: true, copyOf: x.id })} disabled={!can('letters.create')}>{l('ltRbCopy')}</Button>
+        {x.status === 'issued' && <Button icon="check" onClick={() => setDelivering(true)} disabled={!can('letters.create')}>{l('ltRbDelivered')}</Button>}
         {x.status !== 'cancelled' && <Button icon="void" variant="danger" onClick={() => setCancelling(true)} disabled={!can('letters.cancel')}>{l('ltRbCancel')}</Button>}
-        <Button icon="pdf">PDF</Button>
-        <Button variant="primary" icon="print" disabled={x.status === 'cancelled'}>{l('ltRbPrint')}</Button>
+        <Button icon="pdf" busy={busy === 'pdf'} onClick={() => void savePdf(x)}>PDF</Button>
+        <Button variant="primary" icon="print" busy={busy === 'print'} disabled={x.status === 'cancelled'} onClick={() => void print()}>{l('ltRbPrint')}</Button>
       </>}>
       {!x ? <div className="empty"><Spinner /></div> : (
         <div className="lt-issued">
           <div className="lt-facts">
             <div className="lt-form-title"><Icon name="info" size={16} />{l('ltDetails')}</div>
-            {x.status !== 'draft' && <div className="lt-note"><Icon name="lock" size={14} /><span>{l('ltReadOnly')}</span></div>}
+            <div className="lt-note"><Icon name="lock" size={14} /><span>{l('ltReadOnly')}</span></div>
             <dl>
               {facts.map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt className="muted">{k}</dt><dd>{v}</dd></div>)}
             </dl>
@@ -418,25 +605,32 @@ function IssuedLetter({ id, onClose, onOpen }: { id: number; onClose: () => void
             </>}
           </div>
           <div className="lt-preview big">
-            <div className="lt-preview-scroll"><LetterSheet data={sheetOf(x)} scale={0.655} /></div>
+            <div className="lt-preview-scroll"><LetterSheet data={sheetOf(x, images)} scale={0.655} /></div>
           </div>
+          <div ref={holder} className="lt-print-holder" aria-hidden><LetterSheet data={sheetOf(x, images)} /></div>
         </div>
       )}
 
-      {cancelling && x && (
+      {cancelling && x && x.status !== 'cancelled' && (
         <MessageBox kind="warning" title={l('ltCancelLetter')} width={480} onClose={() => setCancelling(false)}
-          buttons={[{ label: l('ltRbCancel'), primary: true, onClick: () => { setCancelling(false); void act('cancel', { reason }); } }, { label: t('close'), onClick: () => setCancelling(false), focus: true }]}>
+          buttons={[{ label: l('ltRbCancel'), primary: true, disabled: !reason.trim(), onClick: () => { setCancelling(false); void act('cancel', { reason }); } }, { label: t('close'), onClick: () => setCancelling(false), focus: true }]}>
           <p><b className="ltr">{x.number}</b> · {x.person_name}</p>
           <p className="muted small">{l('ltCancelHint')}</p>
           <TextArea label={l('ltCancelReason')} required value={reason} onValue={setReason} rows={3} />
         </MessageBox>
       )}
-      {delivering && x && (
+      {delivering && x && x.status === 'issued' && (
         <MessageBox kind="info" title={l('ltDeliveredTitle')} width={480} onClose={() => setDelivering(false)}
-          buttons={[{ label: t('save'), primary: true, onClick: () => { setDelivering(false); void act('deliver', { delivered_to: receivedBy }); } }, { label: t('cancel'), onClick: () => setDelivering(false) }]}>
+          buttons={[{ label: t('save'), primary: true, onClick: () => { setDelivering(false); void deliver(); } }, { label: t('cancel'), onClick: () => { setDelivering(false); setScan(null); } }]}>
           <p><b className="ltr">{x.number}</b> · {x.person_name}</p>
           <TextField label={l('ltDeliveredTo')} value={receivedBy} onValue={setReceivedBy} placeholder={x.person_name} />
-          <Button icon="scanner" style={{ marginTop: 10 }}>{l('ltAttachScan')}</Button>
+          {owner && <>
+            <div className="row" style={{ gap: 8, marginTop: 10 }}>
+              <Button icon="scanner" onClick={() => scanInput.current?.click()}>{l('ltAttachScan')}</Button>
+              {scan && <span className="muted small">{scan.name}</span>}
+            </div>
+            <input ref={scanInput} type="file" hidden accept="image/*,application/pdf" onChange={(e) => { setScan(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+          </>}
         </MessageBox>
       )}
     </Dialog>

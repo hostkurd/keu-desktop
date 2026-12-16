@@ -62,8 +62,8 @@ export function LettersPage() {
   const stText: Record<LetterStatus, string> = { draft: l('ltDraft'), issued: l('ltIssued'), delivered: l('ltDelivered'), cancelled: l('ltCancelled') };
   const columns: Column<LetterRow>[] = [
     { key: 'number', label: l('ltNumber'), width: '10%', sort: 'number', ltr: true, bold: true, text: (x) => x.number ?? '', render: (x) => x.number ?? <span className="muted">—</span> },
-    { key: 'date', label: l('ltDate'), width: '10%', sort: 'date', ltr: true, text: (x) => x.date, render: (x) => x.date },
-    { key: 'person', label: l('ltFor'), width: '22%', text: (x) => x.person_name, render: (x) => (
+    { key: 'date', label: l('ltDate'), width: '11%', sort: 'date', ltr: true, text: (x) => x.date, render: (x) => x.date },
+    { key: 'person', label: l('ltFor'), width: '21%', text: (x) => x.person_name, render: (x) => (
       <span className="row" style={{ gap: 6 }}>
         <Icon name={x.owner_type === 'bureau' ? 'building' : 'user'} size={14} />
         {x.engineer && <span className="muted ltr">{x.engineer.keu_id}</span>}
@@ -86,13 +86,13 @@ export function LettersPage() {
     x: cx, y: cy, head: <span><span className="ltr">{x.number ?? l('ltDraft')}</span> · {x.person_name}</span>,
     items: [
       { label: l('ltRbOpen'), icon: 'eye', shortcut: 'Enter', onSelect: () => openLetter({ id: x.id }) },
-      { label: l('ltRbPrint'), icon: 'print', disabled: x.status === 'cancelled' || x.status === 'draft', onSelect: () => openLetter({ id: x.id }) },
-      { label: 'PDF', icon: 'pdf', disabled: x.status === 'draft', onSelect: () => openLetter({ id: x.id }) },
+      { label: l('ltRbPrint'), icon: 'print', disabled: x.status === 'cancelled' || x.status === 'draft', onSelect: () => openLetter({ id: x.id, action: 'print' }) },
+      { label: 'PDF', icon: 'pdf', disabled: x.status === 'draft', onSelect: () => openLetter({ id: x.id, action: 'pdf' }) },
       { separator: true },
-      { label: l('ltRbDelivered'), icon: 'check', disabled: x.status !== 'issued', onSelect: () => openLetter({ id: x.id }) },
-      { label: l('ltRbCopy'), icon: 'copy', onSelect: () => openLetter({ new: true, engineer: x.engineer ?? undefined, bureau: x.bureau ?? undefined, templateId: x.template_id ?? undefined, copyOf: x.id }) },
+      { label: l('ltRbDelivered'), icon: 'check', disabled: x.status !== 'issued' || !can('letters.create'), onSelect: () => openLetter({ id: x.id, action: 'deliver' }) },
+      { label: l('ltRbCopy'), icon: 'copy', disabled: !can('letters.create'), onSelect: () => openLetter({ new: true, copyOf: x.id }) },
       { separator: true },
-      { label: l('ltRbCancel'), icon: 'void', danger: true, disabled: x.status === 'cancelled' || !can('letters.cancel'), onSelect: () => openLetter({ id: x.id }) },
+      { label: l('ltRbCancel'), icon: 'void', danger: true, disabled: x.status === 'cancelled' || x.status === 'draft' || !can('letters.cancel'), onSelect: () => openLetter({ id: x.id, action: 'cancel' }) },
     ],
   });
 
@@ -116,11 +116,11 @@ export function LettersPage() {
           <RibbonButton icon="eye" label={l('ltRbOpen')} onClick={() => chosen && openLetter({ id: chosen.id })} disabled={!chosen} shortcut="Enter" />
         </RibbonGroup>
         <RibbonGroup label={l('ltSelected')}>
-          <RibbonButton icon="print" label={l('ltRbPrint')} onClick={() => chosen && openLetter({ id: chosen.id })} disabled={!chosen || chosen.status === 'draft' || chosen.status === 'cancelled'} />
+          <RibbonButton icon="print" label={l('ltRbPrint')} onClick={() => chosen && openLetter({ id: chosen.id, action: 'print' })} disabled={!chosen || chosen.status === 'draft' || chosen.status === 'cancelled'} />
           <RibbonColumn>
-            <RibbonSmall icon="check" label={l('ltRbDelivered')} onClick={() => chosen && openLetter({ id: chosen.id })} disabled={chosen?.status !== 'issued'} />
-            <RibbonSmall icon="copy" label={l('ltRbCopy')} onClick={() => chosen && openLetter({ new: true, engineer: chosen.engineer ?? undefined, bureau: chosen.bureau ?? undefined, templateId: chosen.template_id ?? undefined })} disabled={!chosen} />
-            <RibbonSmall icon="void" tone="red" label={l('ltRbCancel')} onClick={() => chosen && openLetter({ id: chosen.id })} disabled={!chosen || chosen.status === 'cancelled'} />
+            <RibbonSmall icon="check" label={l('ltRbDelivered')} onClick={() => chosen && openLetter({ id: chosen.id, action: 'deliver' })} disabled={chosen?.status !== 'issued' || !can('letters.create')} />
+            <RibbonSmall icon="copy" label={l('ltRbCopy')} onClick={() => chosen && openLetter({ new: true, copyOf: chosen.id })} disabled={!chosen || !can('letters.create')} />
+            <RibbonSmall icon="void" tone="red" label={l('ltRbCancel')} onClick={() => chosen && openLetter({ id: chosen.id, action: 'cancel' })} disabled={!chosen || chosen.status === 'cancelled' || chosen.status === 'draft' || !can('letters.cancel')} />
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={l('ltSetupGroup')}>
