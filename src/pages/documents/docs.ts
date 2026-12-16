@@ -75,7 +75,7 @@ async function sendFile(o: { owner: Owner; id: number }, file: UploadFile): Prom
   });
   const body = new Uint8Array(await file.data.arrayBuffer());
   const put = await httpFetch(started.data.upload_url, { method: 'PUT', headers: started.data.headers, body });
-  if (!put.ok) throw new Error(`S3 ${put.status}`);
+  if (!put.ok) throw new Error(`Server ${put.status}`);
   let thumb = false;
   const small = started.data.thumb_upload_url ? await makeThumb(file.data, type) : null;
   if (small && started.data.thumb_upload_url) {
@@ -247,7 +247,7 @@ export async function imagesToPdf(pages: PdfPage[], title: string | null): Promi
 export async function fetchDoc(d: DocumentRow): Promise<Blob> {
   const url = d.view_url ?? (await downloadUrl(d));
   const r = await httpFetch(url, { method: 'GET' });
-  if (!r.ok) throw new Error(`S3 ${r.status}`);
+  if (!r.ok) throw new Error(`Server ${r.status}`);
   return new Blob([await r.arrayBuffer()], { type: d.mime_type ?? 'application/octet-stream' });
 }
 

@@ -225,7 +225,7 @@ export function ImportFolderDialog({ owner, onClose }: { owner: Exclude<Owner, '
         </div>
       ) : (
         <div className="col" style={{ height: '100%', minHeight: 0, gap: 12 }}>
-          <div className="row im-root"><Icon name="folder" size={16} className="c-amber" /><b className="ltr">{root}</b><span className="muted small">→ S3 · {owner === 'engineer' ? 'Engs' : 'Bureaus'}/&#123;KEU&#125;/</span></div>
+          <div className="row im-root"><Icon name="folder" size={16} className="c-amber" /><b className="ltr">{root}</b><span className="muted small">→ {owner === 'engineer' ? 'Engs' : 'Bureaus'}/&#123;KEU&#125;/</span></div>
           {checking ? <Spinner /> : (<>
             <div className="stats im-stats">
               <Stat icon="folder" tone="amber" label={t('imFolders')} value={number(sum.folders)} sub={`${number(sum.files)} ${t('filesWord')}`} />

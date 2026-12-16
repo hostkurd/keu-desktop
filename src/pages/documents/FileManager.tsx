@@ -6,13 +6,13 @@ import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import type { DocumentRow } from '../../lib/types';
-import { Button, Chip, Empty, Segmented, Spinner, TextArea, TextField } from '../../ui/controls';
+import { Button, Checkbox, Chip, Empty, Segmented, Spinner, TextArea, TextField } from '../../ui/controls';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Dialog, Menu, useMenu, useToast, type MenuItem, MessageBox } from '../../ui/popups';
 import { CameraDialog, ScanDialog, UploadDialog, TypePicker } from './Capture';
 import { DocTypesDialog } from './DocTypesDialog';
 import { CheckS3Dialog } from './CheckS3';
-import { DeletedView, FolderBar, SetTypeDialog, useDeletedDocs, useFolderCheck } from './DocTools';
+import { DeletedView, FolderBar, SetTypeDialog, deletedKey, looseKey, useDeletedDocs, useFolderCheck } from './DocTools';
 import { ImageViewer } from './ImageViewer';
 import { ImageEditor } from './ImageEditor';
 import {
@@ -110,7 +110,7 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (
       {pending === 'camera' && <CameraDialog owner={ref} onClose={() => setPending(null)} />}
       {pending === 'scan' && <ScanDialog owner={ref} onClose={() => setPending(null)} />}
       {pending === 'types' && <DocTypesDialog onClose={() => setPending(null)} />}
-      {pending === 's3' && <CheckS3Dialog owner={ref} onClose={() => setPending(null)} />}
+      {pending === 's3' && <CheckS3Dialog owner={ref} canDelete={remove} onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'settype' in pending && <SetTypeDialog owner={ref} docs={pending.settype} onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'edit' in pending && <EditDialog owner={ref} d={pending.edit} onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'remove' in pending && <DeleteDialog owner={ref} docs={pending.remove} onClose={() => setPending(null)} />}
@@ -373,7 +373,7 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
   return (
     <Dialog bare modeless width={Math.min(1360, window.innerWidth - 80)} height={Math.min(860, window.innerHeight - 100)} icon="folder" iconTone="blue" onKeyDown={onKeyDown}
       title={`${t('documents')} · ${owner.name}`}
-      subtitle={<span className="row" style={{ gap: 8 }}>{ownerWord} {owner.no} <span className="muted ltr small">S3 · {ownerFolder(owner)}</span></span>}
+      subtitle={<span className="row" style={{ gap: 8 }}>{ownerWord} {owner.no} <span className="muted ltr small">{ownerFolder(owner)}</span></span>}
       onClose={onClose}
       footer={<>
         {sel.selected.length > 1 && (
@@ -397,16 +397,13 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
           <NavBtn icon="folder" label={t('dmAllFiles')} count={all.length} on={type === 'all'} onClick={() => setType('all')} />
           {usedTypes.map((c) => <NavBtn key={c.id} icon="tag" label={name(c)} count={counts.get(c.id) ?? 0} on={type === c.id} onClick={() => setType(c.id)} />)}
           {counts.get('none') ? <NavBtn icon="doc" label={t('dmNoType')} count={counts.get('none') ?? 0} on={type === 'none'} onClick={() => setType('none')} /> : null}
+          {actions.can.delete && deletedCount > 0 && <NavBtn icon="trash" label={t('dlTitle')} count={deletedCount} on={type === 'deleted'} onClick={() => setType('deleted')} />}
           {actions.can.types && <button type="button" className="fm-link" onClick={() => actions.open('types')}><Icon name="gear" size={14} />{t('dmManageTypes')}</button>}
           {actions.can.upload && owner.owner !== 'project' && <button type="button" className="fm-link" onClick={() => actions.open('s3')}><Icon name="search" size={14} />{t('dmCheckS3')}</button>}
           <div className="nav-sep" />
           <div className="pane-title">{t('dmYear')}</div>
           <NavBtn icon="calendar" label={t('dmAllYears')} count={all.length} on={year === 'all'} onClick={() => setYear('all')} />
           {years.map(([y, n]) => <NavBtn key={y} icon="calendar" label={y} count={n} on={year === y} onClick={() => setYear(y)} />)}
-          {actions.can.delete && deletedCount > 0 && (<>
-            <div className="nav-sep" />
-            <NavBtn icon="trash" label={t('dlTitle')} count={deletedCount} on={type === 'deleted'} onClick={() => setType('deleted')} />
-          </>)}
         </nav>
 
         <div className="fm-main">
@@ -591,17 +588,22 @@ function DeleteDialog({ owner, docs, onClose }: { owner: OwnerRef; docs: Documen
   const toast = useToast();
   const refresh = useRefreshDocs();
   const [busy, setBusy] = useState(false);
+  const [forGood, setForGood] = useState(false);
+  const queryClient = useQueryClient();
   const remove = async () => {
     setBusy(true);
     try {
-      for (const d of docs) await api.delete(`/documents/${d.id}`);
-      toast(docs.length === 1 ? t('deleted') : `${number(docs.length)} ${t('dmDeletedMany')}`);
+      for (const d of docs) {
+        await api.delete(`/documents/${d.id}`);
+        if (forGood) await api.delete(`/documents/${d.id}/purge`);
+      }
+      toast(forGood ? `${number(docs.length)} ${t('dlPurged')}` : docs.length === 1 ? t('deleted') : `${number(docs.length)} ${t('dmDeletedMany')}`);
       onClose();
     } catch (e) {
       toast(e instanceof ApiError ? e.message : t('error'), 'bad');
     } finally {
       setBusy(false);
-      await refresh(owner);
+      await Promise.all([refresh(owner), queryClient.invalidateQueries({ queryKey: deletedKey(owner) }), queryClient.invalidateQueries({ queryKey: looseKey(owner) })]);
     }
   };
   return (
@@ -609,7 +611,8 @@ function DeleteDialog({ owner, docs, onClose }: { owner: OwnerRef; docs: Documen
       buttons={[{ label: t('delete'), onClick: () => void remove(), primary: true, busy: busy }, { label: t('cancel'), onClick: onClose, focus: true }]}>
       <p>{t('confirmDelete')}</p>
       <ul className="fm-dellist">{docs.slice(0, 6).map((d) => <li key={d.id}><b>{d.title || d.original_name}</b></li>)}{docs.length > 6 && <li className="muted">+{number(docs.length - 6)}</li>}</ul>
-      <p className="muted small">{t('dmDeleteKeeps')}</p>
+      <Checkbox label={<span className={forGood ? 'c-red' : ''}>{t('dmDeleteForGood')}</span>} checked={forGood} onValue={setForGood} />
+      <p className="muted small">{forGood ? t('dlPurgeHint') : t('dmDeleteKeeps')}</p>
     </MessageBox>
   );
 }

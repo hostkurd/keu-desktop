@@ -16,7 +16,10 @@ import { docIcon, docsKey, sizeText, useRefreshDocs, type Owner, type OwnerRef }
  */
 
 export type Loose = { key: string; name: string; size: number; modified: string; category_id: number | null };
-export type FolderCheck = { prefix: string; files: Loose[]; summary: { total: number; listed: number; deleted: number } };
+/** loose = not in the list; original = the kept original of an edited document. */
+export type FolderStatus = 'listed' | 'original' | 'deleted' | 'loose';
+export type FolderItem = Loose & { status: FolderStatus; document_id: number | null; title: string | null };
+export type FolderCheck = { prefix: string; files: Loose[]; items?: FolderItem[]; summary: { total: number; listed: number; deleted: number } };
 
 export const looseKey = (o: { owner: Owner; id: number }) => [o.owner, o.id, 'documents-s3'];
 
@@ -91,39 +94,62 @@ export function useDeletedDocs(o: { owner: Owner; id: number }, enabled: boolean
   });
 }
 
+/** Restore, or delete for good (the S3 files too), one by one; refreshes every list after. */
+export function useDeletedActions(owner: OwnerRef) {
+  const { t, number } = useI18n();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const each = async (ids: number[], call: (id: number) => Promise<unknown>, done: string) => {
+    setBusy(true);
+    let ok = 0;
+    try {
+      for (const id of ids) { await call(id); ok++; }
+      toast(`${number(ok)} ${done}`);
+    } catch (err) {
+      if (ok) toast(`${number(ok)} ${done}`);
+      toast(err instanceof ApiError ? err.message : t('error'), 'bad');
+    } finally {
+      setBusy(false);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: deletedKey(owner) }),
+        queryClient.invalidateQueries({ queryKey: docsKey(owner) }),
+        queryClient.invalidateQueries({ queryKey: looseKey(owner) }),
+      ]);
+    }
+  };
+  return {
+    busy,
+    restore: (ids: number[]) => each(ids, (id) => api.post(`/documents/${id}/undelete`, {}), t('dlRestored')),
+    purge: (ids: number[]) => each(ids, (id) => api.delete(`/documents/${id}/purge`), t('dlPurged')),
+  };
+}
+
+/** "Delete for good?" — the files leave S3 too and cannot come back. */
+export function PurgeConfirm({ count, onYes, onClose }: { count: number; onYes: () => void; onClose: () => void }) {
+  const { t, number } = useI18n();
+  return (
+    <MessageBox kind="warning" title={t('dlPurge')} heading={count === 1 ? t('dlPurgeOne') : `${t('dlPurgeMany')} (${number(count)})`} onClose={onClose}
+      buttons={[
+        { label: t('dlPurge'), primary: true, onClick: () => { onClose(); onYes(); } },
+        { label: t('cancel'), focus: true, onClick: onClose },
+      ]}>{t('dlPurgeHint')}</MessageBox>
+  );
+}
+
 /** The Deleted list: restore, or delete for good (the S3 file too). */
 export function DeletedView({ owner, typeName }: { owner: OwnerRef; typeName: (d: DocumentRow) => string }) {
   const { t, number } = useI18n();
-  const toast = useToast();
   const menu = useMenu();
-  const queryClient = useQueryClient();
   const data = useDeletedDocs(owner, true);
   const rows = data.data ?? [];
   const [checked, setChecked] = useState<number[]>([]);
   const [purging, setPurging] = useState<DocumentRow[] | null>(null);
-  const [busy, setBusy] = useState(false);
+  const act = useDeletedActions(owner);
+  const busy = act.busy;
   const chosen = rows.filter((d) => checked.includes(d.id));
-  const refresh = () => Promise.all([
-    queryClient.invalidateQueries({ queryKey: deletedKey(owner) }),
-    queryClient.invalidateQueries({ queryKey: docsKey(owner) }),
-    queryClient.invalidateQueries({ queryKey: looseKey(owner) }),
-  ]);
-  const each = async (docs: DocumentRow[], call: (d: DocumentRow) => Promise<unknown>, done: string) => {
-    setBusy(true);
-    let ok = 0;
-    try {
-      for (const d of docs) { await call(d); ok++; }
-      toast(`${number(ok)} ${done}`);
-    } catch (err) {
-      toast(err instanceof ApiError ? err.message : t('error'), 'bad');
-    } finally {
-      setBusy(false);
-      setChecked([]);
-      await refresh();
-    }
-  };
-  const restore = (docs: DocumentRow[]) => each(docs, (d) => api.post(`/documents/${d.id}/undelete`, {}), t('dlRestored'));
-  const purge = (docs: DocumentRow[]) => each(docs, (d) => api.delete(`/documents/${d.id}/purge`), t('dlPurged'));
+  const restore = (docs: DocumentRow[]) => { setChecked([]); return act.restore(docs.map((d) => d.id)); };
+  const purge = (docs: DocumentRow[]) => { setChecked([]); return act.purge(docs.map((d) => d.id)); };
   const toggle = (id: number) => setChecked((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
 
   if (data.isLoading) return <Spinner />;
@@ -168,13 +194,7 @@ export function DeletedView({ owner, typeName }: { owner: OwnerRef; typeName: (d
         </div>
       )}
       <Menu state={menu.state} onClose={menu.close} />
-      {purging && (
-        <MessageBox kind="warning" title={t('dlPurge')} heading={purging.length === 1 ? t('dlPurgeOne') : `${t('dlPurgeMany')} (${number(purging.length)})`} onClose={() => setPurging(null)}
-          buttons={[
-            { label: t('dlPurge'), primary: true, onClick: () => { const docs = purging; setPurging(null); void purge(docs); } },
-            { label: t('cancel'), focus: true, onClick: () => setPurging(null) },
-          ]}>{t('dlPurgeHint')}</MessageBox>
-      )}
+      {purging && <PurgeConfirm count={purging.length} onYes={() => void purge(purging)} onClose={() => setPurging(null)} />}
     </div>
   );
 }
