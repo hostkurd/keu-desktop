@@ -21,7 +21,7 @@ export type Column<T> = {
   text?: (row: T) => string | number | null | undefined;
   /** The column's name where the label is not plain text (column chooser, group panel, exports). */
   name?: string;
-  /** Rows can be grouped by this column (needs text). */
+  /** Rows can be grouped by this column (any column with text can, unless this is false). */
   groupable?: boolean;
   /** Hidden until turned on in the column chooser. */
   hidden?: boolean;
@@ -67,7 +67,7 @@ export function useGrid<T>(key: string, all: Column<T>[]): Grid<T> {
   }, [storageKey]);
   const byKey = new Map(all.map((c) => [c.key, c]));
   const order = layout.order?.filter((k) => byKey.has(k)) ?? all.filter((c) => !c.hidden).map((c) => c.key);
-  const group = layout.group.filter((k) => byKey.get(k)?.groupable);
+  const group = layout.group.filter((k) => canGroup(byKey.get(k)));
   // A grouped column leaves the table (its value is on the group row), as in Windows grids.
   const columns = order.filter((k) => !group.includes(k)).map((k) => byKey.get(k)!);
   return {
@@ -76,6 +76,9 @@ export function useGrid<T>(key: string, all: Column<T>[]): Grid<T> {
     reset: () => { setState(EMPTY); localStorage.removeItem(storageKey); },
   };
 }
+
+/** A column rows can be grouped by. */
+export const canGroup = <T,>(c: Column<T> | undefined): boolean => !!c?.text && c.groupable !== false;
 
 /** Plain text of a column header. */
 export const columnName = <T,>(c: Column<T>): string => c.name ?? (typeof c.label === 'string' ? c.label : c.key);
@@ -160,7 +163,9 @@ export function DataTable<T>({ columns: given, rows, rowKey, selected, onSelect,
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [expandAll, setExpandAll] = useState(true);
   const [chooser, setChooser] = useState(false);
-  const [dragOver, setDragOver] = useState(false);
+  const [drag, setDrag] = useState<{ key: string; x: number; y: number; over: 'panel' | string | null } | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const dragged = useRef(false);
   const sums = columns.some((c) => c.sum);
   // Percent widths of the shown columns add up to 100%, whatever columns are turned on.
   const pct = columns.reduce((n, c) => n + (!L?.widths[c.key] && c.width?.endsWith('%') ? parseFloat(c.width) : 0), 0);
@@ -235,7 +240,7 @@ export function DataTable<T>({ columns: given, rows, rowKey, selected, onSelect,
       items.push({ separator: true });
     }
     if (grid && L) {
-      if (c.groupable && c.text) items.push({ label: w('گرووپکردن بەم ستوونە', 'Group by this column'), icon: 'group', tone: 'violet', onSelect: () => groupBy(c.key) });
+      if (canGroup(c)) items.push({ label: w('گرووپکردن بەم ستوونە', 'Group by this column'), icon: 'group', tone: 'violet', onSelect: () => groupBy(c.key) });
       if (L.group.length) {
         items.push({ label: w('هەمووی بکەرەوە', 'Expand all'), icon: 'plus', tone: 'gray', onSelect: () => setAll(true) });
         items.push({ label: w('هەمووی دابخە', 'Collapse all'), icon: 'chevd', tone: 'gray', onSelect: () => setAll(false) });
@@ -270,6 +275,50 @@ export function DataTable<T>({ columns: given, rows, rowKey, selected, onSelect,
       win.removeEventListener('mousemove', move);
       win.removeEventListener('mouseup', up);
       grid.setLayout({ ...grid.layout, widths: { ...grid.layout.widths, [c.key]: width } });
+    };
+    win.addEventListener('mousemove', move);
+    win.addEventListener('mouseup', up);
+  };
+
+  /*
+   * Dragging a header (pointer events, not HTML drag and drop, which the
+   * Windows WebView does not always deliver): drop it on the group panel to
+   * group by it, or on another header to move the column there.
+   */
+  const startDrag = (e: React.MouseEvent, c: Column<T>) => {
+    if (!grid || e.button !== 0) return;
+    const doc = (e.currentTarget as HTMLElement).ownerDocument;
+    const win = doc.defaultView ?? window;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    let on = false;
+    dragged.current = false;
+    const where = (x: number, y: number): 'panel' | string | null => {
+      const el = doc.elementFromPoint(x, y);
+      if (el && panelRef.current?.contains(el)) return canGroup(c) ? 'panel' : null;
+      const th = el?.closest('th[data-col]') as HTMLElement | null;
+      return th && th.dataset.col !== c.key ? th.dataset.col! : null;
+    };
+    const move = (ev: MouseEvent) => {
+      if (!on && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 6) return;
+      on = true;
+      dragged.current = true;
+      setDrag({ key: c.key, x: ev.clientX, y: ev.clientY, over: where(ev.clientX, ev.clientY) });
+    };
+    const up = (ev: MouseEvent) => {
+      win.removeEventListener('mousemove', move);
+      win.removeEventListener('mouseup', up);
+      setDrag(null);
+      if (!on) return;
+      const target = where(ev.clientX, ev.clientY);
+      if (target === 'panel') groupBy(c.key);
+      else if (target && L) {
+        const keys = shownKeys().filter((k) => k !== c.key);
+        keys.splice(keys.indexOf(target), 0, c.key);
+        grid.setLayout({ ...L, order: keys });
+      }
+      // The click that ends a drag must not sort.
+      win.setTimeout(() => { dragged.current = false; }, 0);
     };
     win.addEventListener('mousemove', move);
     win.addEventListener('mouseup', up);
@@ -355,10 +404,8 @@ export function DataTable<T>({ columns: given, rows, rowKey, selected, onSelect,
     <div className="grid-box">
       {grid && L && (
         <div
-          className={dragOver ? 'grp-panel over' : 'grp-panel'}
-          onDragOver={(e) => { if (e.dataTransfer.types.includes('text/x-keu-col')) { e.preventDefault(); setDragOver(true); } }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => { e.preventDefault(); setDragOver(false); const k = e.dataTransfer.getData('text/x-keu-col'); if (k) groupBy(k); }}
+          ref={panelRef}
+          className={drag?.over === 'panel' ? 'grp-panel over' : drag && canGroup(grid.all.find((x) => x.key === drag.key)) ? 'grp-panel ready' : 'grp-panel'}
         >
           <Icon name="group" size={15} className="c-violet" />
           {L.group.length === 0 ? (
@@ -396,15 +443,15 @@ export function DataTable<T>({ columns: given, rows, rowKey, selected, onSelect,
                   key={c.key}
                   scope="col"
                   style={{ width: widthOf(c) }}
-                  className={c.sort && onSort ? 'sortable' : undefined}
+                  data-col={c.key}
+                  className={[c.sort && onSort ? 'sortable' : '', grid ? 'movable' : '', drag?.key === c.key ? 'dragging' : '', drag?.over === c.key ? 'drop-before' : ''].filter(Boolean).join(' ') || undefined}
                   aria-sort={sort === c.sort ? 'ascending' : sort === '-' + c.sort ? 'descending' : undefined}
-                  draggable={!!(grid && c.groupable && c.text)}
-                  onDragStart={(e) => { e.dataTransfer.setData('text/x-keu-col', c.key); e.dataTransfer.effectAllowed = 'copy'; }}
-                  onClick={() => c.sort && onSort?.(sort === '-' + c.sort ? c.sort : '-' + c.sort)}
+                  onMouseDown={(e) => startDrag(e, c)}
+                  onClick={() => !dragged.current && c.sort && onSort?.(sort === '-' + c.sort ? c.sort : '-' + c.sort)}
                   onContextMenu={(e) => { if (!grid && !(c.sort && onSort)) return; e.preventDefault(); headerMenu(c, e.clientX, e.clientY); }}
                 >
                   {header(c)}
-                  {grid && <span className="col-resize" onMouseDown={(e) => startResize(e, c)} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => { e.stopPropagation(); const { [c.key]: _, ...rest } = grid.layout.widths; grid.setLayout({ ...grid.layout, widths: rest }); }} />}
+                  {grid && <span className="col-resize" onMouseDown={(e) => { e.stopPropagation(); startResize(e, c); }} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => { e.stopPropagation(); const { [c.key]: _, ...rest } = grid.layout.widths; grid.setLayout({ ...grid.layout, widths: rest }); }} />}
                 </th>
               ))}
             </tr>
@@ -429,6 +476,12 @@ export function DataTable<T>({ columns: given, rows, rowKey, selected, onSelect,
       </div>
       {sums && total !== undefined && total > rows.length && !grid?.grouped && (
         <div className="grid-note muted small">{w('کۆی ژمارەکان تەنها بۆ ئەم پەڕەیەیە', 'Totals are for this page only')}</div>
+      )}
+      {drag && (
+        <div className="col-ghost" style={{ left: drag.x + 12, top: drag.y + 10 }}>
+          <Icon name={drag.over === 'panel' ? 'group' : 'columns'} size={13} />
+          {columnName(grid!.all.find((x) => x.key === drag.key)!)}
+        </div>
       )}
       <Menu state={menu.state} onClose={menu.close} />
       {chooser && grid && <ColumnChooser grid={grid} onClose={() => setChooser(false)} />}

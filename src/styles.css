@@ -270,8 +270,11 @@ button.chip { border: none; cursor: pointer; padding: 4px 10px; }
 .grid th { position: sticky; }
 .grid th .col-resize { position: absolute; top: 0; bottom: 0; inset-inline-end: -3px; width: 7px; cursor: col-resize; z-index: 2; }
 .grid th .col-resize:hover { background: linear-gradient(90deg, transparent 3px, var(--accent) 3px, var(--accent) 4px, transparent 4px); }
-.grid th[draggable="true"] { cursor: grab; }
-.grid th.sortable[draggable="true"] { cursor: pointer; }
+.grid th.movable.dragging { opacity: .45; }
+.grid th.movable.drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+[dir="rtl"] .grid th.movable.drop-before { box-shadow: inset -3px 0 0 var(--accent); }
+.grp-panel.ready { background: #f5f8fc; outline: 1px dashed #9bb7d8; outline-offset: -3px; }
+.col-ghost { position: fixed; z-index: 1000; pointer-events: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--accent); border-radius: 4px; background: #fff; color: #344054; font-size: 12px; font-weight: 600; box-shadow: 0 4px 12px rgba(16,24,40,.18); }
 .grid tfoot td { position: sticky; bottom: 0; background: #f7f9fb; border-top: 1px solid var(--line); padding: 7px 10px; font-size: 12px; color: #475467; white-space: nowrap; }
 .grid-note { padding: 3px 10px; border-top: 1px solid var(--line-2); }
 .col-chooser { border: 1px solid var(--line); border-radius: 4px; max-height: 320px; overflow: auto; padding: 2px; }
