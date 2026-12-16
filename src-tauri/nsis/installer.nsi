@@ -494,6 +494,16 @@ Section Install
 
   ; KEU: remember the language for the uninstaller and the next setup
   WriteRegStr HKCU "${MANUPRODUCTKEY}" "Installer Language" $LANGUAGE
+  ; KEU: the app starts in the setup's language (read once by the app's `setup_language`);
+  ; not for silent updates, which keep the language chosen in the app
+  ${If} $PassiveMode <> 1
+  ${AndIfNot} ${Silent}
+    ${If} $LANGUAGE = ${LANG_ENGLISH}
+      WriteRegStr HKCU "Software\KEU\Setup" "AppLanguage" "en"
+    ${Else}
+      WriteRegStr HKCU "Software\KEU\Setup" "AppLanguage" "ku"
+    ${EndIf}
+  ${EndIf}
 
   !ifmacrodef NSIS_HOOK_POSTINSTALL
     !insertmacro NSIS_HOOK_POSTINSTALL
@@ -664,6 +674,9 @@ Section Uninstall
     DeleteRegValue HKCU "${MANUPRODUCTKEY}" "Installer Language"
     DeleteRegKey /ifempty HKCU "${MANUPRODUCTKEY}"
     DeleteRegKey /ifempty HKCU "${MANUKEY}"
+
+    DeleteRegKey HKCU "Software\KEU\Setup"
+    DeleteRegKey /ifempty HKCU "Software\KEU"
 
     SetShellVarContext current
     RmDir /r "$APPDATA\${BUNDLEID}"

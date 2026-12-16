@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { invoke, isTauri } from '@tauri-apps/api/core';
 
 /**
  * Kurdish (Sorani, right to left) is the main language, English the second.
@@ -2021,6 +2022,14 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     localStorage.setItem('keu.lang', next);
     setLangState(next);
   }, []);
+
+  // Right after an install, start in the language chosen in the setup (asked once).
+  useEffect(() => {
+    if (!isTauri()) return;
+    invoke<string | null>('setup_language')
+      .then((chosen) => { if (chosen === 'ku' || chosen === 'en') setLang(chosen); })
+      .catch(() => {});
+  }, [setLang]);
 
   const value = useMemo<I18n>(() => {
     // Western digits in both languages: KEU numbers and amounts are written that way in the union.

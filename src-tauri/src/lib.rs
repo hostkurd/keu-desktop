@@ -554,6 +554,47 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
+/// The language chosen in the setup (HKCU\Software\KEU\Setup, value AppLanguage: "ku" or
+/// "en"), given once after an install: the value is removed, so a language picked later
+/// in the app stays.
+#[tauri::command]
+fn setup_language() -> Option<String> {
+    #[cfg(windows)]
+    {
+        use windows::core::{HSTRING, PCWSTR};
+        use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
+        let key = HSTRING::from(r"Software\KEU\Setup");
+        let value = HSTRING::from("AppLanguage");
+        let mut buf = [0u16; 32];
+        let mut size = (buf.len() * 2) as u32;
+        let found = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                PCWSTR(key.as_ptr()),
+                PCWSTR(value.as_ptr()),
+                RRF_RT_REG_SZ,
+                None,
+                Some(buf.as_mut_ptr().cast()),
+                Some(&mut size),
+            )
+        }
+        .is_ok();
+        if !found {
+            return None;
+        }
+        unsafe {
+            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(value.as_ptr()));
+        }
+        let len = (size as usize / 2).min(buf.len());
+        let text = String::from_utf16_lossy(&buf[..len]).trim_end_matches('\0').trim().to_string();
+        matches!(text.as_str(), "ku" | "en").then_some(text)
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -566,7 +607,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![save_export,
             save_binary, show_in_folder, open_file, open_url, save_url, save_urls, list_scanners, scan_pages, dialog_window_do, app_ready,
             device::device_info, device::device_token, device::set_device_token,
-            update::update_supported, update::update_download, update::update_install])
+            update::update_supported, update::update_download, update::update_install, setup_language])
         .setup(|app| {
             // The main window is built here (not from the config alone) so that it can open pop-out windows.
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("no main window in the config")?;
