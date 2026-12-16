@@ -11,6 +11,7 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { Dialog, Menu, useMenu, useToast, type MenuItem, MessageBox } from '../../ui/popups';
 import { CameraDialog, ScanDialog, UploadDialog, TypePicker } from './Capture';
 import { DocTypesDialog } from './DocTypesDialog';
+import { CheckS3Dialog } from './CheckS3';
 import { ImageViewer } from './ImageViewer';
 import { ImageEditor } from './ImageEditor';
 import {
@@ -31,7 +32,7 @@ export function useDocTypes(owner: OwnerRef['owner']) {
   return { all, forOwner: all.filter((c) => !c.applies_to || c.applies_to === owner) };
 }
 
-type Pending = null | 'upload' | 'camera' | 'scan' | 'types' | { edit: DocumentRow } | { remove: DocumentRow[] } | { join: DocumentRow[] } | { view: number[]; id: number } | { image: DocumentRow; back?: { view: number[]; id: number } } | { restore: DocumentRow };
+type Pending = null | 'upload' | 'camera' | 'scan' | 'types' | 's3' | { edit: DocumentRow } | { remove: DocumentRow[] } | { join: DocumentRow[] } | { view: number[]; id: number } | { image: DocumentRow; back?: { view: number[]; id: number } } | { restore: DocumentRow };
 
 /** Everything the screens do with documents, plus the dialogs they open. */
 function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (d: DocumentRow) => string } = {}) {
@@ -107,6 +108,7 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (
       {pending === 'camera' && <CameraDialog owner={ref} onClose={() => setPending(null)} />}
       {pending === 'scan' && <ScanDialog owner={ref} onClose={() => setPending(null)} />}
       {pending === 'types' && <DocTypesDialog onClose={() => setPending(null)} />}
+      {pending === 's3' && <CheckS3Dialog owner={ref} onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'edit' in pending && <EditDialog owner={ref} d={pending.edit} onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'remove' in pending && <DeleteDialog owner={ref} docs={pending.remove} onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'view' in pending && (
@@ -363,7 +365,7 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
   }, [current?.id]);
 
   return (
-    <Dialog bare modeless width={Math.min(1180, window.innerWidth - 120)} height={Math.min(740, window.innerHeight - 150)} icon="folder" iconTone="blue" onKeyDown={onKeyDown}
+    <Dialog bare modeless width={Math.min(1360, window.innerWidth - 80)} height={Math.min(860, window.innerHeight - 100)} icon="folder" iconTone="blue" onKeyDown={onKeyDown}
       title={`${t('documents')} · ${owner.name}`}
       subtitle={<span className="row" style={{ gap: 8 }}>{ownerWord} {owner.no} <span className="muted ltr small">S3 · {ownerFolder(owner)}</span></span>}
       onClose={onClose}
@@ -389,6 +391,7 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
           {usedTypes.map((c) => <NavBtn key={c.id} icon="tag" label={name(c)} count={counts.get(c.id) ?? 0} on={type === c.id} onClick={() => setType(c.id)} />)}
           {counts.get('none') ? <NavBtn icon="doc" label={t('dmNoType')} count={counts.get('none') ?? 0} on={type === 'none'} onClick={() => setType('none')} /> : null}
           {actions.can.types && <button type="button" className="fm-link" onClick={() => actions.open('types')}><Icon name="gear" size={14} />{t('dmManageTypes')}</button>}
+          {actions.can.upload && owner.owner !== 'project' && <button type="button" className="fm-link" onClick={() => actions.open('s3')}><Icon name="search" size={14} />{t('dmCheckS3')}</button>}
           <div className="nav-sep" />
           <div className="pane-title">{t('dmYear')}</div>
           <NavBtn icon="calendar" label={t('dmAllYears')} count={all.length} on={year === 'all'} onClick={() => setYear('all')} />
@@ -401,7 +404,7 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
             <Button icon="camera" disabled={!actions.can.upload} onClick={() => actions.open('camera')}>{t('dmCamera')}</Button>
             <Button icon="scanner" disabled={!actions.can.upload} onClick={() => actions.open('scan')}>{t('dmScan')}</Button>
             <span className="grow" />
-            <div className="search"><Icon name="search" size={15} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('dmSearchHint')} /></div>
+            <div className="search" style={{ flex: "0 1 300px", minWidth: 170, marginInlineStart: 24 }}><Icon name="search" size={15} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('dmSearchHint')} /></div>
             <Segmented value={view} onValue={setView} label={t('dmView')} options={[{ value: 'large', label: <Icon name="grid" size={15} title={t('dmLarge')} /> }, { value: 'grid', label: <Icon name="image" size={15} title={t('dmGrid')} /> }, { value: 'list', label: <Icon name="list" size={15} title={t('dmList')} /> }]} />
             <span className="muted small nowrap">{number(rows.length)} {t('filesWord')}</span>
           </div>
