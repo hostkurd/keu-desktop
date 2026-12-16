@@ -1,3 +1,4 @@
+import { ImportFolderDialog } from '../pages/documents/ImportFolder';
 import { AboutLicense, LicenseBar } from '../lib/license';
 import { useEffect, useState } from 'react';
 import { type RouteObject, useRoutes } from 'react-router';
@@ -246,6 +247,8 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
   const openSettings = useSettingsDialog();
   const menu = useMenu();
   const [about, setAbout] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const canImport = can('documents.engineers.upload') || can('documents.bureaus.upload');
   const current = moduleOf(active);
 
   const go = (path: string) => {
@@ -265,6 +268,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
         // The server address is for Super Admin only (Khalat, 2026-12-14).
         ...(can('*') ? [{ label: t('serverSettings'), icon: 'link' as const, tone: 'gray' as const, onSelect: () => openSettings('connection') }] : []),
         { label: collapsed ? t('showRibbon') : t('hideRibbon'), icon: 'menu', shortcut: 'Ctrl+F1', onSelect: onToggle },
+        ...(canImport ? [{ separator: true as const }, { label: t('imTitle'), icon: 'import' as const, onSelect: () => setImporting(true) }] : []),
         { separator: true },
         { label: t('about'), icon: 'alert', tone: 'gray', onSelect: () => setAbout(true) },
         { label: t('signOut'), icon: 'logout', danger: true, onSelect: () => void signOut() },
@@ -286,6 +290,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
         {collapsed ? t('showRibbon') : t('hideRibbon')}
       </button>
       <Menu state={menu.state} onClose={menu.close} />
+      {importing && <ImportFolderDialog onClose={() => setImporting(false)} />}
       {about && (
         <Dialog title={t('appName')} icon="alert" width={420} onClose={() => setAbout(false)}>
           <div className="col" style={{ gap: 6 }}>

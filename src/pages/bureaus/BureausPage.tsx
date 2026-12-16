@@ -29,7 +29,6 @@ import { useBureauDialog, type BureauSection } from './BureauDialog';
 import { RenewDialog } from './RenewDialog';
 import { PriceTableDialog } from './PriceTableDialog';
 import { FileManagerDialog } from '../documents/FileManager';
-import { ImportFolderDialog } from '../documents/ImportFolder';
 
 type View = 'active' | 'all' | 'unpaid' | 'unlinked' | 'nohead';
 type Filters = { type: string; status: string; branch: string; field: string; subscription: string };
@@ -84,7 +83,6 @@ export function BureausPage() {
   const [sort, setSort] = useState('-keu_id');
   const [page, setPage] = useState(1);
   const [docsFor, setDocsFor] = useState<BureauRow | null>(null);
-  const [importing, setImporting] = useState(false);
   const [showFilters, setShowFilters] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
   const [deleting, setDeleting] = useState<BureauRow | null>(null);
@@ -254,7 +252,6 @@ export function BureausPage() {
         <ExportRibbonGroup exporter={exporter} source={source} total={total} />
         <RibbonGroup label={t('view')}>
           <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => { void list.refetch(); void counts.refetch(); }} shortcut="F5" />
-          <RibbonButton icon="upload" label={t('rbImport')} onClick={() => setImporting(true)} disabled={!can('documents.bureaus.upload')} />
           <RibbonColumn>
             <RibbonSmall icon="filter" tone="blue" label={t('rbFilters')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
             <RibbonSmall icon="eye" tone="blue" label={t('rbPreview')} pressed={showPreview} onClick={() => setShowPreview(!showPreview)} />
@@ -314,7 +311,6 @@ export function BureausPage() {
 
       <Menu state={menu.state} onClose={menu.close} />
       {docsFor && <FileManagerDialog owner={{ owner: 'bureau', id: docsFor.id, name: docsFor.name, no: docsFor.keu_id }} onClose={() => setDocsFor(null)} />}
-      {importing && <ImportFolderDialog owner="bureau" onClose={() => setImporting(false)} />}
       {pricing && <PriceTableDialog onClose={() => setPricing(false)} />}
       {renewing && <RenewDialog defaultYear={year} onClose={() => setRenewing(false)} />}
       {deleting && (
