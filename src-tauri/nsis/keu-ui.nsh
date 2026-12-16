@@ -424,6 +424,13 @@ Function ${UN}KeuInstFilesShow
   !insertmacro KeuPlace $3 ${KEU_M} 140 ${KEU_TW} 22 ${KEU_PAGE}
   GetDlgItem $3 $2 1004
   !insertmacro KeuPlace $3 ${KEU_M} 168 ${KEU_TW} 8 ${KEU_PAGE}
+  ; In Kurdish the bar fills from the right, like the rest of the page
+  ${If} $(^RTL) = 1
+    System::Call 'user32::GetWindowLongW(p r3, i -20) i .r4'
+    IntOp $4 $4 | 0x400000 ; WS_EX_LAYOUTRTL
+    System::Call 'user32::SetWindowLongW(p r3, i -20, i r4)'
+    System::Call 'user32::InvalidateRect(p r3, p 0, i 1)'
+  ${EndIf}
 
   StrCpy $5 0x50000080 ; WS_CHILD | WS_VISIBLE | SS_NOPREFIX
   StrCpy $6 0
