@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { ApiError, api, type Single } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { Button, Checkbox, Chip, Empty, Spinner } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
@@ -54,8 +55,18 @@ async function withRetry<T>(send: () => Promise<T>, waiting: (on: boolean) => vo
 const baseName = (n: string) => n.replace(/\.[^.]+$/, '');
 const fileDate = (f: File) => new Date(f.lastModified).toISOString().slice(0, 19).replace('T', ' ');
 
-export function ImportFolderDialog({ owner, onClose }: { owner: Exclude<Owner, 'project'>; onClose: () => void }) {
+type ImportOwner = Exclude<Owner, 'project'>;
+
+/**
+ * One importer for engineers and bureaus (File menu > Documents import): a
+ * tab for each, shown when the user may upload documents for it. Changing
+ * tab starts over; it is locked while files are uploading.
+ */
+export function ImportFolderDialog({ owner: first, onClose }: { owner?: ImportOwner; onClose: () => void }) {
   const { t, number } = useI18n();
+  const { can } = useAuth();
+  const allowed = (['engineer', 'bureau'] as const).filter((o) => can(o === 'engineer' ? 'documents.engineers.upload' : 'documents.bureaus.upload'));
+  const [owner, setOwner] = useState<ImportOwner>(first ?? allowed[0] ?? 'engineer');
   const input = useRef<HTMLInputElement>(null);
   const [root, setRoot] = useState('');
   const [folders, setFolders] = useState<Folder[] | null>(null);
@@ -192,8 +203,8 @@ export function ImportFolderDialog({ owner, onClose }: { owner: Exclude<Owner, '
   ];
 
   return (
-    <Dialog className="im-dialog" icon="upload" iconTone="blue" width={Math.min(1100, window.innerWidth - 80)} height={Math.min(780, window.innerHeight - 100)}
-      title={owner === 'engineer' ? t('imTitleEngs') : t('imTitleBureaus')} subtitle={t('imSubtitle')} closeOnOverlay={false}
+    <Dialog className="im-dialog" icon="import" iconTone="blue" width={Math.min(1100, window.innerWidth - 80)} height={Math.min(780, window.innerHeight - 100)}
+      title={t('imTitle')} subtitle={t('imSubtitle')} closeOnOverlay={false}
       onClose={() => (running ? setAskStop(true) : onClose())}
       footer={<>
         {phase === 'check' && !checking && <Button icon="folder" onClick={() => input.current?.click()}>{t('imOtherFolder')}</Button>}
@@ -205,6 +216,14 @@ export function ImportFolderDialog({ owner, onClose }: { owner: Exclude<Owner, '
         {phase === 'check' && <Button variant="primary" icon="upload" disabled={checking || sum.readyFiles === 0} onClick={() => void run()}>{t('imStart')} ({number(sum.readyFiles)})</Button>}
         {!running && <Button onClick={onClose}>{t('close')}</Button>}
       </>}>
+      <div className="im-tabs" role="tablist">
+        {allowed.map((o) => (
+          <button key={o} type="button" role="tab" aria-selected={owner === o} className={owner === o ? 'on' : ''} disabled={running && owner !== o}
+            onClick={() => { if (owner === o || running) return; setOwner(o); setFolders(null); setRoot(''); setType(''); setErrors([]); finished.current.clear(); setPhase('pick'); }}>
+            <Icon name={o === 'engineer' ? 'users' : 'building'} size={16} />{o === 'engineer' ? t('engineers') : t('bureaus')}
+          </button>
+        ))}
+      </div>
       <input ref={input} type="file" hidden multiple {...{ webkitdirectory: '' }} onChange={(e) => { void pick(e.target.files); e.target.value = ''; }} />
       {phase === 'pick' ? (
         <div className="im-pick">
