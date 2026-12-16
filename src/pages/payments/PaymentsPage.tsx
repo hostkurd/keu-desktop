@@ -1,20 +1,23 @@
 import { copyText } from '../../lib/clipboard';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ApiError, api, type Page, type Query, type Single } from '../../lib/api';
+import { api, type Query, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
-import { saveCsv } from '../../lib/csv';
 import { useI18n } from '../../lib/i18n';
 import { useSettings } from '../../lib/settings';
 import type { Payment, PaymentTotals } from '../../lib/types';
 import { useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
-import { Button, Chip, DateField, SearchBox, SelectField, Spinner } from '../../ui/controls';
-import { DataTable, type Column } from '../../ui/DataTable';
+import { Button, Chip, DateField, SelectField } from '../../ui/controls';
+import { useGrid, type Column } from '../../ui/DataTable';
+import { describeFilters, ExportRibbonGroup, ListFrame, ListSearchBox, useListRows, useListSelection, type ListChip } from '../../ui/ListFrame';
+import { useGridExport } from '../../ui/gridExport';
+import { useListSearch } from '../../lib/listSearch';
+import { useLookups } from '../../lib/lookups';
 import { Icon } from '../../ui/Icon';
 import { LookupPicker } from '../../ui/LookupPicker';
-import { NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
+import { NavItem, Pane, PaneTitle } from '../../ui/layout';
 import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
 import { useBureauDialog } from '../bureaus/BureauDialog';
 import { useEngineerDialog } from '../engineers/EngineerDialog';
@@ -27,7 +30,8 @@ type Filters = { type: string; user: string; currency: string };
 const NO_FILTERS: Filters = { type: '', user: '', currency: '' };
 
 export function PaymentsPage() {
-  const { t, number, dir } = useI18n();
+  const { t, number, dir, lang } = useI18n();
+  const lookups = useLookups();
   const { can, user } = useAuth();
   const money = useMoney();
   const typeName = usePaymentType();
@@ -39,7 +43,6 @@ export function PaymentsPage() {
   const { pageSize: PER_PAGE } = useSettings();
   const toast = useToast();
   const menu = useMenu();
-  const searchRef = useRef<HTMLInputElement>(null);
   useDocument(t('payments'), 'money');
 
   const canEngineers = can('payments.engineers.view');
@@ -51,20 +54,14 @@ export function PaymentsPage() {
   const [payer, setPayer] = useState<Payer>('all');
   const [voidOnly, setVoidOnly] = useState(false);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [q, setQ] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
+  const search = useListSearch();
+  const debouncedQ = search.text;
   const [sort, setSort] = useState('-created_at');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<number | null>(null);
   const [showFilters, setShowFilters] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);
-  const [exporting, setExporting] = useState(false);
 
-  useEffect(() => {
-    const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
-    return () => clearTimeout(id);
-  }, [q]);
   useEffect(() => setPage(1), [debouncedQ, period, payer, voidOnly, filters, sort]);
 
   const side = payer === 'all' ? undefined : payer;
@@ -82,11 +79,28 @@ export function PaymentsPage() {
     'filter[currency]': filters.currency || undefined,
   }), [side, debouncedQ, allDates, sort, voidOnly, period, filters]);
 
-  const list = useQuery({
-    queryKey: ['payments', query, page],
-    queryFn: () => api.get<Page<Payment>>('/payments', { ...query, page, per_page: PER_PAGE }),
-    placeholderData: keepPreviousData,
-  });
+  const amountIn = (c: 'IQD' | 'USD') => (p: Payment) => (p.currency === c && !p.voided ? Number(p.amount) : 0);
+  const allColumns: Column<Payment>[] = [
+    { key: 'receipt', label: t('payColReceipt'), width: '12%', text: (p) => p.receipt_no ?? '', render: (p) => <span className="row" style={{ gap: 6 }}><b className="ltr">{p.receipt_no ?? '—'}</b>{p.voided && <span className="c-red row" title={t('payVoided')}><Icon name="void" size={14} /></span>}</span> },
+    { key: 'time', label: period.kind === 'day' ? t('payColTime') : t('paidOn'), name: t('paidOn'), width: period.kind === 'day' ? '7%' : '11%', ltr: true, sort: 'paid_on', text: (p) => p.paid_on, render: (p) => (period.kind === 'day' ? timeOf(p) : p.paid_on) },
+    { key: 'payer', label: t('payPayer'), width: period.kind === 'day' ? '27%' : '24%', text: (p) => [p.payer_no, p.payer_name].filter(Boolean).join(' · '), render: (p) => payerCell(p) },
+    { key: 'payerSide', label: t('payPayerSide'), width: '10%', hidden: true, text: (p) => (p.payer === 'engineer' ? t('engineers') : t('bureaus')), render: (p) => (p.payer === 'engineer' ? t('engineers') : t('bureaus')) },
+    { key: 'type', label: t('type'), width: period.kind === 'day' ? '25%' : '24%', text: (p) => typeName(p), render: (p) => typeCell(p) },
+    { key: 'year', label: t('forYear'), width: '8%', ltr: true, hidden: true, text: (p) => p.for_year ?? '', render: (p) => p.for_year ?? '' },
+    { key: 'project', label: t('project'), width: '16%', hidden: true, text: (p) => p.project_name ?? '', render: (p) => p.project_name ?? '' },
+    { key: 'amount', label: t('payColAmount'), width: '14%', ltr: true, bold: true, sort: 'amount', groupable: false, text: (p) => `${number(Number(p.amount))} ${p.currency}`, render: (p) => <span style={p.voided ? { textDecoration: 'line-through' } : undefined}>{money(p.amount, p.currency)}</span> },
+    { key: 'iqd', label: `${t('amount')} IQD`, width: '11%', ltr: true, hidden: true, groupable: false, text: (p) => amountIn('IQD')(p) || null, sum: amountIn('IQD'), render: (p) => (amountIn('IQD')(p) ? number(amountIn('IQD')(p)) : '') },
+    { key: 'usd', label: `${t('amount')} USD`, width: '10%', ltr: true, hidden: true, groupable: false, text: (p) => amountIn('USD')(p) || null, sum: amountIn('USD'), render: (p) => (amountIn('USD')(p) ? number(amountIn('USD')(p)) : '') },
+    { key: 'currency', label: t('currency'), width: '7%', hidden: true, text: (p) => p.currency, render: (p) => p.currency },
+    { key: 'by', label: t('payRecordedBy'), width: '15%', text: (p) => p.created_by_name ?? '', render: (p) => p.created_by_name ?? <span className="muted">{t('payUnknownUser')}</span> },
+    { key: 'handed', label: t('payHandedBy'), width: '13%', hidden: true, text: (p) => p.paid_by_name ?? '', render: (p) => p.paid_by_name ?? '' },
+    { key: 'state', label: t('status'), width: '9%', hidden: true, text: (p) => (p.voided ? t('payVoided') : ''), render: (p) => (p.voided ? <span className="c-red">{t('payVoided')}</span> : '') },
+    { key: 'note', label: t('note'), width: '16%', hidden: true, groupable: false, text: (p) => p.note ?? '', render: (p) => p.note ?? '' },
+  ];
+  const grid = useGrid('payments', allColumns);
+  const { list, rows, total, lastPage, loadAll } = useListRows({ queryKey: 'payments', path: '/payments', query, page, perPage: PER_PAGE, grid });
+  const { selected, setSelected, chosen } = useListSelection(rows, (p) => p.id, null);
+  const exporter = useGridExport<Payment>();
   const totalsQuery: Query = { payer: side, from: period.from, to: period.to, type_id: filters.type || undefined, created_by: filters.user || undefined, currency: filters.currency || undefined };
   const totals = useQuery({
     queryKey: ['payment-totals', totalsQuery],
@@ -100,12 +114,6 @@ export function PaymentsPage() {
     placeholderData: keepPreviousData,
   });
 
-  const rows = list.data?.data ?? [];
-  const total = list.data?.meta.total ?? 0;
-  const chosen = rows.find((r) => r.id === selected) ?? null;
-  useEffect(() => {
-    if (rows.length > 0 && !rows.some((r) => r.id === selected)) setSelected(rows[0].id);
-  }, [rows, selected]);
 
   // Staff who recorded payments in this period, for the filter.
   const staff = (sideTotals.data?.by_user ?? []).filter((u) => u.user_id !== null);
@@ -121,14 +129,6 @@ export function PaymentsPage() {
     const d = detail(p);
     return <div style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis' }} title={d ? `${typeName(p)} · ${d}` : undefined}>{typeName(p)}{d && <span className="muted"> · <bdi dir={p.project_name ? 'rtl' : 'auto'}>{d}</bdi></span>}</div>;
   };
-  const columns: Column<Payment>[] = [
-    { key: 'receipt', label: t('payColReceipt'), width: '12%', render: (p) => <span className="row" style={{ gap: 6 }}><b className="ltr">{p.receipt_no ?? '—'}</b>{p.voided && <span className="c-red row" title={t('payVoided')}><Icon name="void" size={14} /></span>}</span> },
-    { key: 'time', label: period.kind === 'day' ? t('payColTime') : t('paidOn'), width: period.kind === 'day' ? '7%' : '11%', ltr: true, sort: 'paid_on', render: (p) => (period.kind === 'day' ? timeOf(p) : p.paid_on) },
-    { key: 'payer', label: t('payPayer'), width: period.kind === 'day' ? '27%' : '24%', render: payerCell },
-    { key: 'type', label: t('type'), width: period.kind === 'day' ? '25%' : '24%', render: typeCell },
-    { key: 'amount', label: t('payColAmount'), width: '14%', ltr: true, bold: true, sort: 'amount', render: (p) => <span style={p.voided ? { textDecoration: 'line-through' } : undefined}>{money(p.amount, p.currency)}</span> },
-    { key: 'by', label: t('payRecordedBy'), width: '15%', render: (p) => p.created_by_name ?? <span className="muted">{t('payUnknownUser')}</span> },
-  ];
 
   const openPayer = (p: Payment) => (p.payer === 'engineer' ? p.engineer_id && openEngineer(p.engineer_id) : p.bureau_id && openBureau(p.bureau_id, 'payments'));
   const samePayer = (p: Payment) => payments.newPayment(
@@ -156,28 +156,24 @@ export function PaymentsPage() {
   useShortcut(keys.ctrl('n'), () => payments.newPayment(), canCreate);
   useShortcut(keys.ctrl('p'), () => chosen && payments.receipt(chosen), !!chosen);
   useShortcut(keys.plain('F5'), () => { void list.refetch(); void totals.refetch(); });
-  useShortcut(keys.ctrl('f'), () => { searchRef.current?.focus(); searchRef.current?.select(); });
+  useShortcut(keys.ctrl('f'), search.focus);
 
-  const exportRows = async () => {
-    setExporting(true);
-    try {
-      const all: Payment[] = [];
-      for (let p = 1; p <= 4; p++) {
-        const res = await api.get<Page<Payment>>('/payments', { ...query, page: p, per_page: 500 });
-        all.push(...res.data);
-        if (p >= res.meta.last_page) break;
-        if (p === 4) toast(t('payExportCapped'), 'bad');
-      }
-      const header = [t('payColReceipt'), t('paidOn'), t('payRecordedAt'), t('payPayer'), t('number'), t('type'), t('forYear'), t('project'), t('amount'), t('currency'), t('payRecordedBy'), t('payHandedBy'), t('note'), t('payVoided'), t('payVoidReason')];
-      const data = all.map((p) => [p.receipt_no, p.paid_on, p.created_at, p.payer_name, p.payer_no, typeName(p), p.for_year, p.project_name, Number(p.amount), p.currency, p.created_by_name, p.paid_by_name, p.note, p.voided ? t('payVoided') : '', p.void_reason]);
-      const saved = await saveCsv(`payments-${period.from}_${period.to}.csv`, t('csvFilter'), header, data);
-      if (saved !== null) toast(t('exportSaved'));
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
-    } finally {
-      setExporting(false);
-    }
-  };
+  const chips: ListChip[] = [
+    filters.type && { key: 'type', text: `${t('payType')}: ${lookups.label('payment-types', Number(filters.type))}`, onClear: () => setFilters({ ...filters, type: '' }) },
+    filters.user && { key: 'user', text: `${t('payRecordedBy')}: ${staff.find((u) => String(u.user_id) === filters.user)?.name ?? user?.name ?? ''}`, onClear: () => setFilters({ ...filters, user: '' }) },
+    filters.currency && { key: 'currency', text: `${t('currency')}: ${filters.currency}`, onClear: () => setFilters({ ...filters, currency: '' }) },
+  ].filter(Boolean) as ListChip[];
+  /** Every payment of the list as filtered now, for Excel and PDF. */
+  const source = () => ({
+    title: `${t('payments')} · ${allDates ? t('payAllDates') : period.kind === 'day' ? period.from : `${period.from} → ${period.to}`}`,
+    fileName: `${lang === 'en' ? 'payments' : 'پارەدانەکان'}-${period.from}_${period.to}`,
+    subtitle: describeFilters(t('search'), search.text, [
+      ...(payer !== 'all' ? [{ key: 'payer', text: `${t('payPayer')}: ${payer === 'engineer' ? t('engineers') : t('bureaus')}`, onClear: () => {} }] : []),
+      ...(voidOnly ? [{ key: 'void', text: t('payVoidOnly'), onClear: () => {} }] : []),
+      ...chips,
+    ]),
+    grid, total, rows: loadAll,
+  });
 
   const tot = totals.data;
   const cur = (c: 'IQD' | 'USD') => tot?.currencies.find((x) => x.currency === c);
@@ -223,8 +219,8 @@ export function PaymentsPage() {
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
           <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => { void list.refetch(); void totals.refetch(); }} shortcut="F5" />
-          <RibbonButton icon="excel" tone="green" label={t('rbExport')} onClick={() => void exportRows()} disabled={exporting || total === 0} />
         </RibbonGroup>
+        <ExportRibbonGroup exporter={exporter} source={source} total={total} printShortcut={false} />
         <RibbonGroup label={t('view')}>
           <RibbonColumn>
             <RibbonSmall icon="filter" tone="blue" label={t('rbFilters')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
@@ -260,42 +256,35 @@ export function PaymentsPage() {
         </Pane>
       )}
 
-      <div className="col grow" style={{ minWidth: 0 }}>
-        <Toolbar>
+      <ListFrame
+        search={<>
           <div className="row" style={{ gap: 4 }}>
             <Button size="sm" aria-label="‹" disabled={allDates} onClick={() => setPeriod(shiftPeriod(period, -1))}><Icon name={prev} size={16} /></Button>
             <span className="chip info pay-period">{allDates ? t('payAllDates') : periodLabel}</span>
             <Button size="sm" aria-label="›" disabled={allDates || period.to >= today()} onClick={() => setPeriod(shiftPeriod(period, 1))}><Icon name={next} size={16} /></Button>
           </div>
-          <SearchBox value={q} onValue={setQ} placeholder={`${t('paySearch')}  (Ctrl+F)`} width={300} inputRef={searchRef} />
-          <span className="grow" />
-          {(list.isFetching || exporting) && <Spinner size={16} />}
-          <span className="muted small">{number(total)} {t('results')}</span>
-        </Toolbar>
+          <ListSearchBox search={search} placeholder={t('paySearch')} width={300} />
+        </>}
+        chips={chips}
+        fetching={list.isFetching}
+        total={total}
+        exporter={exporter}
+        source={source}
+        above={<>
         {!allDates && <div className="pay-stats">
           {stat(t('payIqdTotal'), money(cur('IQD')?.total ?? 0, 'IQD'), `${number(cur('IQD')?.count ?? 0)} ${word(cur('IQD')?.count ?? 0)}`, 'var(--c-green)')}
           {stat(t('payUsdTotal'), money(cur('USD')?.total ?? 0, 'USD'), `${number(cur('USD')?.count ?? 0)} ${word(cur('USD')?.count ?? 0)}`, 'var(--accent)')}
           {stat(t('payReceipts'), number(receiptsCount), `${number(tot?.by_payer.engineer ?? 0)} ${t('payEngineersWord')} · ${number(tot?.by_payer.bureau ?? 0)} ${t('payBureausWord')}`, 'var(--text)')}
           {stat(t('payVoided'), number(tot?.voided.count ?? 0), t('payNotCounted'), 'var(--c-red)')}
         </div>}
-        <DataTable
-          fixed
-          label={t('payments')}
-          columns={columns}
-          rows={rows}
-          rowKey={(p) => p.id}
-          selected={selected}
-          onSelect={(p) => setSelected(p.id)}
-          onOpen={(p) => payments.receipt(p)}
-          onContextMenu={rowMenu}
-          sort={sort}
-          onSort={setSort}
-          dim={(p) => p.voided}
-          loading={list.isLoading}
-          empty={t('payNoPayments')}
-        />
-        <Pager page={page} lastPage={list.data?.meta.last_page ?? 1} perPage={PER_PAGE} total={total} onPage={setPage} />
-      </div>
+        </>}
+        grid={grid}
+        pager={{ page, lastPage, perPage: PER_PAGE, onPage: setPage }}
+        table={{
+          label: t('payments'), rows, rowKey: (p) => p.id, selected, onSelect: (p) => setSelected(p.id), onOpen: (p) => payments.receipt(p),
+          onContextMenu: rowMenu, sort, onSort: setSort, dim: (p) => p.voided, loading: list.isLoading, empty: t('payNoPayments'),
+        }}
+      />
 
       {showPreview && (
         <Pane width={270} side="end">

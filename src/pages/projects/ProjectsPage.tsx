@@ -1,8 +1,8 @@
 import { copyText } from '../../lib/clipboard';
 import { useReportViewer } from '../reports/ReportViewer';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError, api, type Page, type Query } from '../../lib/api';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ApiError, api, type Query } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { usePayments } from '../payments/PaymentDialog';
@@ -12,12 +12,16 @@ import type { BureauRef, ProjectRow } from '../../lib/types';
 import { useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
-import { Button, Chip, SearchBox, SelectField, Spinner } from '../../ui/controls';
+import { Button, Chip, SelectField } from '../../ui/controls';
 import { LookupPicker } from '../../ui/LookupPicker';
 import { BureauSearch } from '../../ui/SearchBoxes';
-import { DataTable, type Column } from '../../ui/DataTable';
+import { useGrid, type Column } from '../../ui/DataTable';
+import { describeFilters, ExportRibbonGroup, ListFrame, ListSearchBox, useListRows, useListSelection, type ListChip } from '../../ui/ListFrame';
+import { useGridExport } from '../../ui/gridExport';
+import { useListSearch } from '../../lib/listSearch';
+import { Highlight } from '../../ui/Highlight';
 import { Icon } from '../../ui/Icon';
-import { NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
+import { NavItem, Pane, PaneTitle } from '../../ui/layout';
 import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { useBureauDialog } from '../bureaus/BureauDialog';
 import { useProjectDialog, type ProjectSection } from './ProjectDialog';
@@ -39,12 +43,11 @@ export function TaxChip({ p }: { p: { tax: string | null; paid: string; remainin
 
 export function ProjectsPage() {
   const payments = usePayments();
-  const { t, number } = useI18n();
+  const { t, number, lang } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
   const openProject = useProjectDialog();
   const openBureau = useBureauDialog();
-  const searchRef = useRef<HTMLInputElement>(null);
   const { pageSize: PER_PAGE } = useSettings();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -52,22 +55,17 @@ export function ProjectsPage() {
   const report = useReportViewer();
   useDocument(t('supervisionProjects'), 'project');
 
-  const [q, setQ] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
+  const search = useListSearch();
+  const debouncedQ = search.text;
   const [view, setView] = useState<View>('all');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [sort, setSort] = useState('-start_date');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<number | null>(null);
   const [showFilters, setShowFilters] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
   const [deleting, setDeleting] = useState<ProjectRow | null>(null);
   const [docsFor, setDocsFor] = useState<ProjectRow | null>(null);
 
-  useEffect(() => {
-    const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
-    return () => clearTimeout(id);
-  }, [q]);
   useEffect(() => setPage(1), [debouncedQ, view, filters, sort]);
 
   const query: Query = useMemo(() => ({
@@ -80,26 +78,30 @@ export function ProjectsPage() {
     'filter[bureau_id]': filters.bureau?.id,
   }), [debouncedQ, sort, view, filters]);
 
-  const list = useQuery({
-    queryKey: ['projects', query, page],
-    queryFn: () => api.get<Page<ProjectRow>>('/projects', { ...query, page, per_page: PER_PAGE }),
-    placeholderData: keepPreviousData,
-  });
-  const rows = list.data?.data ?? [];
-  const total = list.data?.meta.total ?? 0;
-  const chosen = rows.find((r) => r.id === selected) ?? null;
-  useEffect(() => {
-    if (rows.length > 0 && !rows.some((r) => r.id === selected)) setSelected(rows[0].id);
-  }, [rows, selected]);
-
   const money = (v: string | null, c: string) => (v === null ? '—' : `${number(Number(v))} ${c}`);
-  const columns: Column<ProjectRow>[] = [
-    { key: 'name', label: t('projectName'), width: '33%', sort: 'name', render: (p) => <span className="row"><span className="project-ico"><Icon name="project" size={14} /></span>{p.name}</span> },
-    { key: 'bureau', label: t('bureau'), width: '24%', render: (p) => p.bureau && <span><span className="muted ltr">{p.bureau.keu_id}</span> · {p.bureau.name}</span> },
-    { key: 'start', label: t('startDate'), width: '13%', sort: 'start_date', ltr: true, render: (p) => p.start_date },
-    { key: 'tax', label: t('supervisionTax'), width: '16%', ltr: true, bold: true, render: (p) => money(p.tax, p.currency) },
-    { key: 'state', label: t('taxState'), width: '14%', render: (p) => <TaxChip p={p} /> },
+  const taxText = (p: ProjectRow) => (p.tax === null || Number(p.tax) === 0 ? t('noTax') : Number(p.remaining) <= 0 ? t('taxPaid') : Number(p.paid) > 0 ? t('taxPartly') : t('taxUnpaid'));
+  const iqd = (v: (p: ProjectRow) => string | null) => (p: ProjectRow) => (p.currency === 'IQD' ? Number(v(p) ?? 0) : 0);
+  const allColumns: Column<ProjectRow>[] = [
+    { key: 'name', label: t('projectName'), width: '30%', sort: 'name', text: (p) => p.name, render: (p) => <span className="row"><span className="project-ico"><Icon name="project" size={14} /></span><Highlight text={p.name} q={search.text} /></span> },
+    { key: 'bureau', label: t('bureau'), width: '22%', text: (p) => (p.bureau ? `${p.bureau.keu_id} · ${p.bureau.name}` : ''), render: (p) => p.bureau && <span><span className="muted ltr">{p.bureau.keu_id}</span> · {p.bureau.name}</span> },
+    { key: 'owner', label: t('projectOwner'), width: '16%', hidden: true, text: (p) => p.owner_name, render: (p) => <Highlight text={p.owner_name} q={search.text} /> },
+    { key: 'type', label: t('type'), width: '11%', hidden: true, text: (p) => lookups.label('project-types', p.type_id), render: (p) => lookups.label('project-types', p.type_id) },
+    { key: 'status', label: t('status'), width: '10%', hidden: true, text: (p) => lookups.label('project-statuses', p.status_id), render: (p) => lookups.label('project-statuses', p.status_id) },
+    { key: 'location', label: t('location'), width: '14%', hidden: true, text: (p) => p.location ?? '', render: (p) => p.location ?? '' },
+    { key: 'start', label: t('startDate'), width: '11%', sort: 'start_date', ltr: true, text: (p) => p.start_date ?? '', render: (p) => p.start_date },
+    { key: 'startYear', label: t('startYear'), width: '8%', ltr: true, hidden: true, text: (p) => p.start_date?.slice(0, 4) ?? '', render: (p) => p.start_date?.slice(0, 4) ?? '' },
+    { key: 'end', label: t('endDate'), width: '11%', ltr: true, hidden: true, text: (p) => p.end_date ?? '', render: (p) => p.end_date ?? '' },
+    { key: 'tax', label: t('supervisionTax'), width: '14%', ltr: true, bold: true, groupable: false, text: (p) => money(p.tax, p.currency), render: (p) => money(p.tax, p.currency) },
+    { key: 'taxIqd', label: `${t('supervisionTax')} IQD`, width: '12%', ltr: true, hidden: true, groupable: false, text: (p) => iqd((x) => x.tax)(p) || null, sum: iqd((x) => x.tax), render: (p) => (iqd((x) => x.tax)(p) ? number(iqd((x) => x.tax)(p)) : '') },
+    { key: 'paidIqd', label: `${t('paidAmount')} IQD`, width: '12%', ltr: true, hidden: true, groupable: false, text: (p) => iqd((x) => x.paid)(p) || null, sum: iqd((x) => x.paid), render: (p) => (iqd((x) => x.paid)(p) ? <span className="c-green">{number(iqd((x) => x.paid)(p))}</span> : '') },
+    { key: 'remainingIqd', label: `${t('remaining')} IQD`, width: '12%', ltr: true, hidden: true, groupable: false, text: (p) => iqd((x) => x.remaining)(p) || null, sum: iqd((x) => x.remaining), render: (p) => (iqd((x) => x.remaining)(p) ? <b>{number(iqd((x) => x.remaining)(p))}</b> : '') },
+    { key: 'staff', label: t('rbStaff'), width: '7%', ltr: true, hidden: true, text: (p) => p.staff_count, sum: (p) => p.staff_count, render: (p) => number(p.staff_count) },
+    { key: 'state', label: t('taxState'), width: '13%', text: taxText, render: (p) => <TaxChip p={p} /> },
   ];
+  const grid = useGrid('projects', allColumns);
+  const { list, rows, total, lastPage, loadAll } = useListRows({ queryKey: 'projects', path: '/projects', query, page, perPage: PER_PAGE, grid });
+  const { selected, setSelected, chosen } = useListSelection(rows, (p) => p.id, null);
+  const exporter = useGridExport<ProjectRow>();
 
   const openRow = (p: ProjectRow, section?: ProjectSection) => openProject(p.id, section);
 
@@ -125,7 +127,8 @@ export function ProjectsPage() {
   useShortcut(keys.ctrl('n'), () => openProject('new'), can('supervision.edit'));
   useShortcut(keys.plain('F5'), () => void list.refetch());
   useShortcut(keys.plain('F2'), () => chosen && openRow(chosen), !!chosen);
-  useShortcut(keys.ctrl('f'), () => { searchRef.current?.focus(); searchRef.current?.select(); });
+  useShortcut(keys.ctrl('f'), search.focus);
+  useShortcut(keys.ctrl('p'), () => exporter.print(source()));
   useShortcut(keys.plain('Delete'), () => chosen && setDeleting(chosen), can('supervision.edit') && !!chosen);
 
   const remove = async () => {
@@ -141,12 +144,20 @@ export function ProjectsPage() {
   };
 
   const filterCount = [filters.type, filters.status, filters.year, filters.bureau].filter(Boolean).length;
-  const chips = ([
+  const chips: ListChip[] = ([
     filters.bureau && ['bureau', `${t('bureau')}: ${filters.bureau.name}`],
     filters.year && ['year', `${t('startYear')}: ${filters.year}`],
     filters.type && ['type', `${t('type')}: ${lookups.label('project-types', Number(filters.type))}`],
     filters.status && ['status', `${t('status')}: ${lookups.label('project-statuses', Number(filters.status))}`],
-  ].filter(Boolean)) as [keyof Filters, string][];
+  ].filter(Boolean) as [keyof Filters, string][]).map(([key, text]) => ({ key, text, onClear: () => setFilters({ ...filters, [key]: key === 'bureau' ? null : '' }) }));
+  const viewLabel: Record<View, string> = { all: t('all'), unpaid: t('taxUnpaid'), partly_paid: t('taxPartly'), paid: t('taxPaid'), none: t('noTax') };
+  /** Every project of the list as filtered now, for Excel and PDF. */
+  const source = () => ({
+    title: `${t('supervisionProjects')} · ${viewLabel[view]}`,
+    fileName: lang === 'en' ? 'projects' : 'پرۆژەکان',
+    subtitle: describeFilters(t('search'), search.text, chips),
+    grid, total, rows: loadAll,
+  });
   const years = Array.from({ length: 10 }, (_, i) => THIS_YEAR - i);
 
   return (
@@ -171,6 +182,7 @@ export function ProjectsPage() {
         <RibbonGroup label={t('data')}>
           <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => void list.refetch()} shortcut="F5" />
         </RibbonGroup>
+        <ExportRibbonGroup exporter={exporter} source={source} total={total} />
         <RibbonGroup label={t('view')}>
           <RibbonColumn>
             <RibbonSmall icon="filter" tone="blue" label={t('rbFilters')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
@@ -203,34 +215,20 @@ export function ProjectsPage() {
         </Pane>
       )}
 
-      <div className="col grow">
-        <Toolbar>
-          <SearchBox value={q} onValue={setQ} placeholder={`${t('searchProjects')}  (Ctrl+F)`} width={340} inputRef={searchRef} />
-          {chips.map(([key, text]) => (
-            <button key={key} type="button" className="chip info" onClick={() => setFilters({ ...filters, [key]: key === 'bureau' ? null : '' })} aria-label={`${t('clear')} ${text}`}>
-              {text} <Icon name="x" size={11} />
-            </button>
-          ))}
-          <span className="grow" />
-          {list.isFetching && <Spinner size={16} />}
-          <span className="muted small">{number(total)} {t('results')}</span>
-        </Toolbar>
-        <DataTable
-          label={t('supervisionProjects')}
-          columns={columns}
-          rows={rows}
-          rowKey={(p) => p.id}
-          selected={selected}
-          onSelect={(p) => setSelected(p.id)}
-          onOpen={(p) => openRow(p)}
-          onContextMenu={rowMenu}
-          sort={sort}
-          onSort={setSort}
-          loading={list.isLoading}
-          empty={t('noResults')}
-        />
-        <Pager page={page} lastPage={list.data?.meta.last_page ?? 1} perPage={PER_PAGE} total={total} onPage={setPage} />
-      </div>
+      <ListFrame
+        search={<ListSearchBox search={search} placeholder={t('searchProjects')} width={340} />}
+        chips={chips}
+        fetching={list.isFetching}
+        total={total}
+        exporter={exporter}
+        source={source}
+        grid={grid}
+        pager={{ page, lastPage, perPage: PER_PAGE, onPage: setPage }}
+        table={{
+          label: t('supervisionProjects'), rows, rowKey: (p) => p.id, selected, onSelect: (p) => setSelected(p.id), onOpen: (p) => openRow(p),
+          onContextMenu: rowMenu, sort, onSort: setSort, loading: list.isLoading, empty: t('noResults'),
+        }}
+      />
 
       {showPreview && (
         <Pane width={300} side="end">

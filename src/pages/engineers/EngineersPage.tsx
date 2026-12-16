@@ -2,8 +2,8 @@ import { useListFilter } from '../../lib/listFilter';
 import { useConnection } from '../../lib/connection';
 import { copyText } from '../../lib/clipboard';
 import { useReportViewer } from '../reports/ReportViewer';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError, api, type Page, type Query, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
@@ -18,24 +18,21 @@ import { useSettings } from '../../lib/settings';
 import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
-import { Button, Chip, SearchBox, Segmented, Spinner } from '../../ui/controls';
+import { Button, Chip, Segmented } from '../../ui/controls';
 import { LookupPicker } from '../../ui/LookupPicker';
-import { DataTable, useGrid, type Column } from '../../ui/DataTable';
+import { useGrid, type Column } from '../../ui/DataTable';
+import { describeFilters, ExportRibbonGroup, ListFrame, ListSearchBox, useListRows, useListSelection, type ListChip, type ScopeDef } from '../../ui/ListFrame';
+import { useListSearch } from '../../lib/listSearch';
 import { useGridExport } from '../../ui/gridExport';
-import { Icon } from '../../ui/Icon';
-import { Avatar, NavItem, Pager, Pane, PaneTitle, Toolbar } from '../../ui/layout';
+import { Avatar, NavItem, Pane, PaneTitle } from '../../ui/layout';
 import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { Highlight } from '../../ui/Highlight';
 import { FileManagerDialog } from '../documents/FileManager';
-import { SEARCH_SCOPES, exactKeu, searchParams, type SearchScope } from '../../lib/search';
+import { SEARCH_SCOPES, type SearchScope } from '../../lib/search';
 
 type View = 'all' | 'living' | 'deceased' | 'blacklisted';
 type Filters = { branch: string; field: string; rank: string; gender: string };
 const NO_FILTERS: Filters = { branch: '', field: '', rank: '', gender: '' };
-const SCOPE_KEY = 'keu.engineerSearchScope';
-const SCOPE_LABEL = { all: 'searchInAll', keu: 'searchInKeu', name: 'searchInName', phone: 'searchInPhone', id: 'searchInId' } as const;
-const SCOPE_PLACEHOLDER = { all: 'searchEngineers', keu: 'searchPhKeu', name: 'searchPhName', phone: 'searchPhPhone', id: 'searchPhId' } as const;
-const SCOPE_ICON = { all: 'search', keu: 'idcard', name: 'user', phone: 'phone', id: 'shield' } as const;
 
 export function EngineersPage() {
   const payments = usePayments();
@@ -48,7 +45,6 @@ export function EngineersPage() {
   const lookups = useLookups();
   const { open } = useDocs();
   const openEngineer = useEngineerDialog();
-  const searchRef = useRef<HTMLInputElement>(null);
   const { pageSize: PER_PAGE } = useSettings();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -56,29 +52,28 @@ export function EngineersPage() {
   const report = useReportViewer();
   useDocument(t('engineers'), 'users');
 
-  const [q, setQ] = useState('');
-  const [debouncedQ, setDebouncedQ] = useState('');
-  const [scope, setScopeState] = useState<SearchScope>(() => (SEARCH_SCOPES as string[]).includes(localStorage.getItem(SCOPE_KEY) ?? '') ? localStorage.getItem(SCOPE_KEY) as SearchScope : 'all');
-  const setScope = (s: SearchScope) => { setScopeState(s); localStorage.setItem(SCOPE_KEY, s); searchRef.current?.focus(); };
+  const search = useListSearch<SearchScope>({ storageKey: 'keu.engineerSearchScope', scopes: SEARCH_SCOPES, number: 'keu', phone: 'phone' });
+  const scopes: Record<SearchScope, ScopeDef> = {
+    all: { label: t('searchInAll'), placeholder: t('searchEngineers'), icon: 'search' },
+    keu: { label: t('searchInKeu'), placeholder: t('searchPhKeu'), icon: 'idcard' },
+    name: { label: t('searchInName'), placeholder: t('searchPhName'), icon: 'user' },
+    phone: { label: t('searchInPhone'), placeholder: t('searchPhPhone'), icon: 'phone' },
+    id: { label: t('searchInId'), placeholder: t('searchPhId'), icon: 'shield' },
+  };
   const [view, setView] = useState<View>('living');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   // From the dashboard: a chart bar opens the list filtered (living engineers, no search).
-  useListFilter('engineers', (f) => { setQ(''); setView('living'); setFilters({ ...NO_FILTERS, ...f }); setShowFilters(true); });
+  useListFilter('engineers', (f) => { search.setQ(''); setView('living'); setFilters({ ...NO_FILTERS, ...f }); setShowFilters(true); });
   const [sort, setSort] = useState('-keu_id');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<number | null>(null);
   const [showFilters, setShowFilters] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
   const [deleting, setDeleting] = useState<EngineerRow | null>(null);
 
-  useEffect(() => {
-    const id = setTimeout(() => setDebouncedQ(q.trim()), 300);
-    return () => clearTimeout(id);
-  }, [q]);
-  useEffect(() => setPage(1), [debouncedQ, scope, view, filters, sort]);
+  useEffect(() => setPage(1), [search.text, search.scope, view, filters, sort]);
 
   const query: Query = useMemo(() => ({
-    ...searchParams(debouncedQ, scope),
+    ...search.params,
     sort,
     deceased: view === 'living' ? false : view === 'deceased' ? true : undefined,
     'filter[blacklisted]': view === 'blacklisted' ? 1 : undefined,
@@ -86,33 +81,7 @@ export function EngineersPage() {
     'filter[field_id]': filters.field,
     'filter[rank_id]': filters.rank,
     'filter[gender]': filters.gender,
-  }), [debouncedQ, scope, sort, view, filters]);
-
-  // Grouped: the whole filtered list in one request (as Excel does), otherwise one page.
-  const [grouped, setGrouped] = useState(false);
-  const list = useQuery({
-    queryKey: ['engineers', query, grouped ? 'all' : page],
-    queryFn: async (): Promise<Page<EngineerRow>> => {
-      if (!grouped) return api.get<Page<EngineerRow>>('/engineers', { ...query, page, per_page: PER_PAGE });
-      const r = await api.get<{ data: EngineerRow[]; meta: { total: number } }>('/engineers/export', query);
-      return { data: r.data, meta: { page: 1, per_page: r.data.length, total: r.meta.total, last_page: 1 } } as Page<EngineerRow>;
-    },
-    placeholderData: keepPreviousData,
-  });
-  const rows = list.data?.data ?? [];
-  const total = list.data?.meta.total ?? 0;
-  const current = rows.find((r) => r.id === selected) ?? null;
-
-  // An exact KEU number comes first (the server puts it there): mark it and select it.
-  const exact = exactKeu(debouncedQ, scope);
-  const exactRow = exact !== null && rows[0]?.keu_id === exact && page === 1 ? rows[0] : null;
-  useEffect(() => {
-    if (exactRow) setSelected(exactRow.id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exactRow?.id]);
-  useEffect(() => {
-    if (rows.length > 0 && !rows.some((r) => r.id === selected)) setSelected(rows[0].id);
-  }, [rows, selected]);
+  }), [search.text, search.scope, sort, view, filters]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const status = (e: EngineerRow) =>
     e.deceased ? <Chip tone="mute">{t('deceased')}</Chip> : e.blacklisted ? <Chip tone="bad">{t('blacklisted')}</Chip> : <Chip tone="ok">{t('active')}</Chip>;
@@ -120,18 +89,25 @@ export function EngineersPage() {
   const statusText = (e: EngineerRow) => (e.deceased ? t('deceased') : e.blacklisted ? t('blacklisted') : t('active'));
   const allColumns: Column<EngineerRow>[] = [
     { key: 'keu', label: t('keuId'), width: '9%', sort: 'keu_id', bold: true, text: (e) => e.keu_id, render: (e) => e.keu_id },
-    { key: 'name', label: t('fullName'), width: '27%', sort: 'full_name', text: (e) => e.full_name, render: (e) => <span className="row"><Avatar name={e.full_name} size={26} /><span><Highlight text={e.full_name} q={scope === 'all' || scope === 'name' ? debouncedQ : ''} />{e === exactRow && <span className="exact-tag">{t('searchExactKeu')}</span>}</span></span> },
+    { key: 'name', label: t('fullName'), width: '27%', sort: 'full_name', text: (e) => e.full_name, render: (e) => <span className="row"><Avatar name={e.full_name} size={26} /><span><Highlight text={e.full_name} q={search.hl(['all', 'name'])} />{e === exactRow && <span className="exact-tag">{t('searchExactKeu')}</span>}</span></span> },
     { key: 'rank', label: t('rank'), width: '14%', groupable: true, text: (e) => lookups.label('engineer-ranks', e.rank_id), render: (e) => lookups.label('engineer-ranks', e.rank_id) },
     { key: 'branch', label: t('branch'), width: '11%', groupable: true, text: (e) => lookups.label('branches', e.branch_id), render: (e) => lookups.label('branches', e.branch_id) },
     { key: 'field', label: t('field'), width: '14%', groupable: true, text: (e) => lookups.label('fields', e.field_id), render: (e) => lookups.label('fields', e.field_id) },
     { key: 'subField', label: t('subField'), width: '12%', groupable: true, hidden: true, text: (e) => lookups.label('fields', e.sub_field_id), render: (e) => lookups.label('fields', e.sub_field_id) },
     { key: 'gender', label: t('gender'), width: '8%', groupable: true, hidden: true, text: (e) => (e.gender === 1 ? t('male') : e.gender === 2 ? t('female') : ''), render: (e) => (e.gender === 1 ? t('male') : e.gender === 2 ? t('female') : '') },
-    { key: 'phone', label: t('phone'), width: '13%', ltr: true, text: (e) => e.phone ?? '', render: (e) => <Highlight text={e.phone} q={scope === 'all' || scope === 'phone' ? debouncedQ.replace(/\s+/g, '') : ''} /> },
+    { key: 'phone', label: t('phone'), width: '13%', ltr: true, text: (e) => e.phone ?? '', render: (e) => <Highlight text={e.phone} q={search.hl(['all', 'phone']).replace(/\s+/g, '')} /> },
     { key: 'status', label: t('status'), width: '12%', groupable: true, text: statusText, render: status },
   ];
   const grid = useGrid('engineers', allColumns);
-  useEffect(() => setGrouped(grid.grouped), [grid.grouped]);
-  const columns = grid.columns;
+  // Grouped: the whole filtered list in one request (as Excel does), otherwise one page.
+  const { list, rows, total, lastPage, loadAll } = useListRows({
+    queryKey: 'engineers', path: '/engineers', query, page, perPage: PER_PAGE, grid,
+    all: async (q) => (await api.get<{ data: EngineerRow[] }>('/engineers/export', q)).data,
+  });
+  // An exact KEU number comes first (the server puts it there): mark it and select it.
+  const exact = search.exact;
+  const exactRow = exact !== null && rows[0]?.keu_id === exact && page === 1 ? rows[0] : null;
+  const { selected, setSelected, chosen: current } = useListSelection(rows, (e) => e.id, exactRow);
 
   const openRow = (e: EngineerRow) => openEngineer(e.id);
   const chosen = current;
@@ -142,10 +118,8 @@ export function EngineersPage() {
   const source = () => ({
     title: `${t('engineers')} · ${viewLabel[view]}`,
     fileName: lang === 'en' ? 'engineers' : 'ئەندازیاران',
-    subtitle: [debouncedQ && `${t('search')}: ${debouncedQ}`, ...chips.map((c) => c.text)].filter(Boolean).join(' · '),
-    grid,
-    total,
-    rows: async () => (grid.grouped ? rows : (await api.get<{ data: EngineerRow[] }>('/engineers/export', query)).data),
+    subtitle: describeFilters(t('search'), search.text, chips),
+    grid, total, rows: loadAll,
   });
 
   const remove = async () => {
@@ -181,7 +155,7 @@ export function EngineersPage() {
   useShortcut(keys.ctrl('n'), () => openEngineer('new'), can('engineers.create'));
   useShortcut(keys.plain('F5'), () => void list.refetch());
   useShortcut(keys.plain('F2'), () => chosen && openRow(chosen), !!chosen);
-  useShortcut(keys.ctrl('f'), () => { searchRef.current?.focus(); searchRef.current?.select(); });
+  useShortcut(keys.ctrl('f'), search.focus);
   useShortcut(keys.ctrl('p'), () => exporter.print(source()));
   useShortcut(keys.plain('Delete'), () => chosen && setDeleting(chosen), can('engineers.delete') && !!chosen);
   useShortcut((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString() && (document.activeElement?.tagName === 'TABLE'), () => {
@@ -189,12 +163,12 @@ export function EngineersPage() {
   });
 
   const filterCount = Object.values(filters).filter(Boolean).length;
-  const chips: { key: keyof Filters; text: string }[] = [
+  const chips: ListChip[] = ([
     filters.branch && { key: 'branch' as const, text: `${t('branch')}: ${lookups.label('branches', Number(filters.branch))}` },
     filters.field && { key: 'field' as const, text: `${t('field')}: ${lookups.label('fields', Number(filters.field))}` },
     filters.rank && { key: 'rank' as const, text: `${t('rank')}: ${lookups.label('engineer-ranks', Number(filters.rank))}` },
     filters.gender && { key: 'gender' as const, text: `${t('gender')}: ${filters.gender === '1' ? t('male') : t('female')}` },
-  ].filter(Boolean) as { key: keyof Filters; text: string }[];
+  ].filter(Boolean) as { key: keyof Filters; text: string }[]).map((c) => ({ ...c, onClear: () => setFilters({ ...filters, [c.key]: '' }) }));
 
   return (
     <>
@@ -217,11 +191,7 @@ export function EngineersPage() {
         <RibbonGroup label={t('data')}>
           <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => void list.refetch()} shortcut="F5" />
         </RibbonGroup>
-        <RibbonGroup label={t('exportGroup')}>
-          <RibbonButton icon="excel" tone="green" label={exporter.busy === 'excel' ? t('loading') : t('rbExcel')} onClick={() => exporter.excel(source())} disabled={!!exporter.busy || total === 0} />
-          <RibbonButton icon="pdf" tone="red" label={exporter.busy === 'pdf' ? t('loading') : t('rbPdf')} onClick={() => exporter.pdf(source())} disabled={!!exporter.busy || total === 0} />
-          <RibbonButton icon="print" tone="blue" label={t('rbPrintList')} onClick={() => exporter.print(source())} disabled={!!exporter.busy || total === 0} shortcut="Ctrl+P" />
-        </RibbonGroup>
+        <ExportRibbonGroup exporter={exporter} source={source} total={total} />
         <RibbonGroup label={t('view')}>
           <RibbonColumn>
             <RibbonSmall icon="filter" tone="blue" label={t('rbFilters')} pressed={showFilters} onClick={() => setShowFilters(!showFilters)} />
@@ -263,49 +233,21 @@ export function EngineersPage() {
         </Pane>
       )}
 
-      <div className="col grow">
-        <Toolbar>
-          <SearchBox value={q} onValue={setQ} placeholder={`${t(SCOPE_PLACEHOLDER[scope])}  (Ctrl+F)`} width={380} inputRef={searchRef}
-            onEnter={() => { if (exactRow) openRow(exactRow); }}
-            scope={{ label: t(SCOPE_LABEL[scope]), title: t('searchScopeTip'), onOpen: (b) => {
-              const r = b.getBoundingClientRect();
-              const rtl = document.documentElement.dir === 'rtl';
-              menu.open({ x: rtl ? r.right : r.left, y: r.bottom + 4, head: t('searchIn'), items: SEARCH_SCOPES.map((s) => ({
-                label: <span className="row" style={{ gap: 8 }}>{t(SCOPE_LABEL[s])}{s === scope && <Icon name="check" size={13} />}</span>,
-                icon: SCOPE_ICON[s], tone: 'blue' as const, onSelect: () => setScope(s),
-              })) });
-            } }} />
-          {chips.map((c) => (
-            <button key={c.key} type="button" className="chip info" onClick={() => setFilters({ ...filters, [c.key]: '' })} aria-label={`${t('clear')} ${c.text}`}>
-              {c.text} <Icon name="x" size={11} />
-            </button>
-          ))}
-          <span className="grow" />
-          {list.isFetching && <Spinner size={16} />}
-          <span className="muted small">{number(total)} {t('results')}</span>
-          <Button size="sm" icon="excel" onClick={() => exporter.excel(source())} busy={exporter.busy === 'excel'} disabled={total === 0}>Excel</Button>
-          <Button size="sm" icon="pdf" onClick={() => exporter.pdf(source())} busy={exporter.busy === 'pdf'} disabled={total === 0}>PDF</Button>
-        </Toolbar>
-        <DataTable
-          label={t('engineers')}
-          grid={grid}
-          total={total}
-          columns={columns}
-          rows={rows}
-          rowKey={(e) => e.id}
-          selected={selected}
-          onSelect={(e) => setSelected(e.id)}
-          onOpen={openRow}
-          rowClass={(e) => (e === exactRow ? 'exact' : undefined)}
-          onContextMenu={rowMenu}
-          sort={sort}
-          onSort={setSort}
-          loading={list.isLoading}
-          dim={(e) => e.deceased}
-          empty={t('noResults')}
-        />
-        {!grid.grouped && <Pager page={page} lastPage={list.data?.meta.last_page ?? 1} perPage={PER_PAGE} total={total} onPage={setPage} />}
-      </div>
+      <ListFrame
+        search={<ListSearchBox search={search} scopes={scopes} tip={t('searchScopeTip')} onEnter={() => { if (exactRow) openRow(exactRow); }} />}
+        chips={chips}
+        fetching={list.isFetching}
+        total={total}
+        exporter={exporter}
+        source={source}
+        grid={grid}
+        pager={{ page, lastPage, perPage: PER_PAGE, onPage: setPage }}
+        table={{
+          label: t('engineers'), rows, rowKey: (e) => e.id, selected, onSelect: (e) => setSelected(e.id), onOpen: openRow,
+          rowClass: (e) => (e === exactRow ? 'exact' : undefined), onContextMenu: rowMenu, sort, onSort: setSort,
+          loading: list.isLoading, dim: (e) => e.deceased, empty: t('noResults'),
+        }}
+      />
 
       {showPreview && (
         <Pane width={300} side="end">
@@ -316,7 +258,6 @@ export function EngineersPage() {
       {docsFor && <FileManagerDialog owner={{ owner: 'engineer', id: docsFor.id, name: docsFor.full_name, no: docsFor.keu_id }} onClose={() => setDocsFor(null)} />}
       {history && <BureauHistoryDialog engineerId={history.id} engineer={history} onClose={() => setHistory(null)} />}
       <Menu state={menu.state} onClose={menu.close} />
-      {exporter.element}
       {deleting && (
         <MessageBox kind="warning" title={t('deleteEngineer')} onClose={() => setDeleting(null)}
           buttons={[{ label: t('delete'), onClick: remove, primary: true }, { label: t('cancel'), onClick: () => setDeleting(null), focus: true }]}>
