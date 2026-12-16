@@ -28,6 +28,7 @@ import { Avatar, NavItem, Pane, PaneTitle } from '../../ui/layout';
 import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { Highlight } from '../../ui/Highlight';
 import { FileManagerDialog } from '../documents/FileManager';
+import { ImportFolderDialog } from '../documents/ImportFolder';
 import { SEARCH_SCOPES, type SearchScope } from '../../lib/search';
 
 type View = 'all' | 'living' | 'deceased' | 'blacklisted';
@@ -40,6 +41,7 @@ export function EngineersPage() {
   const fees = useFees();
   const [history, setHistory] = useState<EngineerRow | null>(null);
   const [docsFor, setDocsFor] = useState<EngineerRow | null>(null);
+  const [importing, setImporting] = useState(false);
   const { t, number, lang } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
@@ -190,6 +192,7 @@ export function EngineersPage() {
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
           <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => void list.refetch()} shortcut="F5" />
+          <RibbonButton icon="upload" label={t('rbImport')} onClick={() => setImporting(true)} disabled={!can('documents.engineers.upload')} />
         </RibbonGroup>
         <ExportRibbonGroup exporter={exporter} source={source} total={total} />
         <RibbonGroup label={t('view')}>
@@ -256,6 +259,7 @@ export function EngineersPage() {
       )}
 
       {docsFor && <FileManagerDialog owner={{ owner: 'engineer', id: docsFor.id, name: docsFor.full_name, no: docsFor.keu_id }} onClose={() => setDocsFor(null)} />}
+      {importing && <ImportFolderDialog owner="engineer" onClose={() => setImporting(false)} />}
       {history && <BureauHistoryDialog engineerId={history.id} engineer={history} onClose={() => setHistory(null)} />}
       <Menu state={menu.state} onClose={menu.close} />
       {deleting && (

@@ -853,3 +853,28 @@ mark.rp-hit.on { background: #f59e0b; color: #fff; }
 .wsize { margin-inline-end: 6px; }
 .wsize-btn { width: 22px; height: 22px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); font: inherit; font-weight: 700; line-height: 1; cursor: pointer; color: var(--text); }
 .wsize-btn:disabled { opacity: .35; cursor: default; }
+
+/* Import old files */
+.im-pick { display: grid; grid-template-columns: 1fr 300px; gap: 18px; height: 100%; min-height: 0; }
+.im-drop { border: 2px dashed var(--line); border-radius: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; background: var(--bg-2, #fafbfc); }
+.im-drop b { font-size: 16px; }
+.im-tree { margin: 4px 0 8px; padding: 10px 14px; background: #fff; border: 1px solid var(--line-2); border-radius: 8px; font: 12.5px/1.6 Consolas, ui-monospace, monospace; text-align: start; color: var(--ink-2, #444); }
+.im-opts { display: flex; flex-direction: column; gap: 10px; }
+.im-note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; background: #eef5fd; font-size: 12.5px; line-height: 1.5; }
+.im-root { gap: 8px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg-2, #fafbfc); }
+.im-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.im-stats > * { border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; }
+.im-progress { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; }
+.fm-bar.big { height: 9px; border-radius: 5px; }
+.im-table { display: flex; flex: 1 1 auto; min-height: 120px; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+.dialog.im-dialog > .dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dialog.im-dialog > .dialog-body > * { flex: 1 1 auto; min-height: 0; }
+/* Folder check bar, Deleted list, folder summary */
+.fm-notice { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 8px 12px; border-radius: 8px; background: #eef5fd; border: 1px solid #d4e5f8; font-size: 13px; }
+.fm-notice.warn { background: #fdf2f1; border-color: #f4d6d3; margin: 0; }
+.cs-tile { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 14px; background: #fff; font: inherit; color: inherit; text-align: start; cursor: pointer; min-width: 0; }
+.cs-tile:hover { border-color: #bcd6f3; background: #f8fbff; }
+.cs-tile.on { border-color: #4a8fe0; background: #eef5fe; box-shadow: inset 0 0 0 1px #4a8fe0; }
+.cs-tile:focus-visible { outline: 2px solid #4a8fe0; outline-offset: 2px; }
+.cs-type { height: 30px; padding: 2px 8px; font-size: 13px; width: 100%; }
+.fm-table tr.dim td { opacity: .5; }

@@ -75,7 +75,7 @@ async function sendFile(o: { owner: Owner; id: number }, file: UploadFile): Prom
   });
   const body = new Uint8Array(await file.data.arrayBuffer());
   const put = await httpFetch(started.data.upload_url, { method: 'PUT', headers: started.data.headers, body });
-  if (!put.ok) throw new Error(`S3 ${put.status}`);
+  if (!put.ok) throw new Error(`Server ${put.status}`);
   let thumb = false;
   const small = started.data.thumb_upload_url ? await makeThumb(file.data, type) : null;
   if (small && started.data.thumb_upload_url) {
@@ -86,11 +86,15 @@ async function sendFile(o: { owner: Owner; id: number }, file: UploadFile): Prom
   return { token: started.data.upload_token, thumb };
 }
 
+/** file_date (old files): the document's date instead of today; guess_type: the server picks the type from the title. */
+export type UploadMeta = { title: string | null; category_id: number | null; note: string | null; file_date?: string | null; guess_type?: boolean };
+
 /** Send one file and save it as a document. */
-export async function uploadOne(o: { owner: Owner; id: number }, file: UploadFile, meta: { title: string | null; category_id: number | null; note: string | null }): Promise<DocumentRow> {
+export async function uploadOne(o: { owner: Owner; id: number }, file: UploadFile, meta: UploadMeta): Promise<DocumentRow> {
   const sent = await sendFile(o, file);
   const saved = await api.post<Single<DocumentRow>>('/documents', {
     upload_token: sent.token, thumb: sent.thumb, title: meta.title, category_id: meta.category_id, note: meta.note, page_count: file.pages ?? null,
+    ...(meta.file_date ? { file_date: meta.file_date } : {}), ...(meta.guess_type ? { guess_type: true } : {}),
   });
   return saved.data;
 }
@@ -243,7 +247,7 @@ export async function imagesToPdf(pages: PdfPage[], title: string | null): Promi
 export async function fetchDoc(d: DocumentRow): Promise<Blob> {
   const url = d.view_url ?? (await downloadUrl(d));
   const r = await httpFetch(url, { method: 'GET' });
-  if (!r.ok) throw new Error(`S3 ${r.status}`);
+  if (!r.ok) throw new Error(`Server ${r.status}`);
   return new Blob([await r.arrayBuffer()], { type: d.mime_type ?? 'application/octet-stream' });
 }
 

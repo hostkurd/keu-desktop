@@ -6,11 +6,13 @@ import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import type { DocumentRow } from '../../lib/types';
-import { Button, Chip, Empty, Segmented, Spinner, TextArea, TextField } from '../../ui/controls';
+import { Button, Checkbox, Chip, Empty, Segmented, Spinner, TextArea, TextField } from '../../ui/controls';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Dialog, Menu, useMenu, useToast, type MenuItem, MessageBox } from '../../ui/popups';
 import { CameraDialog, ScanDialog, UploadDialog, TypePicker } from './Capture';
 import { DocTypesDialog } from './DocTypesDialog';
+import { CheckS3Dialog } from './CheckS3';
+import { DeletedView, FolderBar, SetTypeDialog, deletedKey, looseKey, useDeletedDocs, useFolderCheck } from './DocTools';
 import { ImageViewer } from './ImageViewer';
 import { ImageEditor } from './ImageEditor';
 import {
@@ -31,7 +33,7 @@ export function useDocTypes(owner: OwnerRef['owner']) {
   return { all, forOwner: all.filter((c) => !c.applies_to || c.applies_to === owner) };
 }
 
-type Pending = null | 'upload' | 'camera' | 'scan' | 'types' | { edit: DocumentRow } | { remove: DocumentRow[] } | { join: DocumentRow[] } | { view: number[]; id: number } | { image: DocumentRow; back?: { view: number[]; id: number } } | { restore: DocumentRow };
+type Pending = null | 'upload' | 'camera' | 'scan' | 'types' | 's3' | { settype: DocumentRow[] } | { edit: DocumentRow } | { remove: DocumentRow[] } | { join: DocumentRow[] } | { view: number[]; id: number } | { image: DocumentRow; back?: { view: number[]; id: number } } | { restore: DocumentRow };
 
 /** Everything the screens do with documents, plus the dialogs they open. */
 function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (d: DocumentRow) => string } = {}) {
@@ -81,6 +83,7 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (
       { label: `${t('dmSave')} (${many.length})`, icon: 'download', tone: 'green', onSelect: run(() => save(many)) },
       { label: `${t('dmPrint')} (${many.length})`, icon: 'print', tone: 'gray', onSelect: run(() => printDocs(many)) },
       { label: t('dmJoinPdf'), icon: 'pdf', tone: 'red', disabled: !upload, onSelect: () => setPending({ join: many }) },
+      { label: `${t('stTitle')} (${many.length})`, icon: 'tag', tone: 'violet', disabled: !upload, onSelect: () => setPending({ settype: many }) },
       { separator: true },
       { label: `${t('delete')} (${many.length})`, icon: 'trash', danger: true, disabled: !remove, onSelect: () => setPending({ remove: many }) },
     ] : [
@@ -107,6 +110,8 @@ function useDocActions(ref: OwnerRef, opts: { onPhoto?: () => void; typeName?: (
       {pending === 'camera' && <CameraDialog owner={ref} onClose={() => setPending(null)} />}
       {pending === 'scan' && <ScanDialog owner={ref} onClose={() => setPending(null)} />}
       {pending === 'types' && <DocTypesDialog onClose={() => setPending(null)} />}
+      {pending === 's3' && <CheckS3Dialog owner={ref} canDelete={remove} onClose={() => setPending(null)} />}
+      {pending && typeof pending === 'object' && 'settype' in pending && <SetTypeDialog owner={ref} docs={pending.settype} onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'edit' in pending && <EditDialog owner={ref} d={pending.edit} onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'remove' in pending && <DeleteDialog owner={ref} docs={pending.remove} onClose={() => setPending(null)} />}
       {pending && typeof pending === 'object' && 'view' in pending && (
@@ -316,7 +321,10 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
   const types = useDocTypes(owner.owner);
   const actions = useDocActions(owner, { typeName: (d) => name(types.all.find((c) => c.id === d.category_id)) });
   const all = data.data?.data ?? [];
-  const [type, setType] = useState<number | 'all' | 'none'>('all');
+  const [type, setType] = useState<number | 'all' | 'none' | 'deleted'>('all');
+  const folderCheck = useFolderCheck(owner, actions.can.upload);
+  const deleted = useDeletedDocs(owner, actions.can.delete);
+  const deletedCount = deleted.data?.length ?? 0;
   const [year, setYear] = useState<string>('all');
   const [q, setQ] = useState('');
   const [view, setView] = useState<'large' | 'grid' | 'list'>(() => { const v = localStorage.getItem('keu.files.view'); return v === 'list' || v === 'large' ? v : 'grid'; });
@@ -363,9 +371,9 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
   }, [current?.id]);
 
   return (
-    <Dialog bare modeless width={Math.min(1180, window.innerWidth - 120)} height={Math.min(740, window.innerHeight - 150)} icon="folder" iconTone="blue" onKeyDown={onKeyDown}
+    <Dialog bare modeless width={Math.min(1360, window.innerWidth - 80)} height={Math.min(860, window.innerHeight - 100)} icon="folder" iconTone="blue" onKeyDown={onKeyDown}
       title={`${t('documents')} · ${owner.name}`}
-      subtitle={<span className="row" style={{ gap: 8 }}>{ownerWord} {owner.no} <span className="muted ltr small">S3 · {ownerFolder(owner)}</span></span>}
+      subtitle={<span className="row" style={{ gap: 8 }}>{ownerWord} {owner.no} <span className="muted ltr small">{ownerFolder(owner)}</span></span>}
       onClose={onClose}
       footer={<>
         {sel.selected.length > 1 && (
@@ -373,6 +381,7 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
             <Chip tone="info">{number(sel.selected.length)} {t('dmSelected')}</Chip>
             <Button size="sm" icon="download" onClick={actions.run(() => actions.save(sel.selected))}>{t('dmSave')}</Button>
             <Button size="sm" icon="pdf" disabled={!actions.can.upload} onClick={() => actions.open({ join: sel.selected })}>{t('dmJoinPdf')}</Button>
+            <Button size="sm" icon="tag" disabled={!actions.can.upload} onClick={() => actions.open({ settype: sel.selected })}>{t('stTitle')}</Button>
             <Button size="sm" icon="trash" disabled={!actions.can.delete} onClick={() => actions.open({ remove: sel.selected })}>{t('delete')}</Button>
             <Button size="sm" onClick={() => sel.setChecked([])}>{t('dmClearSelection')}</Button>
           </span>
@@ -388,7 +397,9 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
           <NavBtn icon="folder" label={t('dmAllFiles')} count={all.length} on={type === 'all'} onClick={() => setType('all')} />
           {usedTypes.map((c) => <NavBtn key={c.id} icon="tag" label={name(c)} count={counts.get(c.id) ?? 0} on={type === c.id} onClick={() => setType(c.id)} />)}
           {counts.get('none') ? <NavBtn icon="doc" label={t('dmNoType')} count={counts.get('none') ?? 0} on={type === 'none'} onClick={() => setType('none')} /> : null}
+          {actions.can.delete && deletedCount > 0 && <NavBtn icon="trash" label={t('dlTitle')} count={deletedCount} on={type === 'deleted'} onClick={() => setType('deleted')} />}
           {actions.can.types && <button type="button" className="fm-link" onClick={() => actions.open('types')}><Icon name="gear" size={14} />{t('dmManageTypes')}</button>}
+          {actions.can.upload && owner.owner !== 'project' && <button type="button" className="fm-link" onClick={() => actions.open('s3')}><Icon name="search" size={14} />{t('dmCheckS3')}</button>}
           <div className="nav-sep" />
           <div className="pane-title">{t('dmYear')}</div>
           <NavBtn icon="calendar" label={t('dmAllYears')} count={all.length} on={year === 'all'} onClick={() => setYear('all')} />
@@ -401,10 +412,12 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
             <Button icon="camera" disabled={!actions.can.upload} onClick={() => actions.open('camera')}>{t('dmCamera')}</Button>
             <Button icon="scanner" disabled={!actions.can.upload} onClick={() => actions.open('scan')}>{t('dmScan')}</Button>
             <span className="grow" />
-            <div className="search"><Icon name="search" size={15} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('dmSearchHint')} /></div>
+            <div className="search" style={{ flex: "0 1 300px", minWidth: 170, marginInlineStart: 24 }}><Icon name="search" size={15} /><input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('dmSearchHint')} /></div>
             <Segmented value={view} onValue={setView} label={t('dmView')} options={[{ value: 'large', label: <Icon name="grid" size={15} title={t('dmLarge')} /> }, { value: 'grid', label: <Icon name="image" size={15} title={t('dmGrid')} /> }, { value: 'list', label: <Icon name="list" size={15} title={t('dmList')} /> }]} />
-            <span className="muted small nowrap">{number(rows.length)} {t('filesWord')}</span>
+            <span className="muted small nowrap">{number(type === 'deleted' ? deletedCount : rows.length)} {t('filesWord')}</span>
           </div>
+          {type !== 'deleted' && <FolderBar check={folderCheck} onShow={() => actions.open('s3')} />}
+          {type === 'deleted' ? <div className="fm-scroll" style={{ display: 'flex', flexDirection: 'column' }}><DeletedView owner={owner} typeName={typeName} /></div> : (
           <div ref={gridRef} className="fm-scroll">
             {data.isLoading ? <Spinner /> : data.error ? <Empty>{data.error.message}</Empty> : rows.length === 0 ? <Empty>{t('noDocuments')}</Empty> : view !== 'list' ? (
               <div className={view === 'large' ? 'fm-icons' : 'fm-grid'}>
@@ -441,9 +454,10 @@ export function FileManagerDialog({ owner, onClose }: { owner: OwnerRef; onClose
               </table>
             )}
           </div>
+          )}
         </div>
 
-        {current && <PreviewPane d={current} typeName={typeName(current)} actions={actions} />}
+        {current && type !== 'deleted' && <PreviewPane d={current} typeName={typeName(current)} actions={actions} />}
         {drop.over && <div className="fm-drop-cover"><Icon name="upload" size={34} /><b>{t('dmDropToUpload')}</b></div>}
       </div>
       {actions.dialogs}
@@ -574,17 +588,22 @@ function DeleteDialog({ owner, docs, onClose }: { owner: OwnerRef; docs: Documen
   const toast = useToast();
   const refresh = useRefreshDocs();
   const [busy, setBusy] = useState(false);
+  const [forGood, setForGood] = useState(false);
+  const queryClient = useQueryClient();
   const remove = async () => {
     setBusy(true);
     try {
-      for (const d of docs) await api.delete(`/documents/${d.id}`);
-      toast(docs.length === 1 ? t('deleted') : `${number(docs.length)} ${t('dmDeletedMany')}`);
+      for (const d of docs) {
+        await api.delete(`/documents/${d.id}`);
+        if (forGood) await api.delete(`/documents/${d.id}/purge`);
+      }
+      toast(forGood ? `${number(docs.length)} ${t('dlPurged')}` : docs.length === 1 ? t('deleted') : `${number(docs.length)} ${t('dmDeletedMany')}`);
       onClose();
     } catch (e) {
       toast(e instanceof ApiError ? e.message : t('error'), 'bad');
     } finally {
       setBusy(false);
-      await refresh(owner);
+      await Promise.all([refresh(owner), queryClient.invalidateQueries({ queryKey: deletedKey(owner) }), queryClient.invalidateQueries({ queryKey: looseKey(owner) })]);
     }
   };
   return (
@@ -592,7 +611,8 @@ function DeleteDialog({ owner, docs, onClose }: { owner: OwnerRef; docs: Documen
       buttons={[{ label: t('delete'), onClick: () => void remove(), primary: true, busy: busy }, { label: t('cancel'), onClick: onClose, focus: true }]}>
       <p>{t('confirmDelete')}</p>
       <ul className="fm-dellist">{docs.slice(0, 6).map((d) => <li key={d.id}><b>{d.title || d.original_name}</b></li>)}{docs.length > 6 && <li className="muted">+{number(docs.length - 6)}</li>}</ul>
-      <p className="muted small">{t('dmDeleteKeeps')}</p>
+      <Checkbox label={<span className={forGood ? 'c-red' : ''}>{t('dmDeleteForGood')}</span>} checked={forGood} onValue={setForGood} />
+      <p className="muted small">{forGood ? t('dlPurgeHint') : t('dmDeleteKeeps')}</p>
     </MessageBox>
   );
 }
