@@ -456,7 +456,11 @@ fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width:
         "maximize" => if w.is_maximized().unwrap_or(false) { w.unmaximize() } else { w.maximize() },
         // destroy, not close: close() only asks (CloseRequested) and a dialog window could
         // stay open when its own buttons ended it (Khalat, 2026-12-15); the title bar's X worked.
-        "close" => w.destroy(),
+        // The owner is made usable first: see release_owner.
+        "close" => {
+            release_owner(&app, &label);
+            w.destroy()
+        }
         "focus" => w.set_focus(),
         // A dialog takes the spare window: its place, size and whether it can be resized.
         "place" => {
@@ -510,6 +514,31 @@ fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width:
         _ => Ok(()),
     };
     r.map_err(|e| e.to_string())
+}
+
+/// A modal dialog is about to close: make its owner usable again now, before the dialog
+/// window goes. Windows gives the focus to the owner of a closing window only when the
+/// owner is enabled; while it is still disabled Windows activated another program
+/// (Explorer, the browser) and KEU dropped behind them (Khalat, 2026-12-16).
+fn release_owner(app: &tauri::AppHandle, label: &str) {
+    use tauri::Manager;
+    let owner = {
+        let mut list = DIALOGS.lock().unwrap();
+        let Some(d) = list.iter_mut().find(|d| d.0 == label) else { return };
+        if !d.2 {
+            return;
+        }
+        d.2 = false;
+        let owner = d.1.clone();
+        let still = list.iter().any(|d| d.1 == owner && d.2);
+        if still {
+            return;
+        }
+        owner
+    };
+    if let Some(o) = app.get_webview_window(&owner) {
+        let _ = o.set_enabled(true);
+    }
 }
 
 /// When a dialog window goes, a blocked owner is usable again (unless another dialog still
@@ -588,6 +617,13 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // The title bar's X or Alt+F4 on a dialog: its owner is usable again before the
+            // window goes, so Windows hands the focus back to KEU (see release_owner).
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                if is_dialog_label(window.label()) {
+                    release_owner(tauri::Manager::app_handle(window), window.label());
+                }
+            }
             // Closing the main window closes the whole app, pop-out windows included.
             if let tauri::WindowEvent::Destroyed = event {
                 let app = tauri::Manager::app_handle(window);
