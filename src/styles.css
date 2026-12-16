@@ -869,3 +869,10 @@ mark.rp-hit.on { background: #f59e0b; color: #fff; }
 .im-table { display: flex; flex: 1 1 auto; min-height: 120px; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
 .dialog.im-dialog > .dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .dialog.im-dialog > .dialog-body > * { flex: 1 1 auto; min-height: 0; }
+/* Folder check bar, Deleted list, folder summary */
+.fm-notice { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; padding: 8px 12px; border-radius: 8px; background: #eef5fd; border: 1px solid #d4e5f8; font-size: 13px; }
+.fm-notice.warn { background: #fdf2f1; border-color: #f4d6d3; margin: 0; }
+.cs-tile { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 14px; }
+.cs-tile.strong { border-color: #bcd6f3; background: #f3f8fe; }
+.cs-type { height: 30px; padding: 2px 8px; font-size: 13px; width: 100%; }
+.fm-table tr.dim td { opacity: .5; }
