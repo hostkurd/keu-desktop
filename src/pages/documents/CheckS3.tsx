@@ -66,7 +66,7 @@ export function CheckS3Dialog({ owner, onClose }: { owner: OwnerRef; onClose: ()
         {files.length > 0 && <Button variant="primary" icon="plus" busy={busy} disabled={chosen.length === 0} onClick={() => void add()}>{t('csAdd')} ({number(chosen.length)})</Button>}
       </>}>
       {found.isLoading ? <div className="col" style={{ alignItems: 'center', gap: 10, paddingTop: 80 }}><Spinner /><span className="muted">{t('csChecking')}</span></div>
-        : found.error ? <Empty>{found.error.message}</Empty>
+        : found.error ? <Empty>{found.error.message.includes('s3:ListBucket') ? t('csNoList') : found.error.message}</Empty>
         : files.length === 0 ? <Empty>{t('csNone')}</Empty> : (
           <div className="col" style={{ height: '100%', minHeight: 0, gap: 10 }}>
             <div className="im-note"><Icon name="info" size={15} className="c-blue" /><span><b>{number(files.length)}</b> {t('csFound')}</span></div>
