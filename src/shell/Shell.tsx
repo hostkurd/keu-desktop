@@ -27,6 +27,7 @@ import { FieldsDialogProvider } from '../pages/FieldsDialog';
 import { SettingsDialogProvider, useSettingsDialog } from '../pages/SettingsDialog';
 import { ReportViewerProvider } from '../pages/reports/ReportViewer';
 import { APP_VERSION } from '../version';
+import { AboutUpdate, DownloadDialog, SAMPLE_UPDATE, UnsavedUpdateBox, UpdateBar, UpdateStatus, WhatsNewDialog, mockAbout, mockAfter, mockUnsaved, mockWhatsNew } from '../lib/updater';
 
 /** The main window: title bar, ribbon tabs, ribbon, document tabs, the open screens and the status bar. */
 export function Shell({ routes }: { routes: RouteObject[] }) {
@@ -58,7 +59,7 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
 }
 
 function Window({ routes }: { routes: RouteObject[] }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { docs, active, open, close, pendingClose, cancelClose } = useDocs();
   const openSettings = useSettingsDialog();
   const { ribbonCollapsed: collapsed, update, idleLock, separateWindows } = useSettings();
@@ -67,6 +68,10 @@ function Window({ routes }: { routes: RouteObject[] }) {
   // A dialog window made ahead of time, so the first dialog opens at once (ui/popout.ts).
   useEffect(() => { if (separateWindows) prewarmDialogWindow(1500); }, [separateWindows]);
   const [palette, setPalette] = useState(false);
+  // Update windows (mockup 2026-12-16).
+  const [whatsNew, setWhatsNew] = useState<'before' | 'after' | null>(() => (mockAfter() ? 'after' : mockWhatsNew() ? 'before' : null));
+  const [unsaved, setUnsaved] = useState(mockUnsaved);
+  const [download, setDownload] = useState(true);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -97,6 +102,7 @@ function Window({ routes }: { routes: RouteObject[] }) {
       <RibbonHost collapsed={collapsed}>
         <ConnectionBar />
         <LicenseBar />
+        <UpdateBar onWhatsNew={() => setWhatsNew('before')} onRestart={() => setUnsaved(true)} />
         <div className="doctabs" role="tablist" aria-label={t('openTabs')}>
           {docs.map((d) => {
             const title = d.title || t(moduleOf(d.path).label);
@@ -138,7 +144,10 @@ function Window({ routes }: { routes: RouteObject[] }) {
           ))}
         </main>
       </RibbonHost>
-      <StatusBar />
+      <StatusBar onUpdate={() => setWhatsNew('before')} />
+      {whatsNew && <WhatsNewDialog info={SAMPLE_UPDATE} after={whatsNew === 'after'} onRestart={() => { setWhatsNew(null); setUnsaved(true); }} onClose={() => setWhatsNew(null)} />}
+      {unsaved && <UnsavedUpdateBox forms={[lang === 'en' ? 'Engineer 1011 (Aram Kamal Ahmed)' : 'ئەندازیار ١٠١١ (ئارام کەمال ئەحمەد)']} onUpdate={() => setUnsaved(false)} onClose={() => setUnsaved(false)} />}
+      {download && <DownloadDialog onClose={() => setDownload(false)} />}
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
       {pendingClose && (
         <MessageBox kind="warning" title={t('unsavedTitle')} onClose={cancelClose}
@@ -245,7 +254,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
   const { docs, active, open } = useDocs();
   const openSettings = useSettingsDialog();
   const menu = useMenu();
-  const [about, setAbout] = useState(false);
+  const [about, setAbout] = useState(mockAbout);
   const current = moduleOf(active);
 
   const go = (path: string) => {
@@ -289,10 +298,10 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
       {about && (
         <Dialog title={t('appName')} icon="alert" width={420} onClose={() => setAbout(false)}>
           <div className="col" style={{ gap: 6 }}>
-            <span>KEU <span className="ltr">v{APP_VERSION}</span></span>
             <span className="muted">{t('appAbout')}</span>
             {can('*') && <span className="muted small ltr" style={{ textAlign: 'start' }}>{serverUrl()}</span>}
           </div>
+          <AboutUpdate />
           <AboutLicense />
         </Dialog>
       )}
@@ -300,7 +309,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
   );
 }
 
-function StatusBar() {
+function StatusBar({ onUpdate }: { onUpdate: () => void }) {
   const { t, lang, setLang } = useI18n();
   const { can } = useAuth();
   const conn = useConnection();
@@ -325,6 +334,7 @@ function StatusBar() {
       </span>
       <span id="status-slot" className="row" style={{ gap: 18 }} />
       <span className="grow" />
+      <UpdateStatus onClick={onUpdate} />
       <button type="button" className="muted small" style={{ border: 'none', background: 'none', cursor: 'pointer' }} onClick={() => setLang(lang === 'ku' ? 'en' : 'ku')}>
         {lang === 'ku' ? 'کوردی' : 'English'}
       </button>
