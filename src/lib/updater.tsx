@@ -29,6 +29,8 @@ export type UpdateInfo = {
   notes: { ku: string[]; en: string[] };
   setupUrl: string | null;
   required: boolean;
+  /** The release has an update signature: the app can install it by itself. */
+  signed: boolean;
 };
 export type UpdateState =
   | { phase: 'idle' }
@@ -44,6 +46,7 @@ type Answer = {
   version: string;
   pub_date?: string | null;
   url: string;
+  signature?: string;
   keu?: {
     notes?: { ku?: string[]; en?: string[] };
     size?: number | null;
@@ -77,6 +80,7 @@ export async function fetchUpdate(): Promise<UpdateInfo | null> {
     notes: { ku: a.keu?.notes?.ku ?? [], en: a.keu?.notes?.en ?? [] },
     setupUrl: a.keu?.setup_url ?? null,
     required: a.keu?.required === true,
+    signed: !!a.signature,
   };
 }
 
@@ -124,7 +128,7 @@ export async function checkForUpdate(manual = false): Promise<void> {
   try {
     const info = await fetchUpdate();
     if (!info) { set(manual ? { phase: 'latest' } : { phase: 'idle' }); return; }
-    if (!(await canSelfUpdate())) { set({ phase: 'available', info }); return; }
+    if (!info.signed || !(await canSelfUpdate())) { set({ phase: 'available', info }); return; }
     set({ phase: 'downloading', info, done: 0, manual });
     await downloadUpdate(info, (done) => { if (state.phase === 'downloading') set({ ...state, done }); });
     set({ phase: 'ready', info });
@@ -387,7 +391,7 @@ export function UpdateRequired({ info }: { info: UpdateInfo }) {
   const [failed, setFailed] = useState(false);
   const start = async () => {
     setFailed(false);
-    if (!(await canSelfUpdate())) { openSetup(info); return; }
+    if (!info.signed || !(await canSelfUpdate())) { openSetup(info); return; }
     setDone(0);
     try {
       await downloadUpdate(info, setDone);
