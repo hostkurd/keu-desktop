@@ -16,7 +16,7 @@ Nullsoft Install System %s
 # ^SetupCaption
 دامەزراندنی $(^Name)
 # ^UninstallCaption
-لابردنی $(^Name)
+سڕینەوەی $(^Name)
 # ^LicenseSubCaption
 : ڕێککەوتنی مۆڵەت
 # ^ComponentsSubCaption
@@ -38,9 +38,9 @@ Nullsoft Install System %s
 # ^UnCompletedSubCaption
 : تەواو بوو
 # ^BackBtn
-< &گەڕانەوە
+گەڕانەوە
 # ^NextBtn
-&دواتر >
+دواتر
 # ^AgreeBtn
 &ڕازیم
 # ^AcceptBtn
@@ -48,13 +48,13 @@ Nullsoft Install System %s
 # ^DontAcceptBtn
 &مەرجەکانی ڕێککەوتنەکە وەرناگرم
 # ^InstallBtn
-&دامەزراندن
+دامەزراندن
 # ^UninstallBtn
-&لابردن
+سڕینەوە
 # ^CancelBtn
 هەڵوەشاندنەوە
 # ^CloseBtn
-&داخستن
+داخستن
 # ^BrowseBtn
 &گەڕان...
 # ^ShowDetailsBtn

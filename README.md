@@ -49,9 +49,12 @@ Secrets (repository settings, Actions): `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
 update and a "Download" button that opens the setup.
 
 The setup is a custom NSIS template (`src-tauri/nsis/`): `installer.nsi` (Tauri's template
-with KEU changes: welcome page language choice, Kurdish texts), `Sorani.nlf`/`Sorani.nsh`
-(Kurdish Sorani, right to left), `keu-strings.nsh`, and the side and header pictures
-(`sidebar.bmp` 246x471, `header.bmp` 225x86, 24-bit BMP).
+with KEU changes), `keu-ui.nsh` (the larger window and the blue side panel with the steps),
+`keu-pages.nsh` (welcome, already installed / update, location, finish and the uninstaller's
+pages), `keu-strings.nsh` (Kurdish and English texts), `Sorani.nlf`/`Sorani.nsh` (Kurdish,
+right to left) and `img/` (side panel and icons for 100-200% display scale). On pull requests
+the Build workflow runs the setup on Windows and saves a picture of every page
+(`scripts/setup-shots.ps1`, artifact **keu-setup-screenshots**).
 
 The app uses `https://keu.apps.hostkurd.com/api/v1` unless another server is set under
 "Server address" on the sign-in screen.

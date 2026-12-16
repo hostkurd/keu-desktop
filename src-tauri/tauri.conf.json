@@ -55,9 +55,7 @@
           "English"
         ],
         "displayLanguageSelector": false,
-        "installerIcon": "icons/icon.ico",
-        "sidebarImage": "nsis/sidebar.bmp",
-        "headerImage": "nsis/header.bmp"
+        "installerIcon": "icons/icon.ico"
       }
     },
     "copyright": "© Kurdistan Engineers Union"

@@ -1,6 +1,7 @@
 ; KEU setup (keu-desktop): Tauri 2.11.0's NSIS template (tauri-bundler 2.11.0, used by
-; @tauri-apps/cli 2.13.0) with the KEU look: Kurdish (Sorani, right to left) and English,
-; KEU side and header images, KEU texts, and a small language list on the welcome page.
+; @tauri-apps/cli 2.13.0) with the KEU look: a larger window with a blue side panel and
+; KEU's own pages (keu-ui.nsh, keu-pages.nsh), Kurdish (Sorani, right to left) and English
+; (keu-strings.nsh), and a maintenance page when KEU is already installed.
 ; KEU changes are marked "KEU:". When the Tauri CLI is upgraded, compare with its new template.
 Target {{installer_target}}
 Unicode {{unicode}}
@@ -135,8 +136,17 @@ Var VersionCompareResult
 ; Functions built on top of the macros above
 !include "shortcuts.nsh"
 
+; KEU: window, side panel and page helpers, and their variables
+!include "${TAURIDIR}\nsis\keu-ui.nsh"
+; Read by `Section Uninstall` (Tauri's uninstall-confirm page is replaced by KEU's)
+Var DeleteAppDataCheckboxState
+
 Name "${PRODUCTNAME}"
 BrandingText "${COPYRIGHT}"
+; KEU: Windows' own font for buttons and dialogs
+SetFont "Segoe UI" 9
+; KEU: go on from the installing page by itself (to the finish / removed page)
+AutoCloseWindow true
 OutFile "${OUTFILE}"
 
 ; We don't actually use this value as default install path,
@@ -190,28 +200,6 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
   !endif
 !endif
 
-; Installer sidebar image
-!if "${SIDEBARIMAGE}" != ""
-  !define MUI_WELCOMEFINISHPAGE_BITMAP "${SIDEBARIMAGE}"
-!endif
-
-; Enable header images for installer and uninstaller pages when either image is configured.
-!if "${HEADERIMAGE}" != ""
-  !define MUI_HEADERIMAGE
-!else if "${UNINSTALLERHEADERIMAGE}" != ""
-  !define MUI_HEADERIMAGE
-!endif
-
-; Installer header image
-!if "${HEADERIMAGE}" != ""
-  !define MUI_HEADERIMAGE_BITMAP "${HEADERIMAGE}"
-!endif
-
-; Uninstaller header image
-!if "${UNINSTALLERHEADERIMAGE}" != ""
-  !define MUI_HEADERIMAGE_UNBITMAP "${UNINSTALLERHEADERIMAGE}"
-!endif
-
 ; Uninstaller icon, unless an installer hook already defined one
 !if "${UNINSTALLERICON}" != ""
   !ifndef MUI_UNICON
@@ -224,41 +212,27 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_LANGDLL_REGISTRY_KEY "${MANUPRODUCTKEY}"
 !define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
 
-; KEU: stretch the side image to the page on high-DPI screens
-!define MUI_WELCOMEFINISHPAGE_BITMAP_STRETCH FitControl
-!define MUI_HEADERIMAGE_BITMAP_STRETCH FitControl
-!define MUI_HEADERIMAGE_RIGHT
 !define MUI_ABORTWARNING
+!define MUI_UNABORTWARNING
+; KEU: the larger window and side panel (keu-ui.nsh)
+!define MUI_CUSTOMFUNCTION_GUIINIT KeuGuiInit
+!define MUI_CUSTOMFUNCTION_UNGUIINIT un.KeuGuiInit
 
 ; Installer pages, must be ordered as they appear
-; 1. Welcome Page (KEU: own texts, version and a small language list at the bottom)
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW KeuWelcomeShow
-!define MUI_WELCOMEPAGE_TITLE "$(keuWelcomeTitle)"
-!define MUI_WELCOMEPAGE_TEXT "$(keuWelcomeText)"
-!insertmacro MUI_PAGE_WELCOME
-
-; 2. License Page (if defined)
-!if "${LICENSE}" != ""
-  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-  !insertmacro MUI_PAGE_LICENSE "${LICENSE}"
-!endif
-
-; 3. Install mode (if it is set to `both`)
+; KEU: own pages (keu-pages.nsh). Every page is skipped in passive mode (updates).
+; 1. Welcome (new installs)
+Page custom KeuPageWelcome
+; 2. Install mode (if it is set to `both`)
 !if "${INSTALLMODE}" == "both"
   !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
   !insertmacro MULTIUSER_PAGE_INSTALLMODE
 !endif
-
-; 4. Custom page to ask user if he wants to reinstall/uninstall
-;    only if a previous installation was detected
-!include "pages\reinstall.nsh"
-Page custom PageReinstall PageLeaveReinstall
-
-; 5. Choose install directory page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-!insertmacro MUI_PAGE_DIRECTORY
-
+; 3. Already installed: repair or uninstall, update, or a newer version is installed
+Page custom KeuPageExisting KeuPageExistingLeave
+; 4. Removed (after uninstalling from the page above)
+Page custom KeuPageRemoved KeuPageRemovedLeave
+; 5. Install location (new installs)
+Page custom KeuPageLocation KeuPageLocationLeave
 ; 6. Start menu shortcut page
 !if "${STARTMENUFOLDER}" != ""
   !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
@@ -267,47 +241,22 @@ Page custom PageReinstall PageLeaveReinstall
   !define MUI_PAGE_CUSTOMFUNCTION_PRE Skip
 !endif
 !insertmacro MUI_PAGE_STARTMENU Application $AppStartMenuFolder
-
-; 7. Installation page
+; 7. Installing (goes on to the finish page by itself)
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW KeuInstFilesShow
 !insertmacro MUI_PAGE_INSTFILES
-
-; 8. Finish page
-;
-; Don't auto jump to finish page after installation page,
-; because the installation page has useful info that can be used debug any issues with the installer.
-!define MUI_FINISHPAGE_NOAUTOCLOSE
-; KEU: own finish texts
-!define MUI_FINISHPAGE_TITLE "$(keuFinishTitle)"
-!define MUI_FINISHPAGE_TEXT "$(keuFinishText)"
-!define MUI_FINISHPAGE_RUN_TEXT "$(keuOpenNow)"
-; Use show readme button in the finish page as a button create a desktop shortcut
-!define MUI_FINISHPAGE_SHOWREADME
-!define MUI_FINISHPAGE_SHOWREADME_TEXT "$(createDesktop)"
-!define MUI_FINISHPAGE_SHOWREADME_FUNCTION CreateOrUpdateDesktopShortcut
-; Show run app after installation.
-!define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_FUNCTION RunMainBinary
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
-; Allow hooks to `!undef` or redefine the finish page defines above
-!ifmacrodef NSIS_HOOK_PREFINISHPAGE
-  !insertmacro NSIS_HOOK_PREFINISHPAGE
-!endif
-!insertmacro MUI_PAGE_FINISH
+; 8. Finished
+Page custom KeuPageFinish KeuPageFinishLeave
 
 Function RunMainBinary
   nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" ""
 FunctionEnd
 
-; Uninstaller Pages
-; 1. Confirm uninstall page
-!include "pages\uninstall-confirm.nsh"
-!define MUI_PAGE_CUSTOMFUNCTION_SHOW un.ConfirmShow
-!define MUI_PAGE_CUSTOMFUNCTION_LEAVE un.ConfirmLeave
-!define MUI_PAGE_CUSTOMFUNCTION_PRE un.SkipIfPassive
-!insertmacro MUI_UNPAGE_CONFIRM
-
-; 2. Uninstalling Page
+; Uninstaller pages: confirm, removing, removed
+UninstPage custom un.KeuPageConfirm un.KeuPageConfirmLeave
+!define MUI_PAGE_CUSTOMFUNCTION_PRE un.KeuInstFilesPre
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW un.KeuInstFilesShow
 !insertmacro MUI_UNPAGE_INSTFILES
+UninstPage custom un.KeuPageDone
 
 ;Languages
 ; PageReinstall reads the misspelled `choowHowToInstall` as a fallback, and makensis warns
@@ -330,44 +279,15 @@ LangString choowHowToInstall 0 ""
 !include "${TAURIDIR}\nsis\Sorani-tauri.nsh"
 !include "${TAURIDIR}\nsis\keu-strings.nsh"
 
-; KEU: the welcome page's version text and language list. Choosing the other
-; language starts the setup again in that language (so Kurdish is right to left).
-Var KeuLangList
-Function KeuWelcomeShow
-  ${NSD_CreateLabel} 120u 176u 90u 10u "$(keuVersion)"
-  Pop $0
-  SetCtlColors $0 "808080" "${MUI_BGCOLOR}"
-  ${NSD_CreateLabel} 212u 176u 42u 10u "$(keuLanguage)"
-  Pop $0
-  SetCtlColors $0 "808080" "${MUI_BGCOLOR}"
-  ${NSD_AddStyle} $0 ${SS_RIGHT}
-  ${NSD_CreateDropList} 257u 173u 58u 60u ""
-  Pop $KeuLangList
-  ${NSD_CB_AddString} $KeuLangList "کوردی"
-  ${NSD_CB_AddString} $KeuLangList "English"
-  ${If} $LANGUAGE = ${LANG_ENGLISH}
-    ${NSD_CB_SelectString} $KeuLangList "English"
-  ${Else}
-    ${NSD_CB_SelectString} $KeuLangList "کوردی"
-  ${EndIf}
-  ${NSD_OnChange} $KeuLangList KeuLangChange
-FunctionEnd
-
-Function KeuLangChange
-  Pop $0
-  ${NSD_GetText} $KeuLangList $1
-  StrCpy $2 ${LANG_SORANI}
-  ${If} $1 == "English"
-    StrCpy $2 ${LANG_ENGLISH}
-  ${EndIf}
-  ${If} $2 != $LANGUAGE
-    WriteRegStr HKCU "${MANUPRODUCTKEY}" "Installer Language" $2
-    Exec '"$EXEPATH" /LANG=$2'
-    Quit
-  ${EndIf}
-FunctionEnd
+; KEU: pages and the window (both need the language strings above)
+!insertmacro KEU_UI ""
+!insertmacro KEU_UI "un."
+!include "${TAURIDIR}\nsis\keu-pages.nsh"
+; Tauri's reinstall page is not shown, but `.onInit` uses its `FindWixInstall`
+!include "pages\reinstall.nsh"
 
 Function .onInit
+  !insertmacro KEU_PICTURES
   ${GetOptions} $CMDLINE "/P" $PassiveMode
   ${IfNot} ${Errors}
     StrCpy $PassiveMode 1
@@ -456,6 +376,9 @@ Function .onInit
     ${EndIf}
   ${EndIf}
   !endif
+
+  ; KEU: already installed? (chooses the pages to show)
+  Call KeuDetect
 FunctionEnd
 
 ; Sections run in the order they are declared,
@@ -470,6 +393,10 @@ Var InstalledDirCount
 
 Section Install
   SetOutPath $INSTDIR
+  ; KEU: one plain status line instead of every file name
+  SetDetailsPrint textonly
+  DetailPrint "$(keuCopying)"
+  SetDetailsPrint none
 
   !ifmacrodef NSIS_HOOK_PREINSTALL
     !insertmacro NSIS_HOOK_PREINSTALL
@@ -561,6 +488,8 @@ Section Install
   ${If} $PassiveMode = 1
   ${OrIf} ${Silent}
     Call CreateOrUpdateDesktopShortcut
+  ${ElseIf} $KeuDesktop = 1 ; KEU: the box on the install location page
+    Call CreateOrUpdateDesktopShortcut
   ${EndIf}
 
   ; KEU: remember the language for the uninstaller and the next setup
@@ -594,6 +523,7 @@ Function .onInstSuccess
 FunctionEnd
 
 Function un.onInit
+  !insertmacro KEU_PICTURES
   !insertmacro SetContext
 
   !if "${INSTALLMODE}" == "both"
@@ -627,6 +557,10 @@ Var DeepLinkCommand
 {{/if}}
 
 Section Uninstall
+  ; KEU: one plain status line instead of every file name
+  SetDetailsPrint textonly
+  DetailPrint "$(keuRemovingFiles)"
+  SetDetailsPrint none
 
   !ifmacrodef NSIS_HOOK_PREUNINSTALL
     !insertmacro NSIS_HOOK_PREUNINSTALL

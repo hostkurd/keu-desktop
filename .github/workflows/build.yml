@@ -46,6 +46,38 @@ jobs:
           name: keu-windows-setup
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
+      # Pictures of every setup page (English and Kurdish), for checking the setup's look
+      - name: Setup screenshots
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        shell: pwsh
+        run: ./scripts/setup-shots.ps1 -Setup (Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe)[0].FullName -Out shots
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        with:
+          name: keu-setup-screenshots
+          path: shots/*.png
+      # A 7-day link to the same pictures (R2), shown as a notice on the run
+      - name: Screenshot link
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          [ -n "$R2_ACCOUNT_ID" ] && ls shots/*.png >/dev/null 2>&1 || exit 0
+          7z a -tzip shots.zip ./shots/*.png > /dev/null
+          endpoint="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+          key="ci-shots/$GITHUB_RUN_ID/setup-shots.zip"
+          aws s3 cp shots.zip "s3://keu-cdn/$key" --endpoint-url "$endpoint" --content-type application/zip
+          url=$(aws s3 presign "s3://keu-cdn/$key" --expires-in 604800 --endpoint-url "$endpoint")
+          echo "::notice title=Setup screenshots::$url"
       - uses: actions/upload-artifact@v4
         with:
           name: keu-windows-portable
