@@ -12,6 +12,7 @@ import { Dialog, MessageBox, useToast } from '../../ui/popups';
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { LetterSheet, type SheetData } from './LetterSheet';
 import { RichEditor } from './RichEditor';
+import { CopiesEditor, LtSection } from './EditorParts';
 import { errorOf, fillTemplate, officeKey, useNumbering, useOffices, useRecipients, useSigners, useTemplates, type Letter, type LetterCheck, type Office, type LetterLang, type LetterOwner } from './letters';
 import { uploadOne } from '../documents/docs';
 import { usePayments } from '../payments/PaymentDialog';
@@ -280,7 +281,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState<'draft' | 'issue' | null>(null);
   const canIssue = can('letters.issue') || (!!numbering && !numbering.require_approval && can('letters.create'));
-  const [newCopy, setNewCopy] = useState('');
+  const [replyTo, setReplyTo] = useState(() => !!f.ref_no);
 
   const payload = () => ({
     owner_type: f.owner,
@@ -332,9 +333,22 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
 
   const ownerTemplates = templates.filter((x) => x.active && (x.applies_to === 'any' || x.applies_to === f.owner));
   const recipientOther = f.recipient_id === 'other';
+  const personName = f.owner === 'engineer' ? f.engineer?.full_name : f.owner === 'bureau' ? f.bureau?.name : f.person.trim();
+  const copySuggestions = [
+    f.owner === 'bureau' ? l('ltBureauFile') : l('ltEngineerFile'), l('ltOutgoingReg'),
+    ...recipients.filter((r) => r.active).map((r) => (f.language === 'en' ? r.name_en || r.name : r.name)),
+  ];
+  const ymdShort = (d: string) => d.replace(/-/g, '/');
+  const moreSummary = [
+    f.valid_until && l('ltValidShort', { date: ymdShort(f.valid_until) }),
+    f.ref_no.trim() && `${l('ltRefNo')} ${f.ref_no.trim()}`,
+    Number(f.attachments) > 0 && l('ltAttachShort', { n: number(Number(f.attachments)) }),
+    f.urgent && l('ltUrgent'),
+    f.confidential && l('ltConfidential'),
+  ].filter(Boolean).join(' · ');
 
   return (
-    <Dialog large bare icon="letter" title={draftId ? `${l('ltLetter')} · ${l('ltDraft')}` : l('ltNew')} subtitle={personOk ? (f.owner === 'engineer' ? f.engineer?.full_name : f.owner === 'bureau' ? f.bureau?.name : f.person) : undefined}
+    <Dialog large bare icon="letter" title={draftId ? `${l('ltLetter')} · ${l('ltDraft')}` : l('ltNew')} subtitle={personOk ? personName : undefined}
       onClose={onClose}
       footer={<>
         <span className="row" style={{ gap: 8 }}>
@@ -349,65 +363,94 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
       </>}>
       <div className="lt-editor">
         <div className="lt-form">
-          <div className="lt-form-title"><Icon name="user" size={16} />{l('ltForWho')}</div>
-          <Segmented value={f.owner} onValue={(v) => { set({ owner: v, template_id: '' }); setEdited(false); }} options={[
-            { value: 'engineer', label: l('ltEngineer') }, { value: 'bureau', label: l('ltBureau') }, { value: 'other', label: l('ltOther') },
-          ]} />
-          {f.owner === 'engineer' && <EngineerSearch label={l('ltEngineer')} required value={f.engineer?.id ?? null} shown={f.engineer} onValue={(id, e) => set({ engineer: id && e ? { ...e, id } : null })} />}
-          {f.owner === 'bureau' && <BureauSearch label={l('ltBureau')} required value={f.bureau?.id ?? null} shown={f.bureau} onValue={(_, b) => set({ bureau: b })} />}
-          {f.owner === 'other' && <TextField label={l('ltPersonName')} required value={f.person} onValue={(v) => set({ person: v })} />}
+          <LtSection id="for" icon="user" title={l('ltForWho')} defaultOpen alert={warnings.length > 0 || !personOk}
+            summary={personName || <span className="c-red">{l('ltNotChosen')}</span>}>
+            <Segmented value={f.owner} onValue={(v) => { set({ owner: v, template_id: '' }); setEdited(false); }} options={[
+              { value: 'engineer', label: l('ltEngineer') }, { value: 'bureau', label: l('ltBureau') }, { value: 'other', label: l('ltOther') },
+            ]} />
+            {f.owner === 'engineer' && <EngineerSearch label={l('ltEngineer')} required value={f.engineer?.id ?? null} shown={f.engineer} onValue={(id, e) => set({ engineer: id && e ? { ...e, id } : null })} />}
+            {f.owner === 'bureau' && <BureauSearch label={l('ltBureau')} required value={f.bureau?.id ?? null} shown={f.bureau} onValue={(_, b) => set({ bureau: b })} />}
+            {f.owner === 'other' && <TextField label={l('ltPersonName')} required value={f.person} onValue={(v) => set({ person: v })} />}
+            {warnings.length > 0 && (
+              <div className="lt-warn">
+                {warnings.map((w, i) => <div key={i} className="row" style={{ gap: 8, alignItems: 'flex-start' }}><Icon name="alert" size={15} /><span>{checkText(w, l, number)}</span></div>)}
+              </div>
+            )}
+          </LtSection>
 
-          {warnings.length > 0 && (
-            <div className="lt-warn">
-              {warnings.map((w, i) => <div key={i} className="row" style={{ gap: 8, alignItems: 'flex-start' }}><Icon name="alert" size={15} /><span>{checkText(w, l, number)}</span></div>)}
+          <LtSection id="letter" icon="letter" title={l('ltLetter')} defaultOpen alert={!f.recipient.trim() || !f.subject.trim()}
+            summary={f.subject || f.recipient || <span className="c-red">{l('ltNotChosen')}</span>}>
+            <SelectField label={l('ltTemplate')} value={f.template_id} onValue={chooseTemplate} placeholder={l('ltNoTemplate')}
+              options={ownerTemplates.map((x) => ({ value: String(x.id), label: uiLang === 'en' ? x.name_en || x.name : x.name }))} />
+            <SelectField label={l('ltRecipient')} required value={f.recipient_id} placeholder="—"
+              onValue={(v) => { const r = recipients.find((x) => String(x.id) === v); set({ recipient_id: v, recipient: r ? (f.language === 'en' ? r.name_en || r.name : r.name) : '' }); }}
+              options={[...recipients.filter((r) => r.active).map((r) => ({ value: String(r.id), label: uiLang === 'en' ? r.name_en || r.name : r.name })), { value: 'other', label: l('ltOtherRecipient') }]} />
+            {recipientOther && <TextField label={l('ltRecipient')} value={f.recipient} onValue={(v) => set({ recipient: v })} placeholder={l('ltRecipientPh')} />}
+            <TextField label={l('ltSubject')} required value={f.subject} onValue={(v) => set({ subject: v })} />
+            <div className="field">
+              <label>{l('ltLanguage')}</label>
+              <Segmented value={f.language} onValue={(v) => set({ language: v })} options={[{ value: 'ku', label: l('ltKurdish') }, { value: 'en', label: l('ltEnglish') }, { value: 'ar', label: l('ltArabic') }]} />
             </div>
-          )}
+            {template?.fee && Number(template.fee) > 0 && (
+              <div className="lt-fee"><Icon name="money" size={15} /><span className="grow">{l('ltFee')}</span><b className="ltr">{number(Number(template.fee))} IQD</b></div>
+            )}
+          </LtSection>
 
-          <div className="lt-form-title"><Icon name="letter" size={16} />{l('ltLetter')}</div>
-          <SelectField label={l('ltTemplate')} value={f.template_id} onValue={chooseTemplate} placeholder={l('ltNoTemplate')}
-            options={ownerTemplates.map((x) => ({ value: String(x.id), label: uiLang === 'en' ? x.name_en || x.name : x.name }))} />
-          <SelectField label={l('ltRecipient')} required value={f.recipient_id} placeholder="—"
-            onValue={(v) => { const r = recipients.find((x) => String(x.id) === v); set({ recipient_id: v, recipient: r ? (f.language === 'en' ? r.name_en || r.name : r.name) : '' }); }}
-            options={[...recipients.filter((r) => r.active).map((r) => ({ value: String(r.id), label: r.name })), { value: 'other', label: uiLang === 'ku' ? 'لایەنێکی تر (نووسین)…' : 'Other (type it)…' }]} />
-          {recipientOther && <TextField label={l('ltRecipient')} value={f.recipient} onValue={(v) => set({ recipient: v })} placeholder={l('ltRecipientPh')} />}
-          <TextField label={l('ltSubject')} required value={f.subject} onValue={(v) => set({ subject: v })} />
-          <div className="field">
-            <label>{l('ltCopiesTo')}</label>
-            <div className="lt-copies-edit">
-              {f.copies.map((c, i) => <span key={i} className="chip info">{c}<button type="button" aria-label={t('clear')} onClick={() => set({ copies: f.copies.filter((_, j) => j !== i) })}><Icon name="x" size={11} /></button></span>)}
-              <select className="input" value={newCopy} onChange={(e) => { if (e.target.value) set({ copies: [...f.copies, e.target.value] }); setNewCopy(''); }}>
-                <option value="">+ {l('ltAddCopy')}</option>
-                {[uiLang === 'ku' ? 'دۆسیەی ئەندازیار' : 'Engineer file', uiLang === 'ku' ? 'تۆماری دەرچوو' : 'Outgoing register', ...recipients.map((r) => r.name)].filter((x) => !f.copies.includes(x)).map((x) => <option key={x} value={x}>{x}</option>)}
-              </select>
-            </div>
-          </div>
-          <div className="grid-2">
+          <LtSection id="sign" icon="stamp" title={l('ltSecSigning')} alert={!signer}
+            summary={signer ? `${uiLang === 'en' ? signer.name_en || signer.name : signer.name} · ${officeName(office)}` : <span className="c-red">{l('ltNoSigner')}</span>}>
             <SelectField label={l('ltSentFrom')} value={f.office} onValue={(v) => set({ office: v, signer_id: '' })}
               options={offices.map((o) => ({ value: o.key, label: officeName(o) }))} />
-            <SelectField label={l('ltSigner')} value={f.signer_id} onValue={(v) => set({ signer_id: v })} options={[
+            {signer ? (
+              <div className="lt-signer-card">
+                <span className="lt-avatar">{signer.name.trim().charAt(0)}</span>
+                <span className="col grow" style={{ gap: 2, minWidth: 0 }}>
+                  <b>{uiLang === 'en' ? signer.name_en || signer.name : signer.name}</b>
+                  <span className="muted small">{uiLang === 'en' ? signer.title_en || signer.title : signer.title}</span>
+                  <span className="lt-signer-tags">
+                    {!f.signer_id && <span className="chip info">{l('ltAutoBadge')}</span>}
+                    {signer.signature_url && <span className="chip ok"><Icon name="check" size={11} />{l('ltHasSignature')}</span>}
+                    {signer.stamp_url && <span className="chip ok"><Icon name="check" size={11} />{l('ltHasStamp')}</span>}
+                    {!signer.signature_url && !signer.stamp_url && <span className="chip mute">{l('ltNoImages')}</span>}
+                  </span>
+                </span>
+              </div>
+            ) : <div className="lt-warn"><div className="row" style={{ gap: 8 }}><Icon name="alert" size={15} /><span>{l('ltNoSignerHint')}</span></div></div>}
+            <SelectField label={l('ltChangeSigner')} value={f.signer_id} onValue={(v) => set({ signer_id: v })} options={[
               { value: '', label: autoSigner ? l('ltAutoSigner', { name: autoSigner.name, office: officeName(office) }) : l('ltAutoSignerNone', { office: officeName(office) }) },
               ...signers.filter((s) => s.id !== autoSigner?.id).map((s) => ({ value: String(s.id), label: `${s.name} · ${s.title}` })),
             ]} />
-          </div>
-          {!autoSigner && !f.signer_id && <div className="lt-warn"><div className="row" style={{ gap: 8 }}><Icon name="alert" size={15} /><span>{l('ltNoSignerHint')}</span></div></div>}
-          <DateField label={l('ltValidUntil')} value={f.valid_until} onValue={(v) => set({ valid_until: v })} />
-          <div className="lt-form-title"><Icon name="list" size={16} />{l('ltMore')}</div>
-          <div className="grid-2">
-            <TextField label={l('ltRefNo')} ltr value={f.ref_no} onValue={(v) => set({ ref_no: v })} />
-            <DateField label={l('ltRefDate')} value={f.ref_date} onValue={(v) => set({ ref_date: v })} disabled={!f.ref_no.trim()} />
-          </div>
-          <div className="row" style={{ gap: 14, alignItems: 'flex-end' }}>
-            <div style={{ width: 110 }}><TextField label={l('ltAttachments')} ltr value={f.attachments} onValue={(v) => set({ attachments: v.replace(/\D/g, '').slice(0, 2) })} placeholder="0" /></div>
-            <Checkbox label={l('ltUrgent')} checked={f.urgent} onValue={(v) => set({ urgent: v })} />
-            <Checkbox label={l('ltConfidential')} checked={f.confidential} onValue={(v) => set({ confidential: v })} />
-          </div>
-          <div className="field">
-            <label>{l('ltLanguage')}</label>
-            <Segmented value={f.language} onValue={(v) => set({ language: v })} options={[{ value: 'ku', label: l('ltKurdish') }, { value: 'en', label: l('ltEnglish') }, { value: 'ar', label: l('ltArabic') }]} />
-          </div>
-          {template?.fee && Number(template.fee) > 0 && (
-            <div className="lt-fee"><Icon name="money" size={15} /><span className="grow">{l('ltFee')}</span><b className="ltr">{number(Number(template.fee))} IQD</b></div>
-          )}
+          </LtSection>
+
+          <LtSection id="copies" icon="copy" title={l('ltCopiesTo')}
+            summary={f.copies.length ? l('ltCopiesCount', { n: number(f.copies.length) }) : l('ltCopiesNone')}>
+            <CopiesEditor value={f.copies} onValue={(v) => set({ copies: v })} suggestions={copySuggestions} />
+          </LtSection>
+
+          <LtSection id="more" icon="list" title={l('ltSecMore')} summary={moreSummary || l('ltNothingExtra')}>
+            <DateField label={l('ltValidUntil')} value={f.valid_until} onValue={(v) => set({ valid_until: v })} />
+            <Checkbox label={l('ltReplyTo')} checked={replyTo} onValue={(v) => { setReplyTo(v); if (!v) set({ ref_no: '', ref_date: '' }); }} />
+            {replyTo && (
+              <div className="lt-sub">
+                <TextField label={l('ltRefNo')} ltr value={f.ref_no} onValue={(v) => set({ ref_no: v })} />
+                <DateField label={l('ltRefDate')} value={f.ref_date} onValue={(v) => set({ ref_date: v })} disabled={!f.ref_no.trim()} />
+              </div>
+            )}
+            <div className="field">
+              <label>{l('ltAttachments')}</label>
+              <div className="lt-stepper">
+                <button type="button" aria-label="-" disabled={!Number(f.attachments)} onClick={() => set({ attachments: String(Math.max(0, (Number(f.attachments) || 0) - 1)) })}>−</button>
+                <input className="input ltr" value={f.attachments} placeholder="0" onChange={(e) => set({ attachments: e.target.value.replace(/\D/g, '').slice(0, 2) })} />
+                <button type="button" aria-label="+" onClick={() => set({ attachments: String(Math.min(99, (Number(f.attachments) || 0) + 1)) })}>+</button>
+              </div>
+            </div>
+            <div className="field">
+              <label>{l('ltMarks')}</label>
+              <div className="col" style={{ gap: 6 }}>
+                <Checkbox label={l('ltUrgent')} checked={f.urgent} onValue={(v) => set({ urgent: v })} />
+                <Checkbox label={l('ltConfidential')} checked={f.confidential} onValue={(v) => set({ confidential: v })} />
+              </div>
+            </div>
+          </LtSection>
         </div>
 
         <div className="lt-text">
