@@ -14,6 +14,9 @@ import { Button, Checkbox, Chip, DateField, Empty, Segmented, SelectField, Spinn
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
+import { ImageField } from '../../ui/ImageUpload';
+import { savePhoto, removePhoto } from './photo';
+import { useProfileText } from './profileText';
 import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, SectionTitle, SideLayout, useToast, MessageBox } from '../../ui/popups';
 
@@ -44,7 +47,7 @@ const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 /** Form values: ids as strings, '' for "not set". */
 type Values = {
-  keu_id: string; first_name: string; second_name: string; third_name: string; last_name: string; gender: string;
+  keu_id: string; first_name: string; second_name: string; third_name: string; last_name: string; name_en: string; gender: string;
   birthdate: string; birthdate_estimated: boolean; blood_group: string; nationality_id: string; id_type_id: string;
   national_id: string; asaish_code: string; phone: string; email: string; address: string; city_id: string; branch_id: string;
   university_id: string; field_id: string; sub_field_id: string; graduation_year: string; rank_id: string; work_type_id: string;
@@ -53,7 +56,7 @@ type Values = {
 };
 
 const EMPTY: Values = {
-  keu_id: '', first_name: '', second_name: '', third_name: '', last_name: '', gender: '', birthdate: '',
+  keu_id: '', first_name: '', second_name: '', third_name: '', last_name: '', name_en: '', gender: '', birthdate: '',
   birthdate_estimated: false, blood_group: '', nationality_id: '', id_type_id: '', national_id: '', asaish_code: '',
   phone: '', email: '', address: '', city_id: '', branch_id: '', university_id: '', field_id: '', sub_field_id: '',
   graduation_year: '', rank_id: '', work_type_id: '', organization_id: '', join_date_suly: '', iraqi_id: '',
@@ -92,7 +95,7 @@ function toPayload(v: Values): Record<string, unknown> {
 export type Section = 'general' | 'personal' | 'education' | 'contact' | 'membership' | 'payments' | 'documents';
 
 const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key; fields: (keyof Values)[] }[] = [
-  { key: 'general', label: 'general', icon: 'idcard', hint: 'generalHint', fields: ['keu_id', 'first_name', 'second_name', 'third_name', 'last_name', 'gender', 'branch_id'] },
+  { key: 'general', label: 'general', icon: 'idcard', hint: 'generalHint', fields: ['keu_id', 'first_name', 'second_name', 'third_name', 'last_name', 'name_en', 'gender', 'branch_id'] },
   { key: 'personal', label: 'personalDetails', icon: 'user', hint: 'personalHint', fields: ['birthdate', 'birthdate_estimated', 'blood_group', 'nationality_id', 'id_type_id', 'national_id', 'asaish_code'] },
   { key: 'education', label: 'education', icon: 'grad', hint: 'educationHint', fields: ['field_id', 'sub_field_id', 'university_id', 'graduation_year', 'rank_id', 'work_type_id', 'organization_id'] },
   { key: 'contact', label: 'contactInfo', icon: 'phone', hint: 'contactHint', fields: ['phone', 'email', 'city_id', 'address', 'languages', 'languages_other'] },
@@ -191,6 +194,49 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
 
   const requestClose = () => (dirty && editable && confirmUnsaved ? setConfirm('close') : onClose());
 
+  // The photo saves on its own (at once for a saved engineer, right after the first save for a new one).
+  const p = useProfileText();
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [pendingPhoto, setPendingPhoto] = useState<{ blob: Blob; url: string } | null>(null);
+  const [photoGone, setPhotoGone] = useState(false);
+  const photoShown = pendingPhoto?.url ?? (photoGone ? null : engineer.data?.photo_url ?? null);
+  const refreshPhoto = async (id: number) => {
+    await queryClient.invalidateQueries({ queryKey: ['engineer', id] });
+    await queryClient.invalidateQueries({ queryKey: ['engineers'] });
+  };
+  const pickPhoto = async (blob: Blob) => {
+    const url = URL.createObjectURL(blob);
+    if (isNew || !engineerId) { setPendingPhoto({ blob, url }); return; }
+    setPhotoBusy(true);
+    setPendingPhoto({ blob, url });
+    try {
+      await savePhoto(engineerId, blob);
+      setPhotoGone(false);
+      await refreshPhoto(engineerId);
+      toast(p('pfSaved'));
+    } catch (e) {
+      setPendingPhoto(null);
+      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+  const dropPhoto = async () => {
+    if (pendingPhoto && (isNew || !engineerId)) { setPendingPhoto(null); return; }
+    if (!engineerId) return;
+    setPhotoBusy(true);
+    try {
+      await removePhoto(engineerId);
+      setPendingPhoto(null);
+      setPhotoGone(true);
+      await refreshPhoto(engineerId);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const save = async (thenNew = false) => {
     if (!editable || saving) return;
     setSaving(true);
@@ -201,6 +247,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
         : await api.put<Single<Engineer>>(`/engineers/${engineerId}`, payload);
       await queryClient.invalidateQueries({ queryKey: ['engineers'] });
       queryClient.setQueryData(['engineer', saved.data.id], saved.data);
+      if (isNew && pendingPhoto) await savePhoto(saved.data.id, pendingPhoto.blob).catch(() => toast(t('error'), 'bad'));
       // The rank prices the yearly fees: refresh them (an open payment form too).
       await queryClient.invalidateQueries({ queryKey: ['engineer', saved.data.id, 'fees'] });
       toast(`${t('saved')}: ${saved.data.keu_id} · ${saved.data.full_name}`);
@@ -335,12 +382,17 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
             <div className="form-grid cols-2">
               {section === 'general' && (
                 <>
+                  <div style={{ gridColumn: '1 / -1' }}>
+                    <ImageField label={p('pfPhoto')} url={photoShown} aspect={3 / 4} height={150} hint={p('pfPhotoHint')} busy={photoBusy}
+                      disabled={ro || !can('documents.engineers.upload')} onPick={(b) => void pickPhoto(b)} onRemove={() => void dropPhoto()} />
+                  </div>
                   <TextField label={t('keuId')} required value={values.keu_id} onValue={(v) => set('keu_id')(v.replace(/\D/g, ''))} error={err('keu_id')} ltr readOnly={ro} hint={isNew ? t('keuIdHint') : undefined} />
                   <LookupPicker label={t('branch')} type="branches" value={values.branch_id} onValue={set('branch_id')} error={err('branch_id')} disabled={ro} />
                   <TextField label={t('firstName')} required value={values.first_name} onValue={set('first_name')} error={err('first_name')} readOnly={ro} />
                   <TextField label={t('secondName')} value={values.second_name} onValue={set('second_name')} error={err('second_name')} readOnly={ro} />
                   <TextField label={t('thirdName')} value={values.third_name} onValue={set('third_name')} error={err('third_name')} readOnly={ro} />
                   <TextField label={t('lastName')} value={values.last_name} onValue={set('last_name')} error={err('last_name')} readOnly={ro} />
+                  <TextField label={p('pfNameEn')} ltr value={values.name_en} onValue={set('name_en')} error={err('name_en')} readOnly={ro} hint={p('pfNameEnHint')} placeholder="Hemin Abubakr Hussein" />
                   <div className="field">
                     <span>{t('gender')}</span>
                     <Segmented label={t('gender')} value={values.gender} onValue={ro ? () => {} : set('gender')} options={[{ value: '1', label: t('male') }, { value: '2', label: t('female') }]} />

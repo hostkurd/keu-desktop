@@ -7,6 +7,7 @@ import { LoginPage } from './pages/LoginPage';
 import { useWindowMode } from './lib/window';
 import { DashboardPage } from './pages/DashboardPage';
 import { EngineersPage } from './pages/engineers/EngineersPage';
+import { EngineerProfilePage } from './pages/engineers/EngineerProfile';
 import { BureausPage } from './pages/bureaus/BureausPage';
 import { ProjectsPage } from './pages/projects/ProjectsPage';
 import { AdminPage } from './pages/admin/AdminPage';
@@ -17,6 +18,7 @@ import { Spinner } from './ui/controls';
 const routes: RouteObject[] = [
   { path: '/', element: <DashboardPage /> },
   { path: '/engineers', element: <EngineersPage /> },
+  { path: '/engineers/:id', element: <EngineerProfilePage /> },
   { path: '/bureaus', element: <BureausPage /> },
   { path: '/projects', element: <ProjectsPage /> },
   { path: '/payments', element: <PaymentsPage /> },

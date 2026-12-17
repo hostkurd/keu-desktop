@@ -59,6 +59,8 @@ export type EngineerRow = {
   deceased: boolean;
   deceased_on: string | null;
   blacklisted: boolean;
+  /** Small copy of the photo for lists, when there is one. */
+  photo_thumb_url?: string | null;
 };
 
 export type Engineer = EngineerRow & {
@@ -86,6 +88,13 @@ export type Engineer = EngineerRow & {
   languages_other: string | null;
   blacklist_reason: string | null;
   photo_document_id: number | null;
+  /** The photo (a link that lasts 30 minutes), and its small copy for lists. */
+  photo_url?: string | null;
+  photo_thumb_url?: string | null;
+  /** The full name in English letters (membership card, English letters). */
+  name_en?: string | null;
+  /** The newest printed membership card. */
+  last_card?: { valid_until: number; printed_at: string } | null;
   created_at: string;
   updated_at: string | null;
 };
