@@ -107,9 +107,9 @@ export function LetterSheet({ data, scale = 1, paper: override }: {
         <div className="lt-subject">{w('ltSubj')} / <u>{data.subject || '…'}</u></div>
 
         <div className="lt-body" dangerouslySetInnerHTML={{ __html: data.body }} />
+        <div className="lt-regards">{w('ltRegards')}</div>
 
         <div className="lt-sign">
-          <span>{w('ltRegards')}</span>
           <div className={`lt-sign-img ${draft || !data.signer ? 'empty' : ''}`}>
             {images && data.signer?.stamp_url && <img className="lt-stamp" src={data.signer.stamp_url} alt="" />}
             {images && data.signer?.signature_url && <img className="lt-signature" src={data.signer.signature_url} alt="" />}
