@@ -4,6 +4,7 @@ import { api, type Query, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useSettings } from '../../lib/settings';
+import { useLookups } from '../../lib/lookups';
 import { useListSearch } from '../../lib/listSearch';
 import { useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
@@ -29,6 +30,7 @@ const NO_FILTERS: Filters = { template: '', recipient: '', owner: '' };
 
 export function LettersPage() {
   const l = useLetterText();
+  const lookups = useLookups();
   const { t, number, lang } = useI18n();
   const { can } = useAuth();
   const { pageSize: PER_PAGE } = useSettings();
@@ -73,6 +75,7 @@ export function LettersPage() {
     { key: 'template', label: l('ltTemplate'), width: '15%', text: (x) => x.template_name ?? l('ltNoTemplate'), render: (x) => x.template_name ?? <span className="muted">{l('ltNoTemplate')}</span> },
     { key: 'recipient', label: l('ltRecipient'), width: '18%', text: (x) => x.recipient, render: (x) => <Highlight text={x.recipient} q={search.text} /> },
     { key: 'subject', label: l('ltSubject'), width: '12%', hidden: true, text: (x) => x.subject, render: (x) => x.subject },
+    { key: 'office', label: l('ltSentFrom'), width: '11%', hidden: true, text: (x) => (x.branch_id ? lookups.label('branches', x.branch_id) : l('ltHeadOffice')), render: (x) => (x.branch_id ? lookups.label('branches', x.branch_id) : l('ltHeadOffice')) },
     { key: 'staff', label: l('ltStaff'), width: '11%', text: (x) => x.issued_by ?? x.created_by, render: (x) => x.issued_by ?? x.created_by },
     { key: 'valid', label: l('ltValidUntil'), width: '9%', hidden: true, ltr: true, text: (x) => x.valid_until ?? '', render: (x) => x.valid_until ?? '' },
     { key: 'status', label: t('status'), width: '14%', text: (x) => stText[x.status], render: (x) => statusChip(x.status, l) },

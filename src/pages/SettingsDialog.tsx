@@ -11,13 +11,15 @@ import { PasswordDialog } from './PasswordDialog';
 import { type IconName } from '../ui/Icon';
 import { Avatar, NavItem } from '../ui/layout';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
+import { LettersSettings } from './letters/Offices';
 
-export type Section = 'general' | 'files' | 'reports' | 'connection' | 'account';
+export type Section = 'general' | 'files' | 'reports' | 'letters' | 'connection' | 'account';
 /** `permission`: the section shows only to users who have it ("*" = Super Admin only). */
 const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
   { key: 'general', label: 'general', icon: 'gear', hint: 'settingsGeneralHint' },
   { key: 'files', label: 'dmFilesSettings', icon: 'scanner', hint: 'dmFilesSettingsHint' },
   { key: 'reports', label: 'reportSettings', icon: 'print', hint: 'reportSettingsHint', permission: 'reports.settings' },
+  { key: 'letters', label: 'lettersSettings', icon: 'letter', hint: 'lettersSettingsHint', permission: 'letters.templates' },
   // The server address: Super Admin only (Khalat, 2026-12-14).
   { key: 'connection', label: 'connection', icon: 'link', hint: 'settingsConnectionHint', permission: '*' },
   { key: 'account', label: 'myAccount', icon: 'user', hint: 'settingsAccountHint' },
@@ -54,17 +56,18 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
     <Dialog
       title={t('settings')}
       icon="gear"
-      width={840}
-      height={600}
+      width={section === 'letters' ? 1120 : 840}
+      height={section === 'letters' ? 720 : 600}
       bare
       onClose={onClose}
-      footer={<><span className="muted small">{t('settingsSaved')}</span><span className="grow" /><Button variant="primary" onClick={onClose}>{t('close')}</Button></>}
+      footer={<><span className="muted small">{section === 'letters' ? '' : t('settingsSaved')}</span><span className="grow" /><Button variant="primary" onClick={onClose}>{t('close')}</Button></>}
     >
       <SideLayout nav={sections.map((s) => <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} />)}>
         <SectionTitle icon={current.icon} title={t(current.label)} hint={t(current.hint)} />
         {section === 'general' && <General />}
         {section === 'files' && <FilesSettings />}
         {current.key === 'reports' && <ReportsSettings />}
+        {current.key === 'letters' && <LettersSettings />}
         {current.key === 'connection' && <Connection />}
         {section === 'account' && <Account />}
       </SideLayout>

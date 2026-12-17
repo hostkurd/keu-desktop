@@ -1144,3 +1144,26 @@ button.lt-field:hover { background: #d6e6f8; }
 .sc-row > span:first-child { flex: 1; }
 .sc-keys { direction: ltr; white-space: nowrap; }
 .sc-keys kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid #c9d1dc; border-bottom-width: 2px; border-radius: 4px; background: #f7f9fc; color: #344054; }
+
+/* Letters round 2: marks, reference, signature placeholder, letterhead paper */
+.lt-marks { display: flex; gap: 6px; margin-inline-end: 12px; }
+.lt-mark { border: 2px solid #b42318; color: #b42318; font-weight: 800; padding: 2px 10px; font-size: 13px; border-radius: 3px; }
+.lt-ref { margin-top: 6px; font-size: 12.5px; color: #344054; }
+.lt-sign-img.empty { border: 1.5px dashed #98a2b3; border-radius: 6px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
+.lt-sign-hint { font-size: 11px; color: #667085; display: flex; flex-direction: column; gap: 2px; padding: 0 10px; }
+.lt-sign-hint.bad { color: #b42318; }
+.lt-sheet.preprinted { outline: 1px dashed #d0d5dd; outline-offset: -18px; }
+.lt-foot.bare { border-top: none; }
+@media print { .lt-sheet.preprinted { outline: none; } .lt-sign-img.empty { border: none; } .lt-sign-hint { display: none; } }
+
+/* Letter offices (Settings › Letters, branch manager dialog) */
+.of-editor { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; align-items: start; }
+.of-form { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.of-preview { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; }
+.of-person { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 12px; background: #fafbfc; }
+.of-person .lt-signer-imgs img, .of-person .lt-signer-imgs i { height: 64px; }
+.of-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.of-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: none; border-bottom: 1px solid var(--line); background: #fff; cursor: pointer; font: inherit; color: inherit; text-align: start; }
+.of-row:last-child { border-bottom: none; }
+.of-row:hover { background: var(--hover, #f2f6fc); }
+.of-save { gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 4px; }
