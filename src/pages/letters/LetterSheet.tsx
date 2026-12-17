@@ -70,7 +70,7 @@ export function LetterSheet({ data, scale = 1, paper: override }: {
   const foot = contact ? [...footer, contact] : footer;
   const preprinted = paper?.preprinted ?? false;
   const showQr = paper?.show_qr ?? true;
-  const verify = data.verify_url ?? 'https://check.keu92.org/DRAFT';
+  const verify = data.verify_url ?? 'https://verify.keu92.org/DRAFT';
   const draft = data.status === 'draft';
   const images = data.images && !draft && !!data.signer;
   const ref = data.ref_no?.trim()
