@@ -6,13 +6,13 @@ import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import type { Bureau, BureauRef, Engineer, EngineerRef, LookupType } from '../../lib/types';
-import { Button, Chip, DateField, Segmented, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
+import { Button, Checkbox, Chip, DateField, Segmented, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Dialog, MessageBox, useToast } from '../../ui/popups';
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { LetterSheet, type SheetData } from './LetterSheet';
 import { RichEditor } from './RichEditor';
-import { errorOf, fillTemplate, useNumbering, useRecipients, useSigners, useTemplates, type Letter, type LetterCheck, type LetterLang, type LetterOwner } from './letters';
+import { errorOf, fillTemplate, officeKey, useNumbering, useOffices, useRecipients, useSigners, useTemplates, type Letter, type LetterCheck, type Office, type LetterLang, type LetterOwner } from './letters';
 import { uploadOne } from '../documents/docs';
 import { usePayments } from '../payments/PaymentDialog';
 import { printPages, pdfOf } from '../reports/output';
@@ -132,9 +132,17 @@ type Form = {
   recipient: string;
   subject: string;
   copies: string[];
+  /** '' = the sending office's manager. */
   signer_id: string;
   valid_until: string;
   language: LetterLang;
+  /** 'head' or a branch id. */
+  office: string;
+  ref_no: string;
+  ref_date: string;
+  attachments: string;
+  urgent: boolean;
+  confidential: boolean;
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -151,9 +159,10 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
 }) {
   const l = useLetterText();
   const { t, lang: uiLang, number } = useI18n();
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const toast = useToast();
   const queryClient = useQueryClient();
+  const offices = useOffices().data ?? [];
   const templates = useTemplates().data ?? [];
   const recipients = useRecipients().data ?? [];
   const signers = useSigners().data ?? [];
@@ -173,6 +182,12 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
     // A copy is valid for as long as the letter it copies was.
     valid_until: draftId ? seed.valid_until ?? '' : seed.valid_until ? plusDays(daysBetween(seed.date, seed.valid_until)) : '',
     language: seed.language,
+    office: officeKey(seed.branch_id),
+    ref_no: draftId ? seed.ref_no ?? '' : '',
+    ref_date: draftId ? seed.ref_date ?? '' : '',
+    attachments: seed.attachments ? String(seed.attachments) : '',
+    urgent: seed.urgent,
+    confidential: seed.confidential,
   } : {
     owner: start.bureau ? 'bureau' : 'engineer',
     engineer: start.engineer ?? null,
@@ -186,6 +201,12 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
     signer_id: '',
     valid_until: '',
     language: 'ku',
+    office: officeKey(user?.branch_id),
+    ref_no: '',
+    ref_date: '',
+    attachments: '',
+    urgent: false,
+    confidential: false,
   }));
   const set = (changes: Partial<Form>) => setF((old) => ({ ...old, ...changes }));
   const template = templates.find((x) => String(x.id) === f.template_id) ?? null;
@@ -197,9 +218,6 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
       if (first) chooseTemplate(String(first.id));
     }
   }, [templates.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!f.signer_id && signers.length) set({ signer_id: String((signers.find((s) => s.is_default) ?? signers[0]).id) });
-  }, [signers.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The recipient's name in the letter's language (also once the list loads).
   useEffect(() => {
@@ -244,10 +262,16 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
   });
   const warnings = checks.data ?? [];
 
-  const signer = signers.find((s) => String(s.id) === f.signer_id) ?? null;
+  const office = offices.find((o) => o.key === f.office) ?? offices[0] ?? null;
+  const headOffice = offices.find((o) => o.key === 'head') ?? null;
+  // Nobody chosen: the office's manager, else its acting manager, else the KEU Manager (as the server does on issue).
+  const autoSigner = office?.manager ?? office?.acting ?? headOffice?.manager ?? null;
+  const signer = f.signer_id ? signers.find((s) => String(s.id) === f.signer_id) ?? null : autoSigner;
+  const officeName = (o: Office | null) => (o ? (uiLang === 'en' ? (o.key === 'head' ? 'Head office' : o.name_en || o.name_ku) : (o.key === 'head' ? l('ltHeadOffice') : o.name_ku)) : '');
   const sheet: SheetData = {
     number: null, date: today(), recipient: f.recipient, subject: f.subject, body: bodyHtml, copies_to: f.copies,
     signer, language: f.language, status: 'draft', verify_code: null, verify_url: null, valid_until: f.valid_until || null, images: numbering?.print_images ?? true,
+    head: office, ref_no: f.ref_no, ref_date: f.ref_date || null, attachments: Number(f.attachments) || 0, urgent: f.urgent, confidential: f.confidential,
   };
 
   const personOk = f.owner === 'engineer' ? !!f.engineer : f.owner === 'bureau' ? !!f.bureau : f.person.trim() !== '';
@@ -267,6 +291,9 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
     recipient_id: f.recipient_id ? Number(f.recipient_id) : null,
     recipient: f.recipient, subject: f.subject, body: bodyHtml, copies_to: f.copies,
     signer_id: f.signer_id ? Number(f.signer_id) : null, valid_until: f.valid_until || null, language: f.language,
+    branch_id: f.office === 'head' ? null : Number(f.office),
+    ref_no: f.ref_no.trim() || null, ref_date: f.ref_no.trim() && f.ref_date ? f.ref_date : null,
+    attachments: Number(f.attachments) || 0, urgent: f.urgent, confidential: f.confidential,
   });
   const save = async (issue: boolean) => {
     setBusy(issue ? 'issue' : 'draft');
@@ -355,8 +382,24 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
             </div>
           </div>
           <div className="grid-2">
-            <SelectField label={l('ltSigner')} value={f.signer_id} onValue={(v) => set({ signer_id: v })} options={signers.map((s) => ({ value: String(s.id), label: `${s.name} · ${s.title}` }))} />
-            <DateField label={l('ltValidUntil')} value={f.valid_until} onValue={(v) => set({ valid_until: v })} />
+            <SelectField label={l('ltSentFrom')} value={f.office} onValue={(v) => set({ office: v, signer_id: '' })}
+              options={offices.map((o) => ({ value: o.key, label: officeName(o) }))} />
+            <SelectField label={l('ltSigner')} value={f.signer_id} onValue={(v) => set({ signer_id: v })} options={[
+              { value: '', label: autoSigner ? l('ltAutoSigner', { name: autoSigner.name, office: officeName(office) }) : l('ltAutoSignerNone', { office: officeName(office) }) },
+              ...signers.filter((s) => s.id !== autoSigner?.id).map((s) => ({ value: String(s.id), label: `${s.name} · ${s.title}` })),
+            ]} />
+          </div>
+          {!autoSigner && !f.signer_id && <div className="lt-warn"><div className="row" style={{ gap: 8 }}><Icon name="alert" size={15} /><span>{l('ltNoSignerHint')}</span></div></div>}
+          <DateField label={l('ltValidUntil')} value={f.valid_until} onValue={(v) => set({ valid_until: v })} />
+          <div className="lt-form-title"><Icon name="list" size={16} />{l('ltMore')}</div>
+          <div className="grid-2">
+            <TextField label={l('ltRefNo')} ltr value={f.ref_no} onValue={(v) => set({ ref_no: v })} />
+            <DateField label={l('ltRefDate')} value={f.ref_date} onValue={(v) => set({ ref_date: v })} disabled={!f.ref_no.trim()} />
+          </div>
+          <div className="row" style={{ gap: 14, alignItems: 'flex-end' }}>
+            <div style={{ width: 110 }}><TextField label={l('ltAttachments')} ltr value={f.attachments} onValue={(v) => set({ attachments: v.replace(/\D/g, '').slice(0, 2) })} placeholder="0" /></div>
+            <Checkbox label={l('ltUrgent')} checked={f.urgent} onValue={(v) => set({ urgent: v })} />
+            <Checkbox label={l('ltConfidential')} checked={f.confidential} onValue={(v) => set({ confidential: v })} />
           </div>
           <div className="field">
             <label>{l('ltLanguage')}</label>
@@ -437,6 +480,7 @@ export function sheetOf(x: Letter, images = true): SheetData {
   return {
     number: x.number, date: x.date, recipient: x.recipient, subject: x.subject, body: x.body, copies_to: x.copies_to, signer: x.signer,
     language: x.language, status: x.status, verify_code: x.verify_code, verify_url: x.verify_url, valid_until: x.valid_until, images,
+    head: x.head, ref_no: x.ref_no, ref_date: x.ref_date, attachments: x.attachments, urgent: x.urgent, confidential: x.confidential,
   };
 }
 
@@ -448,7 +492,7 @@ const fileName = (x: Letter) => `${(x.number ?? 'letter').replace(/[\\/:*?"<>|]+
 
 function IssuedLetter({ id, action, onClose, onOpen }: { id: number; action?: LetterAction; onClose: () => void; onOpen: Opener }) {
   const l = useLetterText();
-  const { t, number } = useI18n();
+  const { t, number, lang: uiLang } = useI18n();
   const { can } = useAuth();
   const toast = useToast();
   const payments = usePayments();
@@ -559,6 +603,8 @@ function IssuedLetter({ id, action, onClose, onOpen }: { id: number; action?: Le
     [l('ltFor'), x.person_name],
     [l('ltTemplate'), x.template_name ?? l('ltNoTemplate')],
     [l('ltRecipient'), x.recipient],
+    [l('ltSentFrom'), x.branch_id ? (uiLang === 'en' ? x.head.line_en || x.head.line_ku : x.head.line_ku) : l('ltHeadOffice')],
+    ...(x.ref_no ? [[l('ltRefNo'), <span className="ltr">{x.ref_no}{x.ref_date ? ` · ${x.ref_date}` : ''}</span>] as [string, ReactNode]] : []),
     [l('ltSigner'), x.signer ? `${x.signer.name} · ${x.signer.title}` : '—'],
     [l('ltValidUntil'), x.valid_until ? <span className="ltr">{x.valid_until}</span> : l('ltNoExpiry')],
     [l('ltCreatedBy'), x.created_by],

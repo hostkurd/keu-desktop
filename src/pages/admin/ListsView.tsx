@@ -19,6 +19,9 @@ import { PaymentTypesDialog } from '../payments/PaymentTypesDialog';
 import { useAdminText, type AdKey } from './text';
 import { useAuth } from '../../lib/auth';
 import { LIST_PERMISSIONS } from '../../lib/listPermissions';
+import { OfficeDialog } from '../letters/Offices';
+import { useOffices } from '../letters/letters';
+import { useLetterText } from '../letters/text';
 
 type Special = 'fields' | 'payment-types' | 'document-categories';
 const LISTS: { group: AdKey; items: { type: LookupType; label: AdKey; icon: IconName }[] }[] = [
@@ -67,6 +70,7 @@ const missingEn = (e: LookupEntry) => !e.name_en || e.name_en.trim() === '';
 export function ListsView({ nav }: { nav: ReactNode }) {
   const { t, number, name } = useI18n();
   const a = useAdminText();
+  const lt = useLetterText();
   const toast = useToast();
   const menu = useMenu();
   const queryClient = useQueryClient();
@@ -87,6 +91,10 @@ export function ListsView({ nav }: { nav: ReactNode }) {
   const [suggested, setSuggested] = useState<Set<number>>(new Set());
   const [suggesting, setSuggesting] = useState(false);
   const [manager, setManager] = useState<Special | null>(null);
+  // Branches: the manager who signs the branch's letters and its letterhead.
+  const [office, setOffice] = useState<number | null>(null);
+  const offices = useOffices({ enabled: type === 'branches' && can('letters.view') });
+  const mayOffice = type === 'branches' && can('letters.view');
   const item = ITEMS.find((i) => i.type === type)!;
   const special = (SPECIAL as string[]).includes(type) ? (type as Special) : null;
 
@@ -184,6 +192,10 @@ export function ListsView({ nav }: { nav: ReactNode }) {
     ...(type === 'fields' && !fill ? [{ key: 'parent', label: a('adPartOf'), width: '15%', render: (e: LookupEntry) => name(all.find((p) => p.id === e.parent_id)) || <span className="muted">—</span> }] : []),
     ...(type === 'bureau-types' && !fill ? [{ key: 'head', label: t('headOfDept'), width: '18%', render: (e: LookupEntry) => (e.needs_head ? <Chip tone="head"><Icon name="crown" size={12} />{t('required')}</Chip> : <span className="muted">—</span>) }] : []),
     ...(type === 'bureau-statuses' && !fill ? [{ key: 'renew', label: a('adRenews'), width: '18%', render: (e: LookupEntry) => (e.must_renew ? <Chip tone="info"><Icon name="calendar" size={12} />{t('required')}</Chip> : <span className="muted">—</span>) }] : []),
+    ...(mayOffice && !fill ? [{ key: 'manager', label: lt('ltBranchManager'), width: '18%', render: (e: LookupEntry) => {
+      const o = offices.data?.find((x) => x.branch_id === e.id);
+      return o?.manager ? <span className="row" style={{ gap: 6 }}><Icon name="stamp" size={13} />{o.manager.name}</span> : <Chip tone="warn">{lt('ltNoManager')}</Chip>;
+    } }] : []),
     ...(type === 'cities' && !fill ? [{ key: 'branch', label: t('branch'), width: '15%', render: (e: LookupEntry) => name(branches.find((b) => b.id === e.branch_id)) || <span className="muted">—</span> }] : []),
     ...(fill ? [] : [
       { key: 'sort', label: t('sortOrder'), width: '9%', ltr: true, render: (e: LookupEntry) => number(e.sort_order) },
@@ -204,8 +216,10 @@ export function ListsView({ nav }: { nav: ReactNode }) {
       { label: t('edit'), icon: 'edit', shortcut: 'F2', onSelect: () => setEditing({ entry: e }) },
       { label: e.is_active ? t('switchOff') : t('switchOn'), icon: e.is_active ? 'pause' : 'check', disabled: !!e.system_key, onSelect: () => void toggle(e) },
       ...(special ? [{ separator: true } as const, { label: a('adOpenManager'), icon: 'gear' as IconName, onSelect: () => (type === 'fields' ? openFields(e.id) : setManager(special)) }] : []),
+      ...(mayOffice ? [{ separator: true } as const, { label: lt('ltEditOffice'), icon: 'stamp' as IconName, shortcut: 'Ctrl+M', onSelect: () => setOffice(e.id) }] : []),
     ],
   });
+  useShortcut(keys.ctrl('m'), () => chosen && setOffice(chosen.id), mayOffice && !!chosen);
 
   return (
     <>
@@ -216,6 +230,7 @@ export function ListsView({ nav }: { nav: ReactNode }) {
           <RibbonButton icon={chosen && !chosen.is_active ? 'check' : 'pause'} tone={chosen && !chosen.is_active ? 'green' : 'gray'} label={chosen && !chosen.is_active ? t('switchOn') : t('switchOff')}
             onClick={() => chosen && void toggle(chosen)} disabled={!chosen || !!chosen.system_key || fill} />
           {special && <RibbonButton icon="gear" label={a('adOpenManager')} onClick={() => (type === 'fields' ? openFields() : setManager(special))} />}
+          {mayOffice && <RibbonButton icon="stamp" tone="blue" label={lt('ltEditOffice')} onClick={() => chosen && setOffice(chosen.id)} disabled={!chosen || fill} shortcut="Ctrl+M" />}
         </RibbonGroup>
         <RibbonGroup label={t('nameEn')}>
           <RibbonButton icon="globe" tone="violet" label={a('adMissingEn')} pressed={onlyMissing} onClick={() => setOnlyMissing(!onlyMissing)} />
@@ -285,6 +300,7 @@ export function ListsView({ nav }: { nav: ReactNode }) {
 
       <Menu state={menu.state} onClose={menu.close} />
       {editing && <EntryDialog type={type} title={a(item.label)} entry={editing.entry} parents={parents} branches={branches} onSaved={refresh} onClose={() => setEditing(null)} />}
+      {office !== null && <OfficeDialog officeKey={String(office)} onClose={() => setOffice(null)} />}
       {manager === 'payment-types' && <PaymentTypesDialog onClose={() => { setManager(null); void refresh(); }} />}
       {manager === 'document-categories' && <DocTypesDialog onClose={() => { setManager(null); void refresh(); }} />}
     </>

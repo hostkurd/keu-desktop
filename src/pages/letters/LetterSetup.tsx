@@ -335,7 +335,7 @@ function Signers() {
   );
 }
 
-function ImagePick({ label, value, onValue }: { label: string; value: string | null; onValue: (v: string | null) => void }) {
+export function ImagePick({ label, value, onValue }: { label: string; value: string | null; onValue: (v: string | null) => void }) {
   const l = useLetterText();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);

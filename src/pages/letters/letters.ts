@@ -21,6 +21,10 @@ export type LetterRow = {
   bureau: BureauRef | null;
   /** The engineer's or bureau's name, or the typed name for "someone else". */
   person_name: string;
+  /** The office it is sent from; null = head office. */
+  branch_id: number | null;
+  urgent: boolean;
+  confidential: boolean;
   template_id: number | null;
   template_name: string | null;
   recipient_id: number | null;
@@ -53,8 +57,30 @@ export type Letter = LetterRow & {
   copies_to: string[];
   signer_id: number | null;
   signer: Signer | null;
+  /** The office's letterhead (copied onto the letter when it was issued). */
+  head: LetterHead;
+  /** An incoming letter this one answers. */
+  ref_no: string | null;
+  ref_date: string | null;
+  attachments: number;
   /** Where the QR code points. */
   verify_url: string | null;
+};
+
+/** The lines of an office's letterhead. */
+export type LetterHead = { line_ku: string; line_en: string; address_ku: string; address_en: string; phone: string; email: string; website: string };
+
+/** The head office or a branch: its letterhead and who signs its letters. */
+export type Office = LetterHead & {
+  /** 'head' or the branch id. */
+  key: string;
+  branch_id: number | null;
+  name_ku: string;
+  name_en: string | null;
+  manager: Signer | null;
+  acting: Signer | null;
+  /** Letters it issued. */
+  letters: number;
 };
 
 export type LetterTemplate = {
@@ -82,6 +108,8 @@ export type Signer = {
   name_en: string | null;
   title_en: string | null;
   branch_id: number | null;
+  /** manager / acting of the office (branch_id; none = head office), or other. */
+  role?: 'manager' | 'acting' | 'other';
   is_default: boolean;
   signature_url: string | null;
   stamp_url: string | null;
@@ -89,7 +117,17 @@ export type Signer = {
   active?: boolean;
 };
 
-export type NumberingSettings = { prefix: string; start_at: number; restart_yearly: boolean; last_issued: string | null; next: string; print_images: boolean; block_fees: boolean; require_approval: boolean };
+export type NumberingSettings = {
+  prefix: string; start_at: number; restart_yearly: boolean; last_issued: string | null; next: string; print_images: boolean; block_fees: boolean; require_approval: boolean;
+  /** Head office letterhead. */
+  head_ku: string; head_en: string; address_ku: string; address_en: string; phone: string; email: string; website: string;
+  /** The letter footer (empty: the report footer). */
+  footer_ku: string; footer_en: string;
+  show_qr: boolean;
+  /** Printed on paper that already has the letterhead: no header or footer, the text starts lower. */
+  preprinted: boolean;
+  top_space_mm: number;
+};
 
 /** Warnings before issuing (the server checks fees, renewals, duplicates, suspensions). */
 export type LetterCheck =
@@ -169,6 +207,11 @@ export function useRecipients() {
 export function useSigners(all = false) {
   return useQuery({ queryKey: ['letter-signers', all], queryFn: () => api.get<Single<Signer[]>>('/letter-signers', all ? { all: 1 } : undefined).then((r) => r.data), staleTime: 60_000 });
 }
+export function useOffices(opts: { enabled?: boolean } = {}) {
+  return useQuery({ queryKey: ['letter-offices'], enabled: opts.enabled ?? true, queryFn: () => api.get<Single<Office[]>>('/letter-offices').then((r) => r.data), staleTime: 60_000 });
+}
+/** The office a new letter is sent from: the user's branch, else the head office. */
+export const officeKey = (branchId: number | null | undefined) => (branchId ? String(branchId) : 'head');
 export function useNumbering() {
   return useQuery({ queryKey: ['letter-numbering'], queryFn: () => api.get<Single<NumberingSettings>>('/letter-settings').then((r) => r.data) });
 }
