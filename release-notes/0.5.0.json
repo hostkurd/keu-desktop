@@ -2,11 +2,17 @@
   "ku": [
     "چاککردنەوەی هەڵەی «SOI not found» کاتی دروستکردنی PDF لە پەڕە سکانکراوەکان (هەندێک سکانەر وەک Epson)",
     "هەر پەڕەیەکی سکانکراو یان وێنەگیراو کە جیا پاشەکەوت دەکرێت دەتوانێت ناونیشان، جۆر و تێبینی خۆی هەبێت",
-    "کاتی بارکردنی چەند فایلێک، هەر فایلێک دەتوانێت ناونیشان، جۆر و تێبینی خۆی هەبێت؛ خانەی بەتاڵ زانیاری یەکەم فایل وەردەگرێت"
+    "کاتی بارکردنی چەند فایلێک، هەر فایلێک دەتوانێت ناونیشان، جۆر و تێبینی خۆی هەبێت؛ خانەی بەتاڵ زانیاری یەکەم فایل وەردەگرێت",
+    "بە شێوەی بنەڕەت پەڕە سکانکراو و وێنەگیراوەکان وەک وێنەی جیا پاشەکەوت دەکرێن؛ «یەک PDF» لە ڕێکخستنەکان دەکرێتەوە",
+    "ڕیبن لە پەنجەرەی بچووکدا سکرۆڵ بار پیشان نادات؛ گرووپەکان وەک Office دەبن بە دوگمەیەکی لیستی داکەوتوو",
+    "خانەی بەروار: داشەکان خۆیان دادەنرێن، بەروار بە هەر شێوەیەک دەنووسرێت (01/12/2009)، ڕۆژژمێر بۆ هەڵبژاردن، ↑ ↓ بۆ گۆڕین و هەڵەی ڕوون"
   ],
   "en": [
     "Fixed the \"SOI not found\" error when making a PDF from scanned pages (some scanners, e.g. Epson)",
     "Scanned pages and camera photos saved as separate images can each have their own title, type and note",
-    "When uploading several files, each file can have its own title, type and note; empty fields take the first file's details"
+    "When uploading several files, each file can have its own title, type and note; empty fields take the first file's details",
+    "Scanned pages and camera photos are now saved as separate images by default; turn on \"one PDF\" in Settings if you want it",
+    "The ribbon no longer shows a scroll bar in a narrow window: groups fold into drop-down buttons, as in Office",
+    "Date fields: dashes are added as you type, dates like 01/12/2009 are understood, a calendar to pick from, Up/Down to change, and clear error messages"
   ]
 }

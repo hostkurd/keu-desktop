@@ -14,6 +14,8 @@ export type Settings = {
   idleLock: number;
   /** A scan or photo set of several pages is saved as one PDF (off: an image per page). */
   onePdf: boolean;
+  /** The person set onePdf themselves (else the default applies, which was "on" before 0.5.0). */
+  onePdfChosen: boolean;
   /** Scanner (WIA device id) and camera (device id) chosen last; '' = the first one. */
   scannerId: string;
   cameraId: string;
@@ -28,7 +30,7 @@ export type Settings = {
 
 const DEFAULTS: Settings = {
   ribbonCollapsed: false, pageSize: 50, confirmUnsaved: true, textSize: 100, idleLock: 30,
-  onePdf: true, scannerId: '', cameraId: '', scanSource: 'feeder', scanColor: 'gray', scanDpi: 200, photoMaxSide: 2000,
+  onePdf: false, onePdfChosen: false, scannerId: '', cameraId: '', scanSource: 'feeder', scanColor: 'gray', scanDpi: 200, photoMaxSide: 2000,
   separateWindows: true,
 };
 export const PAGE_SIZES = [25, 50, 100, 200];
@@ -42,6 +44,8 @@ function load(): Settings {
     const saved = JSON.parse(localStorage.getItem('keu.settings') ?? '{}') as Partial<Settings>;
     // The ribbon state used to have its own key.
     if (saved.ribbonCollapsed === undefined) saved.ribbonCollapsed = localStorage.getItem('keu.ribbon') === 'collapsed';
+    // Before 0.5.0 one PDF was the default and saved with everything: only a choice made in Settings is kept.
+    if (!saved.onePdfChosen) delete saved.onePdf;
     const out = { ...DEFAULTS, ...saved };
     if (!PAGE_SIZES.includes(out.pageSize)) out.pageSize = DEFAULTS.pageSize;
     if (!TEXT_SIZES.includes(out.textSize)) out.textSize = DEFAULTS.textSize;
