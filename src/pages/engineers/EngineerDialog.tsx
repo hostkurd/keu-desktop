@@ -327,7 +327,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
       subtitle={subtitle}
       icon={isNew ? 'userplus' : 'user'}
       width={960}
-      height={640}
+      height={760}
       bare
       closeOnOverlay={false}
       onKeyDown={onKeyDown}
