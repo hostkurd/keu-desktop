@@ -1,0 +1,16 @@
+{
+  "ku": [
+    "سیستەمی نووسراو: نووسراوی پشتگیری بە قاڵب، ژمارەی دەرچوو، کۆدی QR بۆ پشکنین، و تۆماری هەموو نووسراوەکان",
+    "نووسراوەکان بە ناوی بەڕێوەبەری یەکێتی یان بەڕێوەبەری لق واژوو دەکرێن، و ڕێکخستنی نووسراوەکان لە ڕێکخستنەکان",
+    "وێنەی ئەندازیار لە کامێرا یان کۆمپیوتەر، پرۆفایلی ئەندازیار و کارتی ئەندامێتی",
+    "لیستی پەیوەندی بۆ نووسینگە تازەنەکراوەکان، و پارەدانی بەشێک لە ئابوونەی ساڵانەی ئەندازیار",
+    "گۆڕینی وشەی نهێنی، پێشنیاری ناوی ئینگلیزی بۆ لیستەکان، و لیستی کورتەڕێکانی تەختەکلیل (F1)"
+  ],
+  "en": [
+    "Letters: support letters from templates, outgoing numbers, a QR check code and a register of every letter",
+    "Letters are signed by the KEU Manager or the branch manager, with a new Letters page in Settings",
+    "Engineer photo from a camera or the PC, the engineer profile and the membership card",
+    "A call list for bureaus that have not renewed, and part payments for engineer yearly fees",
+    "Change your own password, suggested English names for lists, and a keyboard shortcuts list (F1)"
+  ]
+}
