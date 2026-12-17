@@ -5,7 +5,8 @@
     "کاتی بارکردنی چەند فایلێک، هەر فایلێک دەتوانێت ناونیشان، جۆر و تێبینی خۆی هەبێت؛ خانەی بەتاڵ زانیاری یەکەم فایل وەردەگرێت",
     "بە شێوەی بنەڕەت پەڕە سکانکراو و وێنەگیراوەکان وەک وێنەی جیا پاشەکەوت دەکرێن؛ «یەک PDF» لە ڕێکخستنەکان دەکرێتەوە",
     "ڕیبن لە پەنجەرەی بچووکدا سکرۆڵ بار پیشان نادات؛ گرووپەکان وەک Office دەبن بە دوگمەیەکی لیستی داکەوتوو",
-    "خانەی بەروار: داشەکان خۆیان دادەنرێن، بەروار بە هەر شێوەیەک دەنووسرێت (01/12/2009)، ڕۆژژمێر بۆ هەڵبژاردن، ↑ ↓ بۆ گۆڕین و هەڵەی ڕوون"
+    "خانەی بەروار: داشەکان خۆیان دادەنرێن، بەروار بە هەر شێوەیەک دەنووسرێت (01/12/2009)، ڕۆژژمێر بۆ هەڵبژاردن، ↑ ↓ بۆ گۆڕین و هەڵەی ڕوون",
+    "پەنجەرەی نووسراو: لای تەنیشت بە بەشی داخراو و کراوە ڕێکخرا، لیستی «وێنەیەک بۆ» نوێ کرایەوە (ڕیزبەندی، لابردن، پێشنیار) و واژوو چووە بەشی خوارەوەی نووسراو"
   ],
   "en": [
     "Fixed the \"SOI not found\" error when making a PDF from scanned pages (some scanners, e.g. Epson)",
@@ -13,6 +14,7 @@
     "When uploading several files, each file can have its own title, type and note; empty fields take the first file's details",
     "Scanned pages and camera photos are now saved as separate images by default; turn on \"one PDF\" in Settings if you want it",
     "The ribbon no longer shows a scroll bar in a narrow window: groups fold into drop-down buttons, as in Office",
-    "Date fields: dashes are added as you type, dates like 01/12/2009 are understood, a calendar to pick from, Up/Down to change, and clear error messages"
+    "Date fields: dashes are added as you type, dates like 01/12/2009 are understood, a calendar to pick from, Up/Down to change, and clear error messages",
+    "Letter window: the side panel is now folding sections, a new \"Copy to\" list (order, remove, suggestions), and the signature sits lower on the letter"
   ]
 }
