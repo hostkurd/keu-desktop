@@ -27,6 +27,7 @@ import { MembersManagerProvider } from '../pages/bureaus/MembersManager';
 import { FieldsDialogProvider } from '../pages/FieldsDialog';
 import { SettingsDialogProvider, useSettingsDialog } from '../pages/SettingsDialog';
 import { LetterDialogProvider } from '../pages/letters/LetterDialog';
+import { CardDialogProvider } from '../pages/engineers/MembershipCard';
 import { LetterSetupProvider } from '../pages/letters/LetterSetup';
 import { ReportViewerProvider } from '../pages/reports/ReportViewer';
 import { APP_VERSION } from '../version';
@@ -48,7 +49,9 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
           <ReportViewerProvider>
           <LetterSetupProvider>
           <LetterDialogProvider>
+          <CardDialogProvider>
             <Window routes={routes} />
+          </CardDialogProvider>
           </LetterDialogProvider>
           </LetterSetupProvider>
           </ReportViewerProvider>

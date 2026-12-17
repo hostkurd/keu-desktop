@@ -15,6 +15,8 @@ import { useFieldsDialog } from '../FieldsDialog';
 import { useFees } from '../fees/EngineerFees';
 import { BureauHistoryDialog } from '../bureaus/BureauHistory';
 import { useEngineerDialog } from './EngineerDialog';
+import { useCardDialog } from './MembershipCard';
+import { useProfileText } from './profileText';
 import { useSettings } from '../../lib/settings';
 import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
@@ -52,6 +54,8 @@ export function EngineersPage() {
   const menu = useMenu();
   const openLetter = useLetterDialog();
   const report = useReportViewer();
+  const openCard = useCardDialog();
+  const p = useProfileText();
   useDocument(t('engineers'), 'users');
 
   const search = useListSearch<SearchScope>({ storageKey: 'keu.engineerSearchScope', scopes: SEARCH_SCOPES, number: 'keu', phone: 'phone' });
@@ -91,7 +95,7 @@ export function EngineersPage() {
   const statusText = (e: EngineerRow) => (e.deceased ? t('deceased') : e.blacklisted ? t('blacklisted') : t('active'));
   const allColumns: Column<EngineerRow>[] = [
     { key: 'keu', label: t('keuId'), width: '9%', sort: 'keu_id', bold: true, text: (e) => e.keu_id, render: (e) => e.keu_id },
-    { key: 'name', label: t('fullName'), width: '27%', sort: 'full_name', text: (e) => e.full_name, render: (e) => <span className="row"><Avatar name={e.full_name} size={26} /><span><Highlight text={e.full_name} q={search.hl(['all', 'name'])} />{e === exactRow && <span className="exact-tag">{t('searchExactKeu')}</span>}</span></span> },
+    { key: 'name', label: t('fullName'), width: '27%', sort: 'full_name', text: (e) => e.full_name, render: (e) => <span className="row"><Avatar name={e.full_name} size={26} src={e.photo_thumb_url} /><span><Highlight text={e.full_name} q={search.hl(['all', 'name'])} />{e === exactRow && <span className="exact-tag">{t('searchExactKeu')}</span>}</span></span> },
     { key: 'rank', label: t('rank'), width: '14%', groupable: true, text: (e) => lookups.label('engineer-ranks', e.rank_id), render: (e) => lookups.label('engineer-ranks', e.rank_id) },
     { key: 'branch', label: t('branch'), width: '11%', groupable: true, text: (e) => lookups.label('branches', e.branch_id), render: (e) => lookups.label('branches', e.branch_id) },
     { key: 'field', label: t('field'), width: '14%', groupable: true, text: (e) => lookups.label('fields', e.field_id), render: (e) => lookups.label('fields', e.field_id) },
@@ -139,11 +143,13 @@ export function EngineersPage() {
   const rowMenu = (e: EngineerRow, x: number, y: number) => menu.open({
     x, y, head: `${e.keu_id} · ${e.full_name}`,
     items: [
+      { label: p('pfOpenProfile'), icon: 'idcard', tone: 'blue', onSelect: () => open(`/engineers/${e.id}`) },
       { label: can('engineers.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(e) },
       { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => payments.newPayment({ engineer: { id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } } }), disabled: !can('payments.engineers.create') },
       { label: t('feeTitle'), icon: 'calendar', tone: 'blue', onSelect: () => fees.engineer({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('payments.engineers.view') },
       { label: t('feePromoteDots'), icon: 'promote', tone: 'green', onSelect: () => fees.promote({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('engineers.edit') || !can('payments.engineers.create') || e.deceased },
       { label: t('documents'), icon: 'folder', tone: 'amber', onSelect: () => setDocsFor(e), disabled: !can('documents.engineers.view') },
+      { label: p('pfCard'), icon: 'idcard', tone: 'violet', onSelect: () => openCard([e.id]), disabled: !can('engineers.cards') },
       { label: t('letter'), icon: 'letter', tone: 'blue', onSelect: () => openLetter({ new: true, engineer: { id: e.id, keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('letters.create') },
       { label: t('bureauHistory'), icon: 'clock', tone: 'violet', onSelect: () => setHistory(e), disabled: !can('bureaus.view') },
       { label: t('rbReport'), icon: 'print', tone: 'blue', onSelect: () => report('engineer-profile', { engineer: String(e.id), engineer__label: e.full_name, engineer__no: String(e.keu_id) }), disabled: !can('reports.view') },
@@ -185,6 +191,11 @@ export function EngineersPage() {
           <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => chosen && payments.newPayment({ engineer: { id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } } })} disabled={!chosen || !can('payments.engineers.create')} />
           <RibbonButton icon="calendar" tone="blue" label={t('rbFees')} onClick={() => chosen && fees.engineer({ id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } })} disabled={!chosen || !can('payments.engineers.view')} />
           <RibbonButton icon="promote" tone="green" label={t('rbPromote')} onClick={() => chosen && fees.promote({ id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } })} disabled={!chosen || chosen.deceased || !can('engineers.edit') || !can('payments.engineers.create')} />
+          <RibbonButton icon="idcard" tone="violet" label={p('pfCardShort')} onClick={() => chosen && openCard([chosen.id])} disabled={!chosen || !can('engineers.cards')} />
+          <RibbonColumn>
+            <RibbonSmall icon="user" label={p('pfOpenProfile')} onClick={() => chosen && open(`/engineers/${chosen.id}`)} disabled={!chosen} />
+            <RibbonSmall icon="print" label={p('pfCardsSelected')} onClick={() => openCard(rows.filter((r) => !r.deceased).map((r) => r.id))} disabled={rows.length === 0 || !can('engineers.cards')} />
+          </RibbonColumn>
           <RibbonColumn>
             <RibbonSmall icon="copy" label={t('copyKeu')} onClick={() => chosen && copyText(String(chosen.keu_id))} disabled={!chosen} />
             <RibbonSmall icon="copy" label={t('copyName')} onClick={() => chosen && copyText(chosen.full_name)} disabled={!chosen} />
@@ -310,7 +321,7 @@ function Preview({ row, onOpen }: { row: EngineerRow; onOpen: () => void }) {
   return (
     <>
       <div className="col" style={{ padding: '20px 18px 14px', alignItems: 'center', gap: 8, borderBottom: '1px solid var(--line-2)' }}>
-        <Avatar name={row.full_name} size={72} />
+        <Avatar name={row.full_name} size={72} src={e?.photo_url ?? row.photo_thumb_url} />
         <div style={{ fontSize: 16, fontWeight: 700, textAlign: 'center' }}>{row.full_name}</div>
         <div className="muted">KEU {row.keu_id}{row.rank_id ? ` · ${lookups.label('engineer-ranks', row.rank_id)}` : ''}</div>
         <div className="row" style={{ gap: 6 }}>

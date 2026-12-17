@@ -60,7 +60,9 @@ export function Toolbar({ children }: { children: ReactNode }) {
   return <div className="toolbar">{children}</div>;
 }
 
-export function Avatar({ name, size = 28 }: { name: string | null | undefined; size?: number }) {
+/** A round picture of a person: their photo when there is one, else the first letter of the name. */
+export function Avatar({ name, size = 28, src }: { name: string | null | undefined; size?: number; src?: string | null }) {
+  if (src) return <span className="avatar photo" style={{ width: size, height: size, backgroundImage: `url("${src}")` }} aria-hidden="true" />;
   return <span className="avatar" style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }} aria-hidden="true">{initial(name)}</span>;
 }
 
