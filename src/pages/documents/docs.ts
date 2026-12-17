@@ -223,6 +223,45 @@ export function canvasJpeg(canvas: HTMLCanvasElement, quality = 0.85): Promise<B
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('jpeg'))), 'image/jpeg', quality));
 }
 
+const isJpegBytes = (b: Uint8Array) => b[0] === 0xff && b[1] === 0xd8;
+const isPngBytes = (b: Uint8Array) => b[0] === 0x89 && b[1] === 0x50;
+
+/** Any image drawn to a JPEG (white behind see-through parts). */
+async function redrawJpeg(blob: Blob): Promise<Blob> {
+  const url = URL.createObjectURL(blob);
+  try {
+    const img = await loadImage(url);
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(img, 0, 0);
+    return await canvasJpeg(c, 0.88);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Image bytes a PDF can hold: JPEG or PNG as they are, anything else (BMP,
+ * WebP, a BMP named .jpg from a scanner...) drawn to JPEG first. Checks the
+ * bytes, not the name or type, which can be wrong.
+ */
+async function pdfImageBytes(blob: Blob): Promise<{ data: Uint8Array; png: boolean }> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  if (isPngBytes(bytes)) return { data: bytes, png: true };
+  if (isJpegBytes(bytes)) return { data: bytes, png: false };
+  return { data: new Uint8Array(await (await redrawJpeg(blob)).arrayBuffer()), png: false };
+}
+
+/** A scanned page as a real JPEG, whatever type the scanner sent. */
+export async function asJpeg(blob: Blob): Promise<Blob> {
+  const bytes = new Uint8Array(await blob.slice(0, 4).arrayBuffer());
+  if (isJpegBytes(bytes)) return new Blob([blob], { type: 'image/jpeg' });
+  return redrawJpeg(blob);
+}
+
 /** A page for a new PDF: JPEG or PNG bytes, and how it is turned. */
 export type PdfPage = { data: Blob; rotation?: number };
 
@@ -232,9 +271,8 @@ export async function imagesToPdf(pages: PdfPage[], title: string | null): Promi
   if (title) pdf.setTitle(title);
   pdf.setCreator('KEU staff app');
   for (const page of pages) {
-    const bytes = new Uint8Array(await page.data.arrayBuffer());
-    const png = bytes[0] === 0x89 && bytes[1] === 0x50;
-    const img = png ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes);
+    const { data, png } = await pdfImageBytes(page.data);
+    const img = png ? await pdf.embedPng(data) : await pdf.embedJpg(data);
     const p = pdf.addPage([img.width, img.height]);
     p.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
     if (page.rotation) p.setRotation(degrees(page.rotation));
@@ -263,19 +301,7 @@ export async function joinToPdf(docs: DocumentRow[], title: string | null): Prom
       for (const p of await pdf.copyPages(src, src.getPageIndices())) pdf.addPage(p);
       continue;
     }
-    let data = bytes;
-    let png = bytes[0] === 0x89 && bytes[1] === 0x50;
-    if (!png && !(bytes[0] === 0xff && bytes[1] === 0xd8)) {
-      // Other image types: draw them to JPEG first.
-      const url = URL.createObjectURL(blob);
-      const img = await loadImage(url);
-      URL.revokeObjectURL(url);
-      const c = document.createElement('canvas');
-      c.width = img.naturalWidth; c.height = img.naturalHeight;
-      c.getContext('2d')!.drawImage(img, 0, 0);
-      data = new Uint8Array(await (await canvasJpeg(c)).arrayBuffer());
-      png = false;
-    }
+    const { data, png } = await pdfImageBytes(blob);
     const img = png ? await pdf.embedPng(data) : await pdf.embedJpg(data);
     const p = pdf.addPage([img.width, img.height]);
     p.drawImage(img, { x: 0, y: 0, width: img.width, height: img.height });
@@ -391,4 +417,4 @@ export type ScanOptions = { scannerId: string; source: 'feeder' | 'glass'; color
 export const canScan = inTauri;
 export const listScanners = () => (inTauri ? invoke<Scanner[]>('list_scanners') : Promise.resolve([] as Scanner[]));
 export const scanPages = async (options: ScanOptions): Promise<Blob[]> =>
-  (await invoke<string[]>('scan_pages', { options })).map((b64) => blobFromBase64(b64, 'image/jpeg'));
+  Promise.all((await invoke<string[]>('scan_pages', { options })).map((b64) => asJpeg(blobFromBase64(b64, 'application/octet-stream'))));
