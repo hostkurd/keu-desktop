@@ -239,7 +239,20 @@ while ($true) {
     if ($_.Exception.HResult -eq -2145320957) { throw 'The feeder is empty. Put the pages in and try again.' }
     throw
   }
-  $path = Join-Path $dir ('page-' + ($files.Count + 1) + '.jpg')
+  # Some drivers (e.g. Epson) ignore the JPEG request and send BMP or PNG.
+  # Turn those into real JPEG so the page is not a BMP named .jpg.
+  if ($img.FormatID -ne $jpeg) {
+    try {
+      $ip = New-Object -ComObject WIA.ImageProcess
+      $ip.Filters.Add($ip.FilterInfos.Item('Convert').FilterID)
+      $ip.Filters.Item(1).Properties.Item('FormatID').Value = $jpeg
+      $ip.Filters.Item(1).Properties.Item('Quality').Value = 85
+      $img = $ip.Apply($img)
+    } catch {}
+  }
+  $ext = @{ '{B96B3CAE-0728-11D3-9D7B-0000F81EF32E}' = '.jpg'; '{B96B3CAF-0728-11D3-9D7B-0000F81EF32E}' = '.png'; '{B96B3CAB-0728-11D3-9D7B-0000F81EF32E}' = '.bmp'; '{B96B3CB1-0728-11D3-9D7B-0000F81EF32E}' = '.tif' }[$img.FormatID]
+  if ($null -eq $ext) { $ext = '.img' }
+  $path = Join-Path $dir ('page-' + ($files.Count + 1) + $ext)
   $img.SaveFile($path)
   $files += $path
   if (-not $feeder) { break }
@@ -261,7 +274,8 @@ async fn list_scanners() -> Result<Vec<Scanner>, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// Scan pages and return them as JPEG bytes (base64), in order. The temp
+/// Scan pages and return their image bytes (base64), in order: JPEG when the
+/// driver allows it (the app turns any other type into JPEG). The temp
 /// files are removed afterwards.
 #[tauri::command]
 async fn scan_pages(options: ScanOptions) -> Result<Vec<String>, String> {

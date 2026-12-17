@@ -1,0 +1,12 @@
+{
+  "ku": [
+    "چاککردنەوەی هەڵەی «SOI not found» کاتی دروستکردنی PDF لە پەڕە سکانکراوەکان (هەندێک سکانەر وەک Epson)",
+    "هەر پەڕەیەکی سکانکراو یان وێنەگیراو کە جیا پاشەکەوت دەکرێت دەتوانێت ناونیشان، جۆر و تێبینی خۆی هەبێت",
+    "کاتی بارکردنی چەند فایلێک، هەر فایلێک دەتوانێت ناونیشان، جۆر و تێبینی خۆی هەبێت؛ خانەی بەتاڵ زانیاری یەکەم فایل وەردەگرێت"
+  ],
+  "en": [
+    "Fixed the \"SOI not found\" error when making a PDF from scanned pages (some scanners, e.g. Epson)",
+    "Scanned pages and camera photos saved as separate images can each have their own title, type and note",
+    "When uploading several files, each file can have its own title, type and note; empty fields take the first file's details"
+  ]
+}
