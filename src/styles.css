@@ -1183,7 +1183,9 @@ button.lt-field:hover { background: #d6e6f8; }
 
 /* Date field (Khalat, 2026-12-17): typed with dashes put in, or picked from a calendar. */
 .datefield { position: relative; display: block; }
-.datefield .input { padding-inline-end: 34px; font-variant-numeric: tabular-nums; }
+/* The input is always left to right, the button sits at the reading end: pad the side the button is on. */
+.datefield .input { padding-right: 34px; font-variant-numeric: tabular-nums; }
+html[dir=rtl] .datefield .input { padding-right: 10px; padding-left: 34px; text-align: right; }
 .datefield .input::placeholder { direction: inherit; }
 .datefield-btn { position: absolute; inset-inline-end: 3px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; width: 28px; height: 26px; border: none; border-radius: 4px; background: none; color: #5b6b80; cursor: pointer; }
 .datefield-btn:hover:not(:disabled) { background: #eef4fb; color: var(--accent); }
