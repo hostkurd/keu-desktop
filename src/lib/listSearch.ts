@@ -42,8 +42,11 @@ type Options<S extends string> = {
 export function useListSearch<S extends string = 'all'>(opts: Options<S> = {}): ListSearch<S> {
   const all = (opts.all ?? 'all') as S;
   const scopes = opts.scopes ?? [all];
-  const [q, setQ] = useState('');
-  const [text, setText] = useState('');
+  // The last search of each section comes back when its tab is opened again
+  // (until the app is closed), so closing a tab by mistake loses nothing.
+  const qKey = opts.storageKey ? `${opts.storageKey}.q` : null;
+  const [q, setQ] = useState(() => (qKey ? sessionStorage.getItem(qKey) ?? '' : ''));
+  const [text, setText] = useState(() => q.trim());
   const [scope, setScopeState] = useState<S>(() => {
     const saved = opts.storageKey ? localStorage.getItem(opts.storageKey) : null;
     return saved && (scopes as readonly string[]).includes(saved) ? (saved as S) : all;
@@ -51,6 +54,7 @@ export function useListSearch<S extends string = 'all'>(opts: Options<S> = {}): 
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (qKey) { if (q) sessionStorage.setItem(qKey, q); else sessionStorage.removeItem(qKey); }
     const id = setTimeout(() => setText(q.trim()), 300);
     return () => clearTimeout(id);
   }, [q]);

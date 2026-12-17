@@ -5,8 +5,12 @@ export type FeeYear = {
   year: number;
   rank_id: number | null;
   fee: string | null;
-  state: 'paid' | 'old' | 'unpaid' | 'upcoming' | 'not_member';
-  payment: { payment_id: number; receipt_no: string | null; paid_on: string; amount: string } | null;
+  state: 'paid' | 'old' | 'unpaid' | 'upcoming' | 'not_member' | 'part';
+  /** The newest payment; `amount` is the total paid for the year, `payments` how many paid it. */
+  payment: { payment_id: number; receipt_no: string | null; paid_on: string; amount: string; payments?: number } | null;
+  /** Paid in part: paid so far and what is left (round C). */
+  paid?: string;
+  left?: string;
   old_receipt_no: string | null;
   note?: string | null;
 };

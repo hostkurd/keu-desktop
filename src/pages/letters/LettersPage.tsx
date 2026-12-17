@@ -39,7 +39,7 @@ export function LettersPage() {
   const recipients = useRecipients().data ?? [];
   useDocument(l('ltLetters'), 'letter');
 
-  const search = useListSearch();
+  const search = useListSearch({ storageKey: 'keu.letterSearchScope' });
   const [view, setView] = useState<View>('all');
   const [period, setPeriod] = useState<Period>('year');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);

@@ -1101,3 +1101,46 @@ button.lt-field:hover { background: #d6e6f8; }
 .pf-year.upcoming, .pf-year.not_member { opacity: .55; }
 .linkbtn { border: none; background: none; color: var(--accent); cursor: pointer; font: inherit; font-size: 12.5px; padding: 0; }
 .linkbtn:hover { text-decoration: underline; }
+
+/* ---- Change password (0.4.0 round C) ---- */
+.pw-meter { display: flex; align-items: center; gap: 5px; margin-top: -4px; }
+.pw-meter i { flex: 1; height: 5px; border-radius: 3px; background: var(--line-2); }
+.pw-meter span { flex: none; width: 74px; font-size: 12px; color: var(--muted); text-align: end; }
+.pw-meter.l1 i:nth-child(-n+1) { background: #d92d20; }
+.pw-meter.l2 i:nth-child(-n+2) { background: #f79009; }
+.pw-meter.l3 i:nth-child(-n+3) { background: #2e90fa; }
+.pw-meter.l4 i:nth-child(-n+4) { background: #12b76a; }
+.pw-note { border: 1px solid var(--line); background: #f6f8fb; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.input.suggested { background: #f4f0fd; border-color: #b9a6f0; color: #4a2a9e; font-style: italic; }
+.rv-warn { display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: #f4f0fd; color: #4a2a9e; border-bottom: 1px solid #ddd2fa; font-size: 12.5px; }
+
+/* ---- Renewal call list (0.4.0 round C) ---- */
+.rc-sms { display: flex; gap: 6px; align-items: flex-start; margin: 4px 12px 12px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 8px; line-height: 1.5; }
+.rc-facts { margin: 0; padding: 12px 18px; display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 9px 10px; font-size: 12.5px; }
+.rc-facts dd { margin: 0; min-width: 0; }
+.rc-phone { color: var(--accent); text-decoration: none; font-weight: 600; letter-spacing: .3px; }
+.rc-history { overflow: auto; flex: 1; padding: 4px 0 12px; }
+.rc-call { display: flex; gap: 10px; padding: 8px 18px; border-bottom: 1px solid var(--line-2); font-size: 12.5px; }
+.rc-dot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: #98a2b3; }
+.rc-dot.ok { background: #12b76a; } .rc-dot.info { background: #2e90fa; } .rc-dot.warn { background: #f79009; } .rc-dot.bad { background: #d92d20; }
+.rc-who { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #f6f8fb; border: 1px solid var(--line); border-radius: 8px; }
+.rc-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.rc-result { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; font: inherit; text-align: start; }
+.rc-result:hover { border-color: var(--accent); }
+.rc-result.on { border-width: 2px; padding: 9px 11px; }
+.rc-result.ok.on { border-color: #12b76a; background: #ecfdf3; } .rc-result.info.on { border-color: #2e90fa; background: #eff8ff; }
+.rc-result.warn.on { border-color: #f79009; background: #fffaeb; } .rc-result.bad.on { border-color: #d92d20; background: #fef3f2; }
+.rc-result.mute.on { border-color: #667085; background: #f2f4f7; }
+.rc-result.ok svg { color: #12b76a; } .rc-result.info svg { color: #2e90fa; } .rc-result.warn svg { color: #f79009; } .rc-result.bad svg { color: #d92d20; }
+.rc-when { padding: 6px 12px; border: 1px solid var(--line); border-radius: 16px; background: #fff; cursor: pointer; font: inherit; font-size: 12.5px; height: 32px; }
+.rc-when.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.lbl { font-size: 12.5px; font-weight: 600; color: var(--text-2, #344054); margin-bottom: 6px; }
+.pf-year.part { background: #fff4e0; color: #8a4b00; }
+
+/* Keyboard shortcuts list (F1) */
+.sc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; }
+.sc-group h4 { margin: 0 0 6px; font-size: 12.5px; color: var(--accent); border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.sc-row { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: 12.5px; }
+.sc-row > span:first-child { flex: 1; }
+.sc-keys { direction: ltr; white-space: nowrap; }
+.sc-keys kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid #c9d1dc; border-bottom-width: 2px; border-radius: 4px; background: #f7f9fc; color: #344054; }

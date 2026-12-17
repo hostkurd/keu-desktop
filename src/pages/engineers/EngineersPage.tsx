@@ -143,14 +143,14 @@ export function EngineersPage() {
   const rowMenu = (e: EngineerRow, x: number, y: number) => menu.open({
     x, y, head: `${e.keu_id} · ${e.full_name}`,
     items: [
-      { label: p('pfOpenProfile'), icon: 'idcard', tone: 'blue', onSelect: () => open(`/engineers/${e.id}`) },
+      { label: p('pfOpenProfile'), icon: 'idcard', tone: 'blue', shortcut: 'Alt+Enter', onSelect: () => open(`/engineers/${e.id}`) },
       { label: can('engineers.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(e) },
-      { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => payments.newPayment({ engineer: { id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } } }), disabled: !can('payments.engineers.create') },
-      { label: t('feeTitle'), icon: 'calendar', tone: 'blue', onSelect: () => fees.engineer({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('payments.engineers.view') },
+      { label: t('newPaymentFor'), icon: 'money', tone: 'green', shortcut: 'Ctrl+M', onSelect: () => payments.newPayment({ engineer: { id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } } }), disabled: !can('payments.engineers.create') },
+      { label: t('feeTitle'), icon: 'calendar', tone: 'blue', shortcut: 'F4', onSelect: () => fees.engineer({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('payments.engineers.view') },
       { label: t('feePromoteDots'), icon: 'promote', tone: 'green', onSelect: () => fees.promote({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('engineers.edit') || !can('payments.engineers.create') || e.deceased },
-      { label: t('documents'), icon: 'folder', tone: 'amber', onSelect: () => setDocsFor(e), disabled: !can('documents.engineers.view') },
+      { label: t('documents'), icon: 'folder', tone: 'amber', shortcut: 'Ctrl+D', onSelect: () => setDocsFor(e), disabled: !can('documents.engineers.view') },
       { label: p('pfCard'), icon: 'idcard', tone: 'violet', onSelect: () => openCard([e.id]), disabled: !can('engineers.cards') },
-      { label: t('letter'), icon: 'letter', tone: 'blue', onSelect: () => openLetter({ new: true, engineer: { id: e.id, keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('letters.create') },
+      { label: t('letter'), icon: 'letter', tone: 'blue', shortcut: 'Ctrl+L', onSelect: () => openLetter({ new: true, engineer: { id: e.id, keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('letters.create') },
       { label: t('bureauHistory'), icon: 'clock', tone: 'violet', onSelect: () => setHistory(e), disabled: !can('bureaus.view') },
       { label: t('rbReport'), icon: 'print', tone: 'blue', onSelect: () => report('engineer-profile', { engineer: String(e.id), engineer__label: e.full_name, engineer__no: String(e.keu_id) }), disabled: !can('reports.view') },
       { separator: true },
@@ -167,6 +167,12 @@ export function EngineersPage() {
   useShortcut(keys.ctrl('f'), search.focus);
   useShortcut(keys.ctrl('p'), () => exporter.print(source()));
   useShortcut(keys.plain('Delete'), () => chosen && setDeleting(chosen), can('engineers.delete') && !!chosen);
+  // Round C: every right-click item that is used often has a key.
+  useShortcut((e) => e.altKey && !e.ctrlKey && e.key === 'Enter', () => chosen && open(`/engineers/${chosen.id}`), !!chosen);
+  useShortcut(keys.ctrl('m'), () => chosen && payments.newPayment({ engineer: { id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } } }), !!chosen && can('payments.engineers.create'));
+  useShortcut(keys.plain('F4'), () => chosen && fees.engineer({ id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } }), !!chosen && can('payments.engineers.view'));
+  useShortcut(keys.ctrl('d'), () => chosen && setDocsFor(chosen), !!chosen && can('documents.engineers.view'));
+  useShortcut(keys.ctrl('l'), () => chosen && openLetter({ new: true, engineer: { id: chosen.id, keu_id: chosen.keu_id, full_name: chosen.full_name } }), !!chosen && can('letters.create'));
   useShortcut((e) => (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString() && (document.activeElement?.tagName === 'TABLE'), () => {
     if (chosen) { void copyText(String(chosen.keu_id)); toast(t('copied')); }
   });

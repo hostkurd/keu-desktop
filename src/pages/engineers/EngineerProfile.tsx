@@ -177,7 +177,7 @@ export function EngineerProfilePage() {
                   {feeData.years.slice(-12).map((y) => (
                     <span key={y.year} className={`pf-year ${y.state}`} title={y.payment?.receipt_no ?? y.old_receipt_no ?? ''}>
                       <b className="ltr">{y.year}</b>
-                      <span>{y.state === 'paid' || y.state === 'old' ? <Icon name="check" size={13} /> : y.state === 'unpaid' ? (y.fee ? money(y.fee) : '!') : '·'}</span>
+                      <span>{y.state === 'paid' || y.state === 'old' ? <Icon name="check" size={13} /> : y.state === 'part' ? money(y.left ?? '0') : y.state === 'unpaid' ? (y.fee ? money(y.fee) : '!') : '·'}</span>
                     </span>
                   ))}
                 </div>

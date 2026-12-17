@@ -7,6 +7,7 @@ import { canScan, listScanners, type Scanner } from './documents/docs';
 import { Button, Checkbox, Chip, Segmented, SelectField, Spinner, TextArea, TextField } from '../ui/controls';
 import { footerLines, useReportSettings, useSaveReportSettings, type ReportSettings } from '../lib/reportSettings';
 import { Foot } from './reports/Pages';
+import { PasswordDialog } from './PasswordDialog';
 import { type IconName } from '../ui/Icon';
 import { Avatar, NavItem } from '../ui/layout';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
@@ -280,6 +281,7 @@ function Connection() {
 function Account() {
   const { t, name } = useI18n();
   const { user, signOut } = useAuth();
+  const [pw, setPw] = useState(false);
   if (!user) return null;
   const all = user.permissions.includes('*');
   return (
@@ -304,7 +306,10 @@ function Account() {
           {user.permissions.map((p) => <Chip key={p}><span className="ltr">{p}</span></Chip>)}
         </div>
       )}
-      <p className="muted small" style={{ margin: '14px 0 0' }}>{t('passwordByAdmin')}</p>
+      <Row title={t('pwTitle')} hint={t('pwRule')}>
+        <Button icon="key" onClick={() => setPw(true)}>{t('pwMenu')}</Button>
+      </Row>
+      {pw && <PasswordDialog onClose={() => setPw(false)} />}
     </>
   );
 }
