@@ -1,3 +1,4 @@
+import { useLetterDialog } from '../letters/LetterDialog';
 import { useListFilter } from '../../lib/listFilter';
 import { useConnection } from '../../lib/connection';
 import { copyText } from '../../lib/clipboard';
@@ -49,6 +50,7 @@ export function EngineersPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const menu = useMenu();
+  const openLetter = useLetterDialog();
   const report = useReportViewer();
   useDocument(t('engineers'), 'users');
 
@@ -142,6 +144,7 @@ export function EngineersPage() {
       { label: t('feeTitle'), icon: 'calendar', tone: 'blue', onSelect: () => fees.engineer({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('payments.engineers.view') },
       { label: t('feePromoteDots'), icon: 'promote', tone: 'green', onSelect: () => fees.promote({ id: e.id, ref: { keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('engineers.edit') || !can('payments.engineers.create') || e.deceased },
       { label: t('documents'), icon: 'folder', tone: 'amber', onSelect: () => setDocsFor(e), disabled: !can('documents.engineers.view') },
+      { label: t('letter'), icon: 'letter', tone: 'blue', onSelect: () => openLetter({ new: true, engineer: { id: e.id, keu_id: e.keu_id, full_name: e.full_name } }), disabled: !can('letters.create') },
       { label: t('bureauHistory'), icon: 'clock', tone: 'violet', onSelect: () => setHistory(e), disabled: !can('bureaus.view') },
       { label: t('rbReport'), icon: 'print', tone: 'blue', onSelect: () => report('engineer-profile', { engineer: String(e.id), engineer__label: e.full_name, engineer__no: String(e.keu_id) }), disabled: !can('reports.view') },
       { separator: true },

@@ -1,3 +1,4 @@
+import { useLetterDialog } from '../letters/LetterDialog';
 import { useListFilter } from '../../lib/listFilter';
 import { useConnection } from '../../lib/connection';
 import { copyText } from '../../lib/clipboard';
@@ -62,6 +63,7 @@ export function BureausPage() {
   const toast = useToast();
   const queryClient = useQueryClient();
   const menu = useMenu();
+  const openLetter = useLetterDialog();
   const report = useReportViewer();
   const exporter = useGridExport<BureauRow>();
   useDocument(t('bureaus'), 'building');
@@ -173,6 +175,7 @@ export function BureausPage() {
       { label: t('rbSubs'), icon: 'calendar', onSelect: () => openRow(b, 'subscriptions') },
       { label: t('rbProjects'), icon: 'project', onSelect: () => openRow(b, 'projects') },
       { label: t('documents'), icon: 'folder', disabled: !can('documents.bureaus.view'), onSelect: () => setDocsFor(b) },
+      { label: t('letter'), icon: 'letter', disabled: !can('letters.create'), onSelect: () => openLetter({ new: true, bureau: { id: b.id, keu_id: b.keu_id, name: b.name } }) },
       { label: t('rbReport'), icon: 'print', disabled: !can('reports.view'), onSelect: () => report('bureau-profile', { bureau: String(b.id), bureau__label: b.name, bureau__no: String(b.keu_id) }) },
       { separator: true },
       { label: t('newPaymentFor'), icon: 'money', tone: 'green', onSelect: () => payments.newPayment({ bureau: { id: b.id, keu_id: b.keu_id, name: b.name } }), disabled: !can('payments.bureaus.create') },

@@ -22,6 +22,7 @@ const AREAS: { key: string; label: AdKey; icon: IconName }[] = [
   { key: 'supervision', label: 'pgSupervision', icon: 'project' },
   { key: 'payments', label: 'pgPayments', icon: 'money' },
   { key: 'documents', label: 'pgDocuments', icon: 'folder' },
+  { key: 'letters', label: 'pgLetters', icon: 'letter' },
   { key: 'reports', label: 'pgReports', icon: 'chart' },
   { key: 'admin', label: 'pgAdmin', icon: 'shield' },
 ];

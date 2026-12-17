@@ -89,6 +89,7 @@ const WORDS = {
   pgSupervision: ['پرۆژەکانی سەرپەرشتی', 'Supervision projects'],
   pgPayments: ['پارەدان', 'Payments'],
   pgDocuments: ['بەڵگەنامەکان', 'Documents'],
+  pgLetters: ['نووسراوەکان', 'Letters'],
   pgReports: ['ڕاپۆرتەکان', 'Reports'],
   pgAdmin: ['بەڕێوەبردن', 'Administration'],
 
