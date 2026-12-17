@@ -18,12 +18,14 @@ import { inTauri } from '../lib/api';
 /** Copy the app's styles, language, direction and text size into a dialog window, and keep them in step. */
 const NAV_KEYS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 
-/** Focus rings only while the keyboard is used (class kbd on the main window's html,
- *  copied to every dialog window). A click or a new dialog hides them again. */
+/** Focus rings only while the keyboard is used (class keu-keys on the main window's html,
+ *  copied to every dialog window; never "kbd", the left-to-right shortcut label style,
+ *  which turned the whole app left to right after Tab, 2026-12-17).
+ *  A click or a new dialog hides them again. */
 export function watchKeyboard(win: Window) {
   const root = () => document.documentElement;
-  win.addEventListener('keydown', (e) => { if (NAV_KEYS.has(e.key)) root().classList.add('kbd'); }, true);
-  win.addEventListener('pointerdown', () => root().classList.remove('kbd'), true);
+  win.addEventListener('keydown', (e) => { if (NAV_KEYS.has(e.key)) root().classList.add('keu-keys'); }, true);
+  win.addEventListener('pointerdown', () => root().classList.remove('keu-keys'), true);
 }
 
 export function mirrorLook(from: Document, to: Document): () => void {
@@ -212,7 +214,7 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
 
   const doc = win.document;
   doc.title = o.title;
-  document.documentElement.classList.remove('kbd');
+  document.documentElement.classList.remove('keu-keys');
   const stopLook = mirrorLook(document, doc);
   watchKeyboard(win);
   const root = doc.createElement('div');
