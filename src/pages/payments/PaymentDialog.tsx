@@ -148,7 +148,11 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   /** The engineer yearly fee: paid by years, priced by rank. */
   const isYearly = v.payer === 'engineer' && type?.system_key === 'engineer_yearly';
   const fees = useEngineerFees(isYearly ? v.engineer?.id : null);
-  const openYears = (fees.data?.years ?? []).filter((y) => y.state === 'unpaid' || y.state === 'upcoming').sort((a, b) => a.year - b.year);
+  // Open years: unpaid, next year in advance, or paid in part (priced at what is left).
+  const openYears = (fees.data?.years ?? []).filter((y) => y.state === 'unpaid' || y.state === 'upcoming' || y.state === 'part')
+    .map((y) => (y.state === 'part' ? { ...y, fee: y.left ?? y.fee } : y)).sort((a, b) => a.year - b.year);
+  const [partPay, setPartPay] = useState(false);
+  const yearsTotal = v.years.reduce((total, y) => total + Number(openYears.find((o) => o.year === y)?.fee ?? 0), 0);
   /** The yearly renewal (the old type 1): always for a subscription year, opened with the payment when missing. */
   const isRenewal = v.payer === 'bureau' && (type?.system_key === 'bureau_renewal' || type?.legacy_id === 1);
   const noEngineerTypes = v.payer === 'engineer' && !types.some(typeFilter);
@@ -204,7 +208,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const toggleYear = (year: number) => setV((old) => {
     const years = old.years.includes(year) ? old.years.filter((y) => y !== year) : [...old.years, year].sort();
     const sum = years.reduce((total, y) => total + Number(openYears.find((o) => o.year === y)?.fee ?? 0), 0);
-    return { ...old, years, amount: sum > 0 ? plain(sum) : '' };
+    return { ...old, years, amount: partPay && old.amount ? old.amount : sum > 0 ? plain(sum) : '' };
   });
 
   // Opened for a renewal year: start on the renewal type.
@@ -291,7 +295,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
       ...(opensYear ? { year_amount: amountNumber(v.year_amount) } : {}),
       project_id: isProject && v.project_id ? Number(v.project_id) : null,
       for_year: isProject ? Number(v.paid_on.slice(0, 4)) : isYearly ? v.years[0] : Number(v.for_year),
-      ...(isYearly ? { years: v.years } : {}),
+      ...(isYearly ? { years: v.years, ...(partPay ? { part: true } : {}) } : {}),
       amount: amountNumber(v.amount),
       currency: v.currency,
       receipt_no: v.receipt_no.trim(),
@@ -413,6 +417,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
                         <input type="checkbox" checked={on} disabled={!y.fee} onChange={() => toggleYear(y.year)} />
                         <b className="ltr">{y.year}</b>
                         <span className="muted small">{y.rank_id ? lookups.label('engineer-ranks', y.rank_id) : '—'}{y.state === 'upcoming' ? ` · ${t('feeInAdvance')}` : ''}</span>
+                        {y.state === 'part' && <span className="chip warn">{t('feeInPart').replace('{left}', money(y.left ?? '0', 'IQD'))}</span>}
                       </span>
                       <b className="ltr">{y.fee ? money(y.fee, 'IQD') : t('feeNoPrice')}</b>
                     </label>
@@ -469,7 +474,15 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
         )}
 
         <TextField label={t('amount')} required ltr className="amount-input" value={v.amount} error={errors.amount} inputMode="decimal"
-          readOnly={isYearly} hint={isYearly ? t('feeYearsTotal') : isRenewal ? t('payAnyAmount') : undefined} onValue={(x) => set('amount', formatAmount(x))} />
+          readOnly={isYearly && !partPay} hint={isYearly ? (partPay ? t('feePayPartHint') : t('feeYearsTotal')) : isRenewal ? t('payAnyAmount') : undefined} onValue={(x) => set('amount', formatAmount(x))} />
+        {isYearly && v.years.length > 0 && (
+          <div className="span-2 row" style={{ gap: 10, marginTop: -4 }}>
+            <Checkbox label={t('feePayPart')} checked={partPay} onValue={(on) => { setPartPay(on); if (!on) set('amount', yearsTotal > 0 ? plain(yearsTotal) : ''); }} />
+            {partPay && Number(v.amount.replace(/[^\d.]/g, '')) > 0 && Number(v.amount.replace(/[^\d.]/g, '')) < yearsTotal && (
+              <span className="small c-amber">{t('feeLeft')}: <b className="ltr">{money(String(yearsTotal - Number(v.amount.replace(/[^\d.]/g, ''))), 'IQD')}</b></span>
+            )}
+          </div>
+        )}
         <Field label={t('currency')} hint={sub ? t('paySameCurrency') : project ? t('paySameCurrencyProject') : undefined}>
           {() => (
             <div className="seg" role="radiogroup" aria-label={t('currency')}>

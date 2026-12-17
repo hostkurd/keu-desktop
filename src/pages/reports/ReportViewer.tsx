@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../../lib/i18n';
+import { useLookups } from '../../lib/lookups';
+import type { LookupType } from '../../lib/types';
 import { Button, Spinner } from '../../ui/controls';
 import { RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { Icon } from '../../ui/Icon';
@@ -14,6 +16,8 @@ type Fit = 'width' | 'page' | null;
 const ZMIN = 10;
 const ZMAX = 400;
 const STEPS = [10, 25, 50, 75, 100, 125, 150, 200, 300, 400];
+/** Lists whose names appear in reports. */
+const PRINTED_LISTS: LookupType[] = ['branches', 'cities', 'nationalities', 'universities', 'fields', 'engineer-ranks', 'work-types', 'bureau-types', 'bureau-statuses', 'project-types', 'project-statuses', 'payment-types'];
 
 /** Zoom percent you can type, with a list of common sizes and the two fits. */
 function ZoomBox({ zoom, fit, onZoom, onFit, t }: { zoom: number; fit: Fit; onZoom: (z: number) => void; onFit: (f: Fit) => void; t: (ku: string, en: string) => string }) {
@@ -86,6 +90,13 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
   const [values, setValues] = useState<Values>(() => defaults(def, initial));
   const [run, setRun] = useState(() => (missing(def, defaults(def, initial)).length ? 0 : 1));
   const { doc, loading, error } = useReportDoc(def, values, run, ctx);
+  // English reports: list entries without an English name print in Kurdish (round C).
+  const { lang } = useI18n();
+  const lookupLists = useLookups();
+  const [hideGaps, setHideGaps] = useState(false);
+  const englishGaps = lang === 'en' && lookupLists.ready
+    ? PRINTED_LISTS.reduce((n, type) => n + lookupLists.list(type).filter((e) => !e.name_en || !e.name_en.trim()).length, 0)
+    : 0;
   const [setup, setSetup] = useState<PageSetup>({ orientation: 'portrait', margins: 'normal' });
   const [zoom, setZoom] = useState(100);
   const [fit, setFit] = useState<Fit>('page');
@@ -250,6 +261,13 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
         )}
       </div>
 
+      {englishGaps > 0 && !hideGaps && (
+        <div className="rv-warn">
+          <Icon name="globe" size={15} />
+          <span className="grow">{englishGaps} names in the lists (fields, cities, universities...) have no English name yet, so they print in Kurdish. Fill them in at Admin &gt; Lists (the Suggest button fills most of them).</span>
+          <button type="button" className="rv-ibtn" title="Close" onClick={() => setHideGaps(true)}><Icon name="x" size={13} /></button>
+        </div>
+      )}
       <div className="rv-main">
         {showThumbs && <div className="rv-thumbs" ref={setThumbHost} />}
         <div className="rv-stage" ref={stage} onScroll={onScroll}>

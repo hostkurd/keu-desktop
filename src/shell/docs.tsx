@@ -15,6 +15,8 @@ type Docs = {
   active: string;
   open: (path: string) => void;
   close: (path: string, force?: boolean) => void;
+  /** Closes every tab except Home and `keep`; tabs with unsaved changes stay open. */
+  closeMany: (keep?: string) => void;
   update: (path: string, meta: Partial<Omit<Doc, 'path'>>) => void;
   /** A tab asked to close with unsaved changes. */
   pendingClose: string | null;
@@ -60,11 +62,18 @@ export function DocsProvider({ children }: { children: ReactNode }) {
     if (target === pathRef.current) navigate(rest[Math.max(0, i - 1)]?.path ?? HOME, { replace: true });
   }, [navigate]);
 
+  const closeMany = useCallback((keep?: string) => {
+    const rest = docsRef.current.filter((d) => d.path === HOME || d.path === keep || d.dirty);
+    setDocs(rest);
+    if (!rest.some((d) => d.path === pathRef.current)) navigate(keep ?? rest[rest.length - 1]?.path ?? HOME, { replace: true });
+    else if (keep && keep !== pathRef.current) navigate(keep);
+  }, [navigate]);
+
   const update = useCallback((target: string, meta: Partial<Omit<Doc, 'path'>>) => {
     setDocs((all) => all.map((d) => (d.path === target ? { ...d, ...meta } : d)));
   }, []);
 
-  const value = useMemo<Docs>(() => ({ docs, active: path, open, close, update, pendingClose, cancelClose: () => setPendingClose(null) }), [docs, path, open, close, update, pendingClose]);
+  const value = useMemo<Docs>(() => ({ docs, active: path, open, close, closeMany, update, pendingClose, cancelClose: () => setPendingClose(null) }), [docs, path, open, close, closeMany, update, pendingClose]);
   return <DocsContext.Provider value={value}>{children}</DocsContext.Provider>;
 }
 

@@ -162,6 +162,7 @@ function StateChip({ y }: { y: FeeYear }) {
   if (y.state === 'paid') return <Chip tone="ok">{t('feePaid')}</Chip>;
   if (y.state === 'old') return <Chip tone="ok">{t('feeOld')}</Chip>;
   if (y.state === 'unpaid') return <Chip tone="bad">{t('feeUnpaid')}</Chip>;
+  if (y.state === 'part') return <Chip tone="warn">{t('feePart')}</Chip>;
   if (y.state === 'upcoming') return <Chip tone="mute">{t('feeUpcoming')}</Chip>;
   return <Chip tone="mute">{t('feeNotMember')}</Chip>;
 }
@@ -194,12 +195,13 @@ function EngineerFeesDialog({ who, onClose }: { who: Who; onClose: () => void })
 
   const columns: Column<FeeYear>[] = [
     { key: 'year', label: t('feeYear'), width: '13%', bold: true, render: (y) => y.year },
-    { key: 'rank', label: t('feeRankOn'), width: '27%', render: (y) => rank(y.rank_id) },
-    { key: 'fee', label: t('feeFee'), width: '19%', render: (y) => (y.fee ? <b className="ltr">{money(y.fee, 'IQD')}</b> : <span className="c-red">{t('feeNoPrice')}</span>) },
-    { key: 'state', label: t('status'), width: '41%', render: (y) => (
+    { key: 'rank', label: t('feeRankOn'), width: '20%', render: (y) => rank(y.rank_id) },
+    { key: 'fee', label: t('feeFee'), width: '17%', render: (y) => (y.fee ? <b className="ltr">{money(y.fee, 'IQD')}</b> : <span className="c-red">{t('feeNoPrice')}</span>) },
+    { key: 'state', label: t('status'), width: '50%', render: (y) => (
       <span className="row" style={{ gap: 8 }}>
         <StateChip y={y} />
-        {y.payment && <span className="muted small">{t('payColReceipt')} <span className="ltr">{y.payment.receipt_no ?? '—'}</span> · <span className="ltr">{y.payment.paid_on}</span></span>}
+        {y.state === 'part' && <span className="small" title={y.payment ? `${t('payColReceipt')} ${y.payment.receipt_no ?? '—'} · ${y.payment.paid_on}` : undefined}><span className="c-green ltr">{money(y.paid ?? '0', 'IQD')}</span> · {t('feeLeft')} <b className="c-red ltr">{money(y.left ?? '0', 'IQD')}</b></span>}
+        {y.payment && y.state !== 'part' && <span className="muted small">{t('payColReceipt')} <span className="ltr">{y.payment.receipt_no ?? '—'}</span> · <span className="ltr">{y.payment.paid_on}</span>{(y.payment.payments ?? 1) > 1 ? ` · ×${number(y.payment.payments ?? 1)}` : ''}</span>}
         {y.state === 'old' && y.old_receipt_no && <span className="muted small">{t('payColReceipt')} <span className="ltr">{y.old_receipt_no}</span></span>}
       </span>
     ) },
@@ -213,7 +215,7 @@ function EngineerFeesDialog({ who, onClose }: { who: Who; onClose: () => void })
   );
 
   return (
-    <Dialog title={`${t('feeTitle')} · ${who.ref.full_name}`} subtitle={`KEU ${who.ref.keu_id}`} icon="calendar" width={900} onClose={onClose}
+    <Dialog title={`${t('feeTitle')} · ${who.ref.full_name}`} subtitle={`KEU ${who.ref.keu_id}`} icon="calendar" width={960} onClose={onClose}
       footer={<>
         <Button icon="promote" disabled={!d || !can('engineers.edit') || !canPay} onClick={() => fees.promote(who)}>{t('feePromoteDots')}</Button>
         <Button icon="check" disabled={!canPay || !d?.unpaid_years.length} onClick={() => setMarking(true)}>{t('feeMarkOldDots')}</Button>
@@ -233,7 +235,7 @@ function EngineerFeesDialog({ who, onClose }: { who: Who; onClose: () => void })
         <div className="grow" style={{ minWidth: 0, display: 'flex', border: '1px solid var(--line-2)', borderRadius: 8, overflow: 'hidden', maxHeight: 330, minHeight: d ? undefined : 150 }}>
           <DataTable fixed columns={columns} rows={d?.years ?? []} rowKey={(y) => y.year} label={t('feeTitle')} dim={(y) => y.state === 'not_member'} loading={!d && !data.error}
             onContextMenu={(y, x, yy) => menu.open({ x, y: yy, head: String(y.year), items: [
-              { label: t('feePayUnpaid'), icon: 'money', disabled: !canPay || !['unpaid', 'upcoming'].includes(y.state), onSelect: () => payments.newPayment({ engineer: who, years: [y.year] }) },
+              { label: t('feePayUnpaid'), icon: 'money', disabled: !canPay || !['unpaid', 'upcoming', 'part'].includes(y.state), onSelect: () => payments.newPayment({ engineer: who, years: [y.year] }) },
               { label: t('feeUnmark'), icon: 'undo', danger: true, disabled: y.state !== 'old' || !can('payments.void'), onSelect: () => void unmark(y.year) },
             ] })} />
         </div>

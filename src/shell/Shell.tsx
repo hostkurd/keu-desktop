@@ -11,6 +11,8 @@ import { useI18n } from '../lib/i18n';
 import { Icon } from '../ui/Icon';
 import { Avatar } from '../ui/layout';
 import { Dialog, Menu, MessageBox, useMenu, useToast } from '../ui/popups';
+import { PasswordDialog } from '../pages/PasswordDialog';
+import { ShortcutsDialog, showShortcuts } from './ShortcutsDialog';
 import { CommandPalette } from './CommandPalette';
 import { DocContext, DocsProvider, useDocs } from './docs';
 import { MODULES, moduleOf } from './modules';
@@ -70,7 +72,8 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
 
 function Window({ routes }: { routes: RouteObject[] }) {
   const { t } = useI18n();
-  const { docs, active, open, close, pendingClose, cancelClose } = useDocs();
+  const { docs, active, open, close, closeMany, pendingClose, cancelClose } = useDocs();
+  const tabMenu = useMenu();
   const openSettings = useSettingsDialog();
   const { ribbonCollapsed: collapsed, update, idleLock, separateWindows } = useSettings();
   const { lock } = useAuth();
@@ -134,6 +137,15 @@ function Window({ routes }: { routes: RouteObject[] }) {
                 onClick={() => open(d.path)}
                 onKeyDown={(e) => e.key === 'Enter' && open(d.path)}
                 onAuxClick={(e) => e.button === 1 && close(d.path)}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  const others = docs.filter((x) => x.path !== '/' && x.path !== d.path).length;
+                  tabMenu.open({ x: e.clientX, y: e.clientY, items: [
+                    { label: t('closeTab'), icon: 'x', shortcut: 'Ctrl+W', onSelect: () => close(d.path), disabled: d.path === '/' },
+                    { label: t('closeOtherTabs'), icon: 'x', onSelect: () => closeMany(d.path), disabled: others === 0 },
+                    { label: t('closeAllTabs'), icon: 'x', onSelect: () => closeMany(), disabled: docs.length <= 1 },
+                  ] });
+                }}
                 title={title}
               >
                 <Icon name={d.icon} size={15} />
@@ -152,6 +164,7 @@ function Window({ routes }: { routes: RouteObject[] }) {
             );
           })}
         </div>
+        <Menu state={tabMenu.state} onClose={tabMenu.close} />
         <main className="workspace">
           {docs.map((d) => (
             <DocContext.Provider key={d.path} value={{ path: d.path, active: d.path === active }}>
@@ -170,6 +183,7 @@ function Window({ routes }: { routes: RouteObject[] }) {
       {unsaved && <UnsavedUpdateBox forms={unsaved} onUpdate={() => { setUnsaved(null); install(); }} onClose={() => setUnsaved(null)} />}
       <DownloadDialog />
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      <ShortcutsDialog />
       {pendingClose && (
         <MessageBox kind="warning" title={t('unsavedTitle')} onClose={cancelClose}
           buttons={[{ label: t('discardChanges'), onClick: () => close(pendingClose, true), primary: true }, { label: t('keepEditing'), onClick: cancelClose, focus: true }]}>
@@ -212,6 +226,7 @@ function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) 
   const openSettings = useSettingsDialog();
   const { lang, setLang } = useI18n();
   const menu = useMenu();
+  const [pw, setPw] = useState(false);
   const roleName = name(user?.role ? { name_ku: user.role.name_ku ?? '', name_en: user.role.name_en } : null);
 
   const userMenu = (e: React.MouseEvent) => {
@@ -231,6 +246,8 @@ function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) 
       ),
       items: [
         { label: t('settings'), icon: 'gear', shortcut: 'Ctrl+,', onSelect: () => openSettings() },
+        { label: t('pwMenu'), icon: 'key', onSelect: () => setPw(true) },
+        { label: t('shortcutsMenu'), icon: 'keyboard', shortcut: 'F1', onSelect: showShortcuts },
         { label: lang === 'ku' ? 'English' : 'کوردی', icon: 'globe', onSelect: () => setLang(lang === 'ku' ? 'en' : 'ku') },
         { separator: true },
         { label: t('signOut'), icon: 'logout', danger: true, onSelect: () => void signOut() },
@@ -260,6 +277,7 @@ function TitleBar({ title, onSearch }: { title: string; onSearch: () => void }) 
         <Icon name="chevd" size={13} />
       </button>
       <Menu state={menu.state} onClose={menu.close} />
+      {pw && <PasswordDialog onClose={() => setPw(false)} />}
       <span className="wctls">
         <button type="button" className="wctl" aria-label={t('minimize')} onClick={() => win?.minimize()}>&#8212;</button>
         <button type="button" className="wctl" aria-label={t('maximize')} onClick={() => win?.toggleMaximize()}>&#9633;</button>
@@ -297,6 +315,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
         // The server address is for Super Admin only (Khalat, 2026-12-14).
         ...(can('*') ? [{ label: t('serverSettings'), icon: 'link' as const, tone: 'gray' as const, onSelect: () => openSettings('connection') }] : []),
         { label: collapsed ? t('showRibbon') : t('hideRibbon'), icon: 'menu', shortcut: 'Ctrl+F1', onSelect: onToggle },
+        { label: t('shortcutsMenu'), icon: 'keyboard', shortcut: 'F1', onSelect: showShortcuts },
         ...(canImport ? [{ separator: true as const }, { label: t('imTitle'), icon: 'import' as const, onSelect: () => setImporting(true) }] : []),
         { separator: true },
         { label: t('about'), icon: 'alert', tone: 'gray', onSelect: () => setAbout(true) },

@@ -12,7 +12,8 @@ import { usePayments } from '../payments/PaymentDialog';
 import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
 import type { BureauRow, SubscriptionBrief, SubscriptionStatus } from '../../lib/types';
-import { useDocument, useShortcut, keys } from '../../shell/docs';
+import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
+import { useRcText } from '../renewals/text';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
 import { Button, Chip, SelectField } from '../../ui/controls';
@@ -53,6 +54,8 @@ const SCOPES: BureauScope[] = ['all', 'keu', 'name', 'owner', 'phone', 'member']
 type Counts = { all: number; active: number; not_renewed: number; owner_not_linked: number; missing_head: number };
 
 export function BureausPage() {
+  const docs = useDocs();
+  const rc = useRcText();
   const payments = usePayments();
   const openMembers = useMembersManager();
   const { t, number, lang } = useI18n();
@@ -251,6 +254,7 @@ export function BureausPage() {
           <RibbonButton changes icon="calendar" tone="green" label={t('rbNewYear')} onClick={() => setRenewing(true)} disabled={!can('bureaus.edit')} />
           <RibbonButton icon="money" tone="green" label={t('rbPrices')} onClick={() => setPricing(true)} />
           <RibbonButton icon="alert" tone="red" label={t('rbUnpaid')} onClick={() => setView('unpaid')} />
+          <RibbonButton icon="phone" tone="blue" label={rc('rcOpenList')} onClick={() => docs.open('/bureaus/calls')} />
         </RibbonGroup>
         <ExportRibbonGroup exporter={exporter} source={source} total={total} />
         <RibbonGroup label={t('view')}>
@@ -270,6 +274,7 @@ export function BureausPage() {
             <NavItem icon="building" label={viewLabel.active} count={count(c?.active)} active={view === 'active'} onClick={() => setView('active')} />
             <NavItem icon="list" label={viewLabel.all} count={count(c?.all)} active={view === 'all'} onClick={() => setView('all')} />
             <NavItem icon="alert" label={viewLabel.unpaid} count={count(c?.not_renewed)} active={view === 'unpaid'} onClick={() => setView('unpaid')} />
+            <NavItem icon="phone" label={rc('rcOpenList')} onClick={() => docs.open('/bureaus/calls')} />
             <NavItem icon="crown" label={viewLabel.nohead} count={count(c?.missing_head)} active={view === 'nohead'} onClick={() => setView('nohead')} />
             <NavItem icon="link" label={viewLabel.unlinked} count={count(c?.owner_not_linked)} active={view === 'unlinked'} onClick={() => setView('unlinked')} />
           </div>

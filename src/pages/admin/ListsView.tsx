@@ -83,6 +83,9 @@ export function ListsView({ nav }: { nav: ReactNode }) {
   const [fill, setFill] = useState(false);
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [saving, setSaving] = useState(false);
+  // Suggested English names put in the empty boxes (round C): shown in violet until staff save them.
+  const [suggested, setSuggested] = useState<Set<number>>(new Set());
+  const [suggesting, setSuggesting] = useState(false);
   const [manager, setManager] = useState<Special | null>(null);
   const item = ITEMS.find((i) => i.type === type)!;
   const special = (SPECIAL as string[]).includes(type) ? (type as Special) : null;
@@ -106,7 +109,21 @@ export function ListsView({ nav }: { nav: ReactNode }) {
   useEffect(() => {
     if (rows.length > 0 && !rows.some((r) => r.id === selected)) setSelected(rows[0].id);
   }, [rows, selected]);
-  useEffect(() => { setDrafts({}); setQ(''); }, [type]);
+  useEffect(() => { setDrafts({}); setQ(''); setSuggested(new Set()); }, [type]);
+
+  const suggest = async () => {
+    setSuggesting(true);
+    try {
+      const r = await api.get<Single<Record<string, string>>>(`/lookups/${type}/english`);
+      const ids = Object.keys(r.data).map(Number).filter((id) => !(drafts[id] ?? '').trim());
+      setDrafts((d) => ({ ...d, ...Object.fromEntries(ids.map((id) => [id, r.data[String(id)]])) }));
+      setSuggested(new Set(ids));
+      setFill(true);
+      toast(ids.length ? a('adSuggested').replace('{n}', number(ids.length)) : a('adNoSuggestions'), ids.length ? 'ok' : 'bad');
+    } catch (err) {
+      toast(err instanceof ApiError ? err.message : t('error'), 'bad');
+    } finally { setSuggesting(false); }
+  };
 
   const missing = (lt: LookupType) => (counts.data?.[lt] ?? []).filter(missingEn).length;
   const changed = Object.entries(drafts).filter(([id, v]) => (all.find((e) => e.id === Number(id))?.name_en ?? '') !== v.trim());
@@ -133,6 +150,7 @@ export function ListsView({ nav }: { nav: ReactNode }) {
         done++;
       }
       setDrafts({});
+      setSuggested(new Set());
       toast(`${t('saved')} · ${number(done)}`);
     } catch (err) {
       toast(err instanceof ApiError ? err.message : t('error'), 'bad');
@@ -157,7 +175,8 @@ export function ListsView({ nav }: { nav: ReactNode }) {
       </span>
     ) },
     { key: 'en', label: t('nameEn'), width: fill ? '45%' : '30%', ltr: true, render: (e) => (fill
-      ? <input className={`input ${missingEn(e) && !(drafts[e.id] ?? '').trim() ? 'missing' : ''}`} dir="ltr" spellCheck={false} style={{ height: 26, width: '100%', textAlign: 'left' }}
+      ? <input className={`input ${missingEn(e) && !(drafts[e.id] ?? '').trim() ? 'missing' : ''} ${suggested.has(e.id) && drafts[e.id] !== undefined ? 'suggested' : ''}`}
+          title={suggested.has(e.id) ? a('adSuggestedHint') : undefined} dir="ltr" spellCheck={false} style={{ height: 26, width: '100%', textAlign: 'left' }}
           value={drafts[e.id] ?? e.name_en ?? ''} placeholder={e.name_ku}
           onClick={(ev) => ev.stopPropagation()} onDoubleClick={(ev) => ev.stopPropagation()} onKeyDown={(ev) => ev.stopPropagation()}
           onChange={(ev) => setDrafts({ ...drafts, [e.id]: ev.target.value })} />
@@ -201,6 +220,7 @@ export function ListsView({ nav }: { nav: ReactNode }) {
         <RibbonGroup label={t('nameEn')}>
           <RibbonButton icon="globe" tone="violet" label={a('adMissingEn')} pressed={onlyMissing} onClick={() => setOnlyMissing(!onlyMissing)} />
           <RibbonButton icon="edit" tone="violet" label={a('adTypeEn')} pressed={fill} onClick={() => setFill(!fill)} />
+          <RibbonButton icon="wand" tone="violet" label={a('adSuggest')} onClick={() => void suggest()} disabled={missing(type) === 0 || suggesting} />
           <RibbonButton icon="save" tone="green" label={t('save')} onClick={() => void saveDrafts()} disabled={!fill || changed.length === 0} shortcut="Ctrl+S" />
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
@@ -252,8 +272,9 @@ export function ListsView({ nav }: { nav: ReactNode }) {
         {(fill || missing(type) > 0) && (
           <div className="row small" style={{ gap: 8, padding: '7px 14px', background: '#f4f0fd', borderBottom: '1px solid var(--line-2)' }}>
             <Icon name="globe" size={15} className="c-violet" />
-            <span className="grow">{fill ? a('adTypeEnHint') : `${number(missing(type))} ${a('adMissingEnLong')}. ${a('adMissingEnHint')}`}</span>
+            <span className="grow">{fill ? (suggested.size ? a('adSuggestedBar').replace('{n}', number(suggested.size)) : a('adTypeEnHint')) : `${number(missing(type))} ${a('adMissingEnLong')}. ${a('adMissingEnHint')}`}</span>
             {!fill && <Button size="sm" icon="edit" onClick={() => { setFill(true); setOnlyMissing(true); }}>{a('adTypeEn')}</Button>}
+            {missing(type) > 0 && suggested.size === 0 && <Button size="sm" icon="wand" busy={suggesting} onClick={() => void suggest()}>{a('adSuggest')}</Button>}
           </div>
         )}
         <DataTable label={a(item.label)} columns={columns} rows={rows} rowKey={(e) => e.id} selected={selected}

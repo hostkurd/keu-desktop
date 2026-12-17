@@ -54,7 +54,7 @@ export function PaymentsPage() {
   const [payer, setPayer] = useState<Payer>('all');
   const [voidOnly, setVoidOnly] = useState(false);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const search = useListSearch();
+  const search = useListSearch({ storageKey: 'keu.paymentSearchScope' });
   const debouncedQ = search.text;
   const [sort, setSort] = useState('-created_at');
   const [page, setPage] = useState(1);

@@ -271,6 +271,50 @@ export function catalog(c: Ctx): ReportGroup[] {
           },
         },
         {
+          key: 'fees-owed-branches', name: l('قەرزاری ئابوونە بەپێی لق', 'Fees owed per branch'), hint: l('کۆی قەرز و ژمارەی قەرزاران لە هەر لقێک', 'Total owed and how many owe, per branch'), needs: ['payments.engineers.view'],
+          filters: [
+            { key: 'names', label: l('ناوەکانیش', 'With names'), kind: 'check', def: true },
+            { key: 'min', label: l('لانیکەم ساڵی نەدراو', 'At least unpaid years'), kind: 'select', def: '1', options: ['1', '2', '3', '5'].map((n) => ({ value: n, label: l(n, n) })) },
+          ],
+          async build(v) {
+            type Owing = { id: number; keu_id: number; full_name: string; rank_id: number | null; branch_id: number | null; unpaid_years: number[]; owed: string; missing_fee: boolean };
+            const r = await api.get<Page<Owing> & { meta: { owed: string; start_year: number } }>('/engineer-fees/owing', { per_page: 50000, min_years: v.min || 1 });
+            const rows = r.data.filter((e) => e.unpaid_years.length >= Number(v.min || 1));
+            const byBranch = new Map<number | null, Owing[]>();
+            rows.forEach((e) => byBranch.set(e.branch_id, [...(byBranch.get(e.branch_id) ?? []), e]));
+            const groups = [...byBranch.entries()].map(([id, list]) => ({ id, list, owed: sum(list.map((e) => num(e.owed))), years: sum(list.map((e) => e.unpaid_years.length)) }))
+              .sort((a, b) => b.owed - a.owed);
+            const owed = sum(groups.map((g) => g.owed));
+            const branchName = (id: number | null) => (id === null ? c.w('بێ لق', 'No branch') : c.label('branches', id));
+            const detail = v.names === '1';
+            return {
+              title: c.w('قەرزاری ئابوونەی ساڵانە بەپێی لق', 'Yearly fees owed per branch'),
+              subtitle: `${c.w('لە ساڵی', 'From')} ${r.meta.start_year}${Number(v.min) > 1 ? ` · ${c.w('لانیکەم', 'At least')} ${v.min} ${c.w('ساڵ', 'years')}` : ''}`,
+              fileName: 'yearly-fees-owed-per-branch',
+              blocks: [
+                { kind: 'cards', items: [
+                  { label: c.w('لق', 'Branches'), value: c.number(groups.length) },
+                  { label: c.w('ئەندازیاری قەرزار', 'Engineers owing'), value: c.number(rows.length), tone: 'bad' },
+                  { label: c.w('کۆی قەرز', 'Total owed'), value: money(c, owed, 'IQD'), ltr: true, tone: 'bad' },
+                ] },
+                {
+                  kind: 'table', title: c.w('کورتە', 'Summary'),
+                  columns: [{ label: c.w('لق', 'Branch'), bold: true }, { label: c.w('ئەندازیار', 'Engineers'), kind: 'num' }, { label: c.w('ساڵی نەدراو', 'Unpaid years'), kind: 'num' }, { label: c.w('قەرز', 'Owed'), kind: 'num' }, { label: '%', kind: 'num', width: '9%' }],
+                  rows: groups.map((g) => [branchName(g.id), c.number(g.list.length), c.number(g.years), money(c, g.owed, 'IQD'), owed > 0 ? `${Math.round((g.owed / owed) * 100)}%` : '']),
+                  foot: [c.w('کۆ', 'Total'), c.number(rows.length), c.number(sum(groups.map((g) => g.years))), money(c, owed, 'IQD'), '100%'],
+                  empty: c.w('هیچ قەرزارێک نییە', 'Nobody owes'),
+                },
+                ...(detail ? groups.map((g) => ({
+                  kind: 'table' as const, title: `${branchName(g.id)} · ${c.number(g.list.length)} ${c.w('ئەندازیار', 'engineers')} · ${money(c, g.owed, 'IQD')}`,
+                  columns: [{ label: '#', kind: 'num' as const, width: '6%' }, { label: c.w('ژمارە', 'KEU no.'), kind: 'ltr' as const, width: '10%' }, { label: c.w('ناو', 'Name'), bold: true }, { label: c.w('پلە', 'Rank') }, { label: c.w('ساڵە نەدراوەکان', 'Unpaid years'), kind: 'ltr' as const }, { label: c.w('قەرز', 'Owed'), kind: 'num' as const }],
+                  rows: g.list.map((e, i) => [i + 1, e.keu_id, e.full_name, c.label('engineer-ranks', e.rank_id) || notSet, e.unpaid_years.join(', '), e.missing_fee ? { v: c.w('نرخ دیاری نەکراوە', 'No price'), tone: 'mute' as const } : money(c, e.owed, 'IQD')]),
+                  foot: ['', '', c.w('کۆ', 'Total'), '', '', money(c, g.owed, 'IQD')],
+                })) : []),
+              ],
+            };
+          },
+        },
+        {
           key: 'engineer-profile', name: l('زانیاری ئەندازیارێک', 'Engineer profile'), hint: l('وێنە، زانیاری، نووسینگە و ئابوونە', 'Photo, details, bureaus and fees'), needs: ['engineers.view'],
           filters: [
             { key: 'engineer', label: l('ئەندازیار', 'Engineer'), kind: 'engineer' },

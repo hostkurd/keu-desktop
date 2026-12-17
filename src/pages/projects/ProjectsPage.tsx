@@ -55,7 +55,7 @@ export function ProjectsPage() {
   const report = useReportViewer();
   useDocument(t('supervisionProjects'), 'project');
 
-  const search = useListSearch();
+  const search = useListSearch({ storageKey: 'keu.projectSearchScope' });
   const debouncedQ = search.text;
   const [view, setView] = useState<View>('all');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
