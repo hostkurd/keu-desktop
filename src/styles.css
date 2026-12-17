@@ -1249,3 +1249,43 @@ html[dir=rtl] .datefield .input { padding-right: 10px; padding-left: 34px; text-
 .cal-grid:focus-visible .cal-day.focus, html.keu-keys .cal-grid:focus .cal-day.focus { box-shadow: 0 0 0 2px var(--accent-ring); }
 .cal-day.focus:not(.sel) { background: #e3eefa; }
 .cal-foot { display: flex; align-items: center; gap: 8px; padding: 6px 4px 0; border-top: 1px solid var(--line-2); font-size: 12px; }
+
+/* ---- Settings: Letters group (0.6.0) ------------------------------------- */
+.side-nav .nav-group { display: flex; align-items: center; gap: 10px; padding: 10px 12px 4px; color: var(--title); font-weight: 700; font-size: 12.5px; }
+.side-nav .nav-sub .nav { padding-inline-start: 38px; padding-block: 6px; font-size: 13px; }
+.side-nav .nav-sub .nav.on { position: relative; }
+.side-nav .nav-sub .nav.on::before { content: ''; position: absolute; inset-inline-start: 22px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--accent); }
+.ls-page { flex: 1; min-height: 0; height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+.side-main .ls-page { height: auto; margin: 0 -24px -24px; border-top: 1px solid var(--line-2); }
+.ls-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow: auto; padding: 16px 24px 24px; }
+.ls-form.ls-wide { flex: 1; min-height: 0; margin: 0 -24px -24px; border-top: 1px solid var(--line-2); max-width: none; }
+.ls-preview { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: #eef1f5; border-inline-start: 1px solid var(--line); overflow: auto; }
+.ls-sheet { display: flex; justify-content: center; }
+.ls-sheet > * { box-shadow: 0 1px 3px rgba(16, 24, 40, .12), 0 4px 14px rgba(16, 24, 40, .08); }
+.ls-card { border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.ls-card > header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line-2); background: var(--soft); border-radius: 8px 8px 0 0; color: var(--title); }
+.ls-card > header b { font-size: 13px; }
+.ls-card > header .muted { color: var(--muted); }
+.ls-card > header .check { color: var(--text); white-space: nowrap; }
+.ls-card-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; }
+.ls-prop { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: 12px; }
+.ls-prop.top { align-items: start; }
+.ls-prop.top > label { padding-top: 7px; }
+.ls-prop > label { font-weight: 600; font-size: 12.5px; color: var(--text-2); }
+.ls-prop-v { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; min-width: 0; }
+.ls-prop-v > .ls-one { grid-column: 1 / -1; }
+.ls-prop-v > .ls-short { grid-column: 1 / 2; }
+.ls-prop-v .field { min-width: 0; }
+.ls-langs .ls-prop-v span { font-size: 11.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .02em; padding-inline-start: 2px; }
+.ls-imgs { grid-column: 1 / -1; display: flex; gap: 14px; }
+.ls-img { display: flex; flex-direction: column; gap: 6px; width: 190px; }
+.ls-img-box { height: 92px; border: 1px dashed var(--input-line); border-radius: 6px; background: var(--soft) repeating-conic-gradient(#f1f3f6 0% 25%, #fff 0% 50%) 0 0 / 14px 14px; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 6px; font: inherit; }
+.ls-img-box:hover:not(:disabled) { border-color: var(--accent); }
+.ls-img-box:disabled { cursor: default; }
+.ls-img-box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.ls-img-box .muted { background: rgba(255,255,255,.85); padding: 1px 6px; border-radius: 4px; }
+.ls-checks { display: flex; flex-direction: column; gap: 10px; }
+.ls-err { color: var(--bad, #c0392b); font-size: 12px; grid-column: 1 / -1; }
+.ls-readonly { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid #f1d9a6; background: #fff8e6; border-radius: 6px; color: #7a5300; font-size: 12.5px; }
+.ls-form .lt-numbox { margin-bottom: 4px; }
+.ls-form .of-list { border-radius: 6px; }

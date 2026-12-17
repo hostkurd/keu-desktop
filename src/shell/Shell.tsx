@@ -30,7 +30,6 @@ import { FieldsDialogProvider } from '../pages/FieldsDialog';
 import { SettingsDialogProvider, useSettingsDialog } from '../pages/SettingsDialog';
 import { LetterDialogProvider } from '../pages/letters/LetterDialog';
 import { CardDialogProvider } from '../pages/engineers/MembershipCard';
-import { LetterSetupProvider } from '../pages/letters/LetterSetup';
 import { ReportViewerProvider } from '../pages/reports/ReportViewer';
 import { APP_VERSION } from '../version';
 import { AboutUpdate, DownloadDialog, UnsavedUpdateBox, UpdateBar, UpdateStatus, WhatsNewDialog, installUpdate, useJustUpdated, useUpdate, useUpdateChecks } from '../lib/updater';
@@ -49,13 +48,11 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
           <PaymentsProvider>
           <FeesProvider>
           <ReportViewerProvider>
-          <LetterSetupProvider>
           <LetterDialogProvider>
           <CardDialogProvider>
             <Window routes={routes} />
           </CardDialogProvider>
           </LetterDialogProvider>
-          </LetterSetupProvider>
           </ReportViewerProvider>
           </FeesProvider>
           </PaymentsProvider>

@@ -8,22 +8,41 @@ import { Button, Checkbox, Chip, Segmented, SelectField, Spinner, TextArea, Text
 import { footerLines, useReportSettings, useSaveReportSettings, type ReportSettings } from '../lib/reportSettings';
 import { Foot } from './reports/Pages';
 import { PasswordDialog } from './PasswordDialog';
-import { type IconName } from '../ui/Icon';
+import { Icon, type IconName } from '../ui/Icon';
 import { Avatar, NavItem } from '../ui/layout';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
-import { LettersSettings } from './letters/Offices';
+import { BranchesPage, HeadOfficePage, PaperPage } from './letters/Offices';
+import { NumberingPage, RecipientsPage, TemplatesPage } from './letters/LetterSetup';
+import { useLetterText, type LtKey } from './letters/text';
+import { errorOf } from './letters/letters';
+import { SaveButtons, useSaverHost } from './settingsSave';
 
-export type Section = 'general' | 'files' | 'reports' | 'letters' | 'connection' | 'account';
+type LetterPage = 'lt-head' | 'lt-branches' | 'lt-paper' | 'lt-templates' | 'lt-recipients' | 'lt-numbering';
+/** 'letters' opens the first Letters page. */
+export type Section = 'general' | 'files' | 'reports' | 'letters' | LetterPage | 'connection' | 'account';
 /** `permission`: the section shows only to users who have it ("*" = Super Admin only). */
-const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
+const SECTIONS: { key: Exclude<Section, 'letters' | LetterPage>; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
   { key: 'general', label: 'general', icon: 'gear', hint: 'settingsGeneralHint' },
   { key: 'files', label: 'dmFilesSettings', icon: 'scanner', hint: 'dmFilesSettingsHint' },
   { key: 'reports', label: 'reportSettings', icon: 'print', hint: 'reportSettingsHint', permission: 'reports.settings' },
-  { key: 'letters', label: 'lettersSettings', icon: 'letter', hint: 'lettersSettingsHint', permission: 'letters.templates' },
   // The server address: Super Admin only (Khalat, 2026-12-14).
   { key: 'connection', label: 'connection', icon: 'link', hint: 'settingsConnectionHint', permission: '*' },
   { key: 'account', label: 'myAccount', icon: 'user', hint: 'settingsAccountHint' },
 ];
+/**
+ * Letters: every letter setting in one group (0.6.0). Anyone who can see
+ * letters can open them; only "Letters setup" (letters.templates) can change them.
+ */
+const LETTER_PAGES: { key: LetterPage; label: LtKey; icon: IconName; hint: LtKey }[] = [
+  { key: 'lt-head', label: 'ltPgHead', icon: 'stamp', hint: 'ltPgHeadHint' },
+  { key: 'lt-branches', label: 'ltBranches', icon: 'building', hint: 'ltPgBranchesHint' },
+  { key: 'lt-paper', label: 'ltPaper', icon: 'print', hint: 'ltPgPaperHint' },
+  { key: 'lt-templates', label: 'ltTemplates', icon: 'doc', hint: 'ltTemplatesHint' },
+  { key: 'lt-recipients', label: 'ltRecipients', icon: 'building', hint: 'ltRecipientsHint' },
+  { key: 'lt-numbering', label: 'ltPgNumbering', icon: 'tag', hint: 'ltPgNumberingHint' },
+];
+/** Before the Letters group in the list. */
+const BEFORE_LETTERS = 3;
 
 type Open = (section?: Section) => void;
 const SettingsDialogContext = createContext<Open>(() => {});
@@ -44,32 +63,59 @@ export function SettingsDialogProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** This computer's settings, the server address, the signed-in account and the app version. */
+/** This computer's settings, the letters setup, the server address, the signed-in account and the app version. */
 function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () => void }) {
   const { t } = useI18n();
+  const l = useLetterText();
   const { can } = useAuth();
   const sections = SECTIONS.filter((s) => !s.permission || can(s.permission));
-  const [section, setSection] = useState<Section>(sections.some((s) => s.key === initial) ? initial : 'general');
-  const current = sections.find((s) => s.key === section) ?? sections[0];
+  const letters = can('letters.view') ? LETTER_PAGES : [];
+  const known = (s: Section) => sections.some((x) => x.key === s) || letters.some((x) => x.key === s);
+  const first: Section = initial === 'letters' ? 'lt-head' : initial;
+  const [section, setSection] = useState<Section>(known(first) ? first : 'general');
+  const host = useSaverHost(l('ltOfficeSaved'), (e) => errorOf(e, t('error')));
+  const Provider = host.Provider;
+  const go = (s: Section) => { host.clear(); setSection(s); };
+  const page = letters.find((x) => x.key === section);
+  const cur = sections.find((s) => s.key === section) ?? (page ? null : sections[0]);
+  const nav = (list: typeof sections) => list.map((s) => <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => go(s.key)} />);
 
   return (
     <Dialog
       title={t('settings')}
       icon="gear"
-      width={section === 'letters' ? 1120 : 840}
-      height={section === 'letters' ? 720 : 600}
+      // One size for every page (a window does not change size when you move between pages).
+      width={1240}
+      height={800}
       bare
       onClose={onClose}
-      footer={<><span className="muted small">{section === 'letters' ? '' : t('settingsSaved')}</span><span className="grow" /><Button variant="primary" onClick={onClose}>{t('close')}</Button></>}
+      footer={host.saver
+        ? <><SaveButtons saver={host.saver} busy={host.busy} onSave={() => void host.save()} unsavedText={l('ltUnsaved')} /><Button onClick={onClose}>{t('close')}</Button></>
+        : <><span className="muted small">{page ? '' : t('settingsSaved')}</span><span className="grow" /><Button variant="primary" onClick={onClose}>{t('close')}</Button></>}
     >
-      <SideLayout nav={sections.map((s) => <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} />)}>
-        <SectionTitle icon={current.icon} title={t(current.label)} hint={t(current.hint)} />
-        {section === 'general' && <General />}
-        {section === 'files' && <FilesSettings />}
-        {current.key === 'reports' && <ReportsSettings />}
-        {current.key === 'letters' && <LettersSettings />}
-        {current.key === 'connection' && <Connection />}
-        {section === 'account' && <Account />}
+      <SideLayout fill={!!page} nav={<>
+        {nav(sections.slice(0, BEFORE_LETTERS))}
+        {letters.length > 0 && <>
+          <div className="nav-group"><Icon name="letter" size={16} />{l('ltLetters')}</div>
+          {letters.map((s) => <div key={s.key} className="nav-sub"><NavItem label={l(s.label)} active={section === s.key} onClick={() => go(s.key)} /></div>)}
+          <div className="nav-sep" />
+        </>}
+        {nav(sections.slice(BEFORE_LETTERS))}
+      </>}>
+        {page ? <SectionTitle icon={page.icon} title={l(page.label)} hint={l(page.hint)} /> : cur && <SectionTitle icon={cur.icon} title={t(cur.label)} hint={t(cur.hint)} />}
+        <Provider>
+          {section === 'general' && <General />}
+          {section === 'files' && <FilesSettings />}
+          {section === 'reports' && cur?.key === 'reports' && <ReportsSettings />}
+          {section === 'connection' && cur?.key === 'connection' && <Connection />}
+          {section === 'account' && <Account />}
+          {section === 'lt-head' && <HeadOfficePage />}
+          {section === 'lt-branches' && <BranchesPage />}
+          {section === 'lt-paper' && <PaperPage />}
+          {section === 'lt-templates' && <TemplatesPage />}
+          {section === 'lt-recipients' && <RecipientsPage />}
+          {section === 'lt-numbering' && <NumberingPage />}
+        </Provider>
       </SideLayout>
     </Dialog>
   );

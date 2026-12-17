@@ -127,11 +127,11 @@ export function LettersPage() {
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={l('ltSetupGroup')}>
-          <RibbonButton icon="doc" label={l('ltRbTemplates')} onClick={() => openSetup('templates')} disabled={!can('letters.templates')} />
+          <RibbonButton icon="doc" label={l('ltRbTemplates')} onClick={() => openSetup('templates')} />
           <RibbonColumn>
-            <RibbonSmall icon="building" label={l('ltRecipients')} onClick={() => openSetup('recipients')} disabled={!can('letters.templates')} />
-            <RibbonSmall icon="stamp" label={l('ltSigners')} onClick={() => openSetup('signers')} disabled={!can('letters.templates')} />
-            <RibbonSmall icon="tag" label={l('ltNumbering')} onClick={() => openSetup('numbering')} disabled={!can('letters.templates')} />
+            <RibbonSmall icon="building" label={l('ltRecipients')} onClick={() => openSetup('recipients')} />
+            <RibbonSmall icon="stamp" label={l('ltSigners')} onClick={() => openSetup('signers')} />
+            <RibbonSmall icon="tag" label={l('ltNumbering')} onClick={() => openSetup('numbering')} />
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
