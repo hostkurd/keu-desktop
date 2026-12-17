@@ -145,7 +145,7 @@ function FilesSettings() {
   return (
     <>
       <Row title={t('dmOnePdf')} hint={t('dmOnePdfHint')}>
-        <Checkbox label={t('on')} checked={s.onePdf} onValue={(v) => s.update({ onePdf: v })} />
+        <Checkbox label={t('on')} checked={s.onePdf} onValue={(v) => s.update({ onePdf: v, onePdfChosen: true })} />
       </Row>
       <Row title={t('dmDefaultScanner')} hint={canScan ? t('dmDefaultScannerHint') : t('dmScanDesktopOnly')}>
         <div style={{ width: 260 }}>
