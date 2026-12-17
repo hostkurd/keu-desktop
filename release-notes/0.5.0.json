@@ -6,7 +6,8 @@
     "بە شێوەی بنەڕەت پەڕە سکانکراو و وێنەگیراوەکان وەک وێنەی جیا پاشەکەوت دەکرێن؛ «یەک PDF» لە ڕێکخستنەکان دەکرێتەوە",
     "ڕیبن لە پەنجەرەی بچووکدا سکرۆڵ بار پیشان نادات؛ گرووپەکان وەک Office دەبن بە دوگمەیەکی لیستی داکەوتوو",
     "خانەی بەروار: داشەکان خۆیان دادەنرێن، بەروار بە هەر شێوەیەک دەنووسرێت (01/12/2009)، ڕۆژژمێر بۆ هەڵبژاردن، ↑ ↓ بۆ گۆڕین و هەڵەی ڕوون",
-    "پەنجەرەی نووسراو: لای تەنیشت بە بەشی داخراو و کراوە ڕێکخرا، لیستی «وێنەیەک بۆ» نوێ کرایەوە (ڕیزبەندی، لابردن، پێشنیار) و واژوو چووە بەشی خوارەوەی نووسراو"
+    "پەنجەرەی نووسراو: لای تەنیشت بە بەشی داخراو و کراوە ڕێکخرا، لیستی «وێنەیەک بۆ» نوێ کرایەوە (ڕیزبەندی، لابردن، پێشنیار) و واژوو چووە بەشی خوارەوەی نووسراو",
+    "فۆڕمی ئەندازیار بەرزتر کرا (بێ سکرۆڵ بار) و کۆدی QR ی نووسراو و کارت ئێستا بۆ verify.keu92.org دەچێت"
   ],
   "en": [
     "Fixed the \"SOI not found\" error when making a PDF from scanned pages (some scanners, e.g. Epson)",
@@ -15,6 +16,7 @@
     "Scanned pages and camera photos are now saved as separate images by default; turn on \"one PDF\" in Settings if you want it",
     "The ribbon no longer shows a scroll bar in a narrow window: groups fold into drop-down buttons, as in Office",
     "Date fields: dashes are added as you type, dates like 01/12/2009 are understood, a calendar to pick from, Up/Down to change, and clear error messages",
-    "Letter window: the side panel is now folding sections, a new \"Copy to\" list (order, remove, suggestions), and the signature sits lower on the letter"
+    "Letter window: the side panel is now folding sections, a new \"Copy to\" list (order, remove, suggestions), and the signature sits lower on the letter",
+    "The engineer form is taller (no scroll bar) and letter and card QR codes now point to verify.keu92.org"
   ]
 }
