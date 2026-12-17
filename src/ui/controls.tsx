@@ -1,4 +1,4 @@
-import { useId, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { Icon, type IconName } from './Icon';
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -111,39 +111,7 @@ export function Segmented<T extends string>({ value, options, onValue, label }: 
   );
 }
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** A date typed as YYYY-MM-DD (the way the union writes dates), checked when the field loses focus. */
-export function DateField({ label, value, onValue, error, required, fieldClass, disabled }: {
-  label: ReactNode; value: string; onValue: (v: string) => void; error?: string; required?: boolean; fieldClass?: string; disabled?: boolean;
-}) {
-  const [bad, setBad] = useState(false);
-  const check = (v: string) => {
-    if (v === '') return setBad(false);
-    const ok = DATE.test(v) && !Number.isNaN(new Date(v + 'T00:00:00Z').getTime()) && new Date(v + 'T00:00:00Z').toISOString().startsWith(v);
-    setBad(!ok);
-  };
-  return (
-    <Field label={label} required={required} error={error ?? (bad ? 'YYYY-MM-DD' : undefined)} className={fieldClass}>
-      {(id) => (
-        <span className="search" style={{ display: 'block' }}>
-          <Icon name="calendar" size={16} />
-          <input
-            id={id}
-            className={`input ${error || bad ? 'invalid' : ''}`}
-            dir="ltr"
-            placeholder="YYYY-MM-DD"
-            value={value}
-            maxLength={10}
-            disabled={disabled}
-            onChange={(e) => onValue(e.target.value.replace(/[^\d-]/g, ''))}
-            onBlur={(e) => check(e.target.value)}
-          />
-        </span>
-      )}
-    </Field>
-  );
-}
+export { DateField } from './DateField';
 
 export function SearchBox({ value, onValue, placeholder, width, autoFocus, inputRef, onEnter, scope }: {
   value: string; onValue: (v: string) => void; placeholder?: string; width?: number | string; autoFocus?: boolean; inputRef?: React.Ref<HTMLInputElement>;
