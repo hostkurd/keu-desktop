@@ -250,47 +250,55 @@ export function EngineerProfilePage() {
 
 /* ---- Yearly fees: summary numbers + one tile per year ---------------------- */
 
-const COVERED = ['paid', 'old', 'exempt', 'unrecorded', 'joined'];
 
 function YearlyFees({ data }: { data: EngineerFeesData }) {
   const { t, number } = useI18n();
   const p = useProfileText();
   const money = useMoney();
   const years = [...data.years].sort((a, b) => a.year - b.year);
-  const count = (...states: string[]) => years.filter((y) => states.includes(y.state)).length;
   const label: Record<string, string> = {
     paid: t('feePaid'), old: t('feeOld'), exempt: t('feeExempt'), unrecorded: t('feeUnrecorded'), unpaid: t('feeUnpaid'),
     part: t('feePart'), joined: t('feeJoinYear'), upcoming: t('feeUpcoming'), not_member: t('feeNotMember'),
   };
-  const icon: Record<string, IconName> = { paid: 'check', old: 'check', unrecorded: 'check', joined: 'check', exempt: 'shield', unpaid: 'alert', part: 'clock', upcoming: 'calendar', not_member: 'x' };
-  const detail = (y: FeeYear) => {
-    if (y.state === 'paid' && y.payment) return <>{t('payColReceipt')} <bdi className="ltr">{y.payment.receipt_no ?? '—'}</bdi></>;
-    if (y.state === 'old' && y.old_receipt_no) return <>{t('payColReceipt')} <bdi className="ltr">{y.old_receipt_no}</bdi></>;
-    if (y.state === 'unpaid' || y.state === 'upcoming') return y.fee ? <bdi className="ltr">{money(y.fee, 'IQD')}</bdi> : t('feeNoPrice');
-    if (y.state === 'part') return <>{t('feeLeft')} <bdi className="ltr">{money(y.left ?? '0', 'IQD')}</bdi></>;
-    if (y.state === 'exempt') return y.note ?? '';
-    return '\u00a0';
+  // One legend entry per colour; old receipts count as paid.
+  const tone = (s: string) => (s === 'old' ? 'paid' : s);
+  const tip = (y: FeeYear) => {
+    const parts = [`${y.year}: ${label[y.state] ?? y.state}`];
+    const receipt = y.payment?.receipt_no ?? y.old_receipt_no;
+    if (receipt) parts.push(`${t('payColReceipt')} ${receipt}`);
+    if ((y.state === 'unpaid' || y.state === 'upcoming') && y.fee) parts.push(money(y.fee, 'IQD'));
+    if (y.state === 'part') parts.push(`${t('feeLeft')} ${money(y.left ?? '0', 'IQD')}`);
+    if (y.note) parts.push(y.note);
+    return parts.join(' · ');
   };
+  const legend = Array.from(new Set(years.map((y) => tone(y.state))));
   const owed = Number(data.owed);
-  const stat = (title: string, value: ReactNode, tone: string, sub?: ReactNode) => (
-    <div className={`fy-stat ${tone}`}><span>{title}</span><b>{value}</b>{sub && <small>{sub}</small>}</div>
-  );
+  const covered = years.filter((y) => ['paid', 'old', 'exempt', 'unrecorded', 'joined'].includes(y.state)).map((y) => y.year);
+  const upTo = covered.length ? Math.max(...covered) : null;
   return (
-    <div className="fy">
-      <div className="fy-stats">
-        {stat(p('pfyCovered'), number(count(...COVERED)), 'ok', p('pfyCoveredSub'))}
-        {stat(t('feeUnpaidYears'), number(data.unpaid_years.length), data.unpaid_years.length ? 'bad' : 'ok', data.unpaid_years.length ? <bdi className="ltr">{data.unpaid_years.join(', ')}</bdi> : t('feeAllPaid'))}
-        {stat(t('feeOwed'), <bdi className="ltr">{money(data.owed, 'IQD')}</bdi>, owed > 0 ? 'bad' : 'ok', <>{t('feeCountedFrom')} <bdi className="ltr">{data.start_year}</bdi></>)}
-        {stat(t('feeExempt'), number(count('exempt')), count('exempt') ? 'warn' : 'mute')}
+    <div className="fy2">
+      <div className={`fy2-sum ${owed > 0 ? 'bad' : 'ok'}`}>
+        <span className="fy2-k">{t('feeOwed')}</span>
+        <b className="ltr">{money(data.owed, 'IQD')}</b>
+        <span className="fy2-v">{data.unpaid_years.length ? `${number(data.unpaid_years.length)} ${p('pfyYearsUnpaid')}` : t('feeAllPaid')}</span>
+        <span className="fy2-v">{upTo ? <>{p('pfyUpTo')} <bdi className="ltr">{upTo}</bdi></> : p('pfyNothingPaid')}</span>
       </div>
-      <div className="fy-grid">
-        {years.map((y) => (
-          <div key={y.year} className={`fy-year ${y.state}`} title={y.note ?? undefined}>
-            <div className="fy-top"><b className="ltr">{y.year}</b><Icon name={icon[y.state] ?? 'x'} size={14} /></div>
-            <span className="fy-state">{label[y.state] ?? y.state}</span>
-            <span className="fy-detail">{detail(y)}</span>
-          </div>
-        ))}
+      <div className="fy2-main">
+        <div className="fy2-strip" style={{ gridTemplateColumns: `repeat(${years.length}, minmax(0, 1fr))` }}>
+          {years.map((y) => (
+            <div key={y.year} className={`fy2-cell ${tone(y.state)}`} title={tip(y)}>
+              <i />
+              <span className="ltr">{y.year}</span>
+            </div>
+          ))}
+        </div>
+        <div className="fy2-legend">
+          {legend.map((s) => (
+            <span key={s}><i className={`fy2-dot ${s}`} />{s === 'paid' ? t('feePaid') : label[s]} <b>{number(years.filter((y) => tone(y.state) === s).length)}</b></span>
+          ))}
+          <span className="grow" />
+          <span className="muted">{t('feeCountedFrom')} <bdi className="ltr">{data.start_year}</bdi></span>
+        </div>
       </div>
     </div>
   );
