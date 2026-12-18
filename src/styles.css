@@ -216,7 +216,7 @@ tr.exact td { background: #eef6ff; }
 .seg button.on { background: var(--accent); color: #fff; }
 .picker { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; padding-inline: 10px 8px; border: 1px solid var(--input-line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-weight: 400; text-align: start; cursor: pointer; }
 .picker .value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.picker .value.empty { color: var(--faint); }
+.picker .value.empty { color: var(--faint); padding: 0; text-align: start; }
 .picker .caret { flex-shrink: 0; color: #667085; transition: transform .15s; }
 .picker.open .caret { transform: rotate(180deg); }
 .picker:hover:not(:disabled) { border-color: #98a2b3; }
@@ -1440,3 +1440,22 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .pf-total { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: 10px; background: var(--c-blue); color: #fff; }
 .pf-total > span:first-child { font-size: 12px; opacity: .85; }
 .pf-total b { font-size: 22px; font-weight: 700; }
+
+/* ---- Group boxes in dialog forms (GroupBox in ui/layout.tsx) ---- */
+.group-box { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; display: flex; flex-direction: column; }
+.group-box > header { display: flex; align-items: center; gap: 8px; padding: 9px 14px; border-bottom: 1px solid var(--line-2); background: var(--panel); border-radius: 10px 10px 0 0; font-weight: 600; color: var(--c-blue); }
+.side-main .group-box > .form-grid, .group-box > .form-grid { padding: 14px; gap: 12px 16px; }
+.group-box-body { padding: 14px; flex: 1; }
+
+/* ---- Engineer form: General tab ---- */
+.eg { display: grid; grid-template-columns: minmax(0, 1fr) 216px; gap: 14px; align-items: stretch; }
+.eg-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.eg-col > .group-box:last-child { flex: 1; }
+.eg-wide { grid-column: 1 / -1; }
+.eg-photo .group-box-body { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.eg-photo .imgfield { align-items: center; }
+.eg-fullname { font-weight: 400; color: var(--text); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.eg-fullname b { color: var(--title); font-size: 14px; }
+.imgfield-stack { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.imgfield-btns { display: flex; gap: 6px; justify-content: center; }
+.imgfield-hint { text-align: center; line-height: 1.5; max-width: 190px; }
