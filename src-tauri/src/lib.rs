@@ -28,7 +28,7 @@ fn check_saved(saved: &State<Saved>, path: &str) -> Result<(), String> {
 #[tauri::command]
 async fn save_binary(app: tauri::AppHandle, saved: State<'_, Saved>, file_name: String, filter_name: String, extension: String, data: String) -> Result<Option<String>, String> {
     use base64::Engine;
-    if !matches!(extension.as_str(), "xlsx" | "pdf") {
+    if !matches!(extension.as_str(), "xlsx" | "pdf" | "png") {
         return Err("unsupported file type".into());
     }
     let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;

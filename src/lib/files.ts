@@ -8,13 +8,13 @@ function base64(bytes: Uint8Array): string {
 }
 
 /**
- * Save an Excel or PDF file. In the app this shows the Windows "Save as" dialog
+ * Save an Excel, PDF or PNG file. In the app this shows the Windows "Save as" dialog
  * and returns the saved path, or null when cancelled; in a browser it downloads
  * the file and returns ''.
  */
-export async function saveBinary(fileName: string, filterName: string, extension: 'xlsx' | 'pdf', bytes: Uint8Array): Promise<string | null> {
+export async function saveBinary(fileName: string, filterName: string, extension: 'xlsx' | 'pdf' | 'png', bytes: Uint8Array): Promise<string | null> {
   if (inTauri) return invoke<string | null>('save_binary', { fileName, filterName, extension, data: base64(bytes) });
-  const type = extension === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const type = extension === 'pdf' ? 'application/pdf' : extension === 'png' ? 'image/png' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
   const a = document.createElement('a');
   a.href = url;

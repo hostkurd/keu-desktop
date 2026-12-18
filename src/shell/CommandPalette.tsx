@@ -12,6 +12,7 @@ import { Dialog } from '../ui/popups';
 import { useDocs } from './docs';
 import { useEngineerDialog } from '../pages/engineers/EngineerDialog';
 import { useSettingsDialog } from '../pages/SettingsDialog';
+import { isQrAddress, qrCodeIn, useQrScan } from '../pages/engineers/qrScan';
 
 type Item = { id: string; icon: IconName; label: string; sub?: string; run: () => void };
 
@@ -37,6 +38,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [active, setActive] = useState(0);
+  // A scanned personal QR code or membership card opens that engineer's profile.
+  const scan = useQrScan();
+  const scanned = async (text: string) => { if (can('engineers.view') && qrCodeIn(text) && await scan(text)) { onClose(); return true; } return false; };
 
   useEffect(() => {
     const id = setTimeout(() => setDebounced(q.trim()), 250);
@@ -46,7 +50,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const engineers = useQuery({
     queryKey: ['palette', debounced],
     queryFn: () => api.get<Page<EngineerRow>>('/engineers', { ...searchParams(debounced, 'all'), per_page: 8 }),
-    enabled: debounced.length >= 2 && can('engineers.view'),
+    enabled: debounced.length >= 2 && can('engineers.view') && !qrCodeIn(debounced),
   });
 
   const items = useMemo<Item[]>(() => {
@@ -81,11 +85,15 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           value={q}
           placeholder={t('commandSearch')}
           aria-label={t('commandSearch')}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => { setQ(e.target.value); if (isQrAddress(e.target.value)) void scanned(e.target.value); }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(items.length - 1, a + 1)); }
             if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
-            if (e.key === 'Enter') { e.preventDefault(); items[active]?.run(); }
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              if (qrCodeIn(q)) void scanned(q).then((done) => { if (!done) items[active]?.run(); });
+              else items[active]?.run();
+            }
           }}
         />
       </div>
