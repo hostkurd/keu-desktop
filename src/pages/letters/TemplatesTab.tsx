@@ -50,6 +50,7 @@ type Pending = { run: () => void } | null;
 
 const forIcon = (a: LetterTemplate['applies_to']) => (a === 'bureau' ? 'building' : a === 'engineer' ? 'user' : 'users');
 const usedKeys = (html: string) => [...new Set([...html.matchAll(/\{\{([a-z_.]+)\}\}/g)].map((m) => m[1]))];
+const sameGroup = (a: LetterTemplate, b: LetterTemplate) => a.active === b.active && (!a.active || (a.category?.trim() || '') === (b.category?.trim() || ''));
 const plain = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
 
 export function TemplatesTab() {
@@ -169,10 +170,13 @@ export function TemplatesTab() {
   };
   const move = async (dir: -1 | 1) => {
     if (!saved) return;
+    // Moves within its own group (the list shows groups A-Z, templates in their order inside).
     const ids = list.map((x) => x.id);
+    const mates = list.filter((x) => sameGroup(x, saved)).map((x) => x.id);
+    const k = mates.indexOf(saved.id) + dir;
+    if (k < 0 || k >= mates.length) return;
     const i = ids.indexOf(saved.id);
-    const j = i + dir;
-    if (j < 0 || j >= ids.length) return;
+    const j = ids.indexOf(mates[k]);
     [ids[i], ids[j]] = [ids[j], ids[i]];
     queryClient.setQueryData<LetterTemplate[]>(['letter-templates'], ids.map((id) => list.find((x) => x.id === id)!));
     await api.put('/letter-templates/order', { ids });
@@ -217,7 +221,8 @@ export function TemplatesTab() {
   const [fieldQ, setFieldQ] = useState('');
   const forWord = (a: LetterTemplate['applies_to']) => (a === 'engineer' ? l('ltForEngineers') : a === 'bureau' ? l('ltForBureaus') : l('ltForAnyone'));
   const langWord = (x: LetterTemplate['language']) => (x === 'en' ? l('ltEnglish') : x === 'ar' ? l('ltArabic') : l('ltKurdish'));
-  const index = saved ? list.findIndex((x) => x.id === saved.id) : -1;
+  const mates = saved ? list.filter((x) => sameGroup(x, saved)) : [];
+  const index = saved ? mates.findIndex((x) => x.id === saved.id) : -1;
   const titleOnly = form?.layout === 'title';
   const ro = !mayEdit;
 
@@ -235,7 +240,7 @@ export function TemplatesTab() {
         <RibbonGroup label={l('tpGrArrange')}>
           <RibbonColumn>
             <RibbonSmall changes icon="promote" label={l('tpRbUp')} onClick={() => void move(-1)} disabled={!mayEdit || !saved || index <= 0} />
-            <RibbonSmall changes icon="demote" label={l('tpRbDown')} onClick={() => void move(1)} disabled={!mayEdit || !saved || index < 0 || index >= list.length - 1} />
+            <RibbonSmall changes icon="demote" label={l('tpRbDown')} onClick={() => void move(1)} disabled={!mayEdit || !saved || index < 0 || index >= mates.length - 1} />
           </RibbonColumn>
           <RibbonColumn>
             {saved?.active === false
