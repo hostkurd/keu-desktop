@@ -161,6 +161,7 @@ function StateChip({ y }: { y: FeeYear }) {
   const { t } = useI18n();
   if (y.state === 'paid') return <Chip tone="ok">{t('feePaid')}</Chip>;
   if (y.state === 'old') return <Chip tone="ok">{t('feeOld')}</Chip>;
+  if (y.state === 'exempt') return <Chip tone="mute" title={y.note ?? undefined}>{t('feeExempt')}</Chip>;
   if (y.state === 'unpaid') return <Chip tone="bad">{t('feeUnpaid')}</Chip>;
   if (y.state === 'part') return <Chip tone="warn">{t('feePart')}</Chip>;
   if (y.state === 'joined') return <Chip tone="ok" title={t('feeJoinedHint')}>{t('feeJoinYear')}</Chip>;
@@ -237,7 +238,7 @@ function EngineerFeesDialog({ who, onClose }: { who: Who; onClose: () => void })
           <DataTable fixed columns={columns} rows={d?.years ?? []} rowKey={(y) => y.year} label={t('feeTitle')} dim={(y) => y.state === 'not_member'} loading={!d && !data.error}
             onContextMenu={(y, x, yy) => menu.open({ x, y: yy, head: String(y.year), items: [
               { label: t('feePayUnpaid'), icon: 'money', disabled: !canPay || !['unpaid', 'upcoming', 'part'].includes(y.state), onSelect: () => payments.newPayment({ engineer: who, years: [y.year] }) },
-              { label: t('feeUnmark'), icon: 'undo', danger: true, disabled: y.state !== 'old' || !can('payments.void'), onSelect: () => void unmark(y.year) },
+              { label: t('feeUnmark'), icon: 'undo', danger: true, disabled: (y.state !== 'old' && y.state !== 'exempt') || !can('payments.void'), onSelect: () => void unmark(y.year) },
             ] })} />
         </div>
         <div className="card" style={{ width: 260, flexShrink: 0, padding: '12px 14px' }}>
