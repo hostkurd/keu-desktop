@@ -28,9 +28,11 @@ export type ImageFieldProps = {
   camera?: boolean;
   onPick: (picture: Blob) => void;
   onRemove?: () => void;
+  /** Buttons under the frame instead of beside it (narrow group boxes). */
+  stacked?: boolean;
 };
 
-export function ImageField({ label, url, aspect = 3 / 4, maxSide = 900, height = 168, hint, disabled, busy, camera = true, onPick, onRemove }: ImageFieldProps) {
+export function ImageField({ label, url, aspect = 3 / 4, maxSide = 900, height = 168, hint, disabled, busy, camera = true, onPick, onRemove, stacked }: ImageFieldProps) {
   const { t } = useI18n();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -49,7 +51,7 @@ export function ImageField({ label, url, aspect = 3 / 4, maxSide = 900, height =
   return (
     <div className="imgfield">
       {label && <span className="imgfield-label">{label}</span>}
-      <div className="row" style={{ gap: 14, alignItems: 'flex-start' }}>
+      <div className={stacked ? 'imgfield-stack' : 'row'} style={stacked ? undefined : { gap: 14, alignItems: 'flex-start' }}>
         <div
           className={`imgfield-frame ${over ? 'over' : ''} ${url ? 'has' : ''}`}
           style={{ width, height }}
@@ -58,17 +60,28 @@ export function ImageField({ label, url, aspect = 3 / 4, maxSide = 900, height =
           onDrop={(e) => { e.preventDefault(); setOver(false); if (!disabled) take(e.dataTransfer.files[0]); }}
         >
           {url ? <img src={url} alt="" /> : (
-            <span className="imgfield-empty"><Icon name="portrait" size={34} /><span>{over ? t('imgDrop') : t('imgNone')}</span></span>
+            <span className="imgfield-empty"><Icon name="image" size={34} /><span>{over ? t('imgDrop') : t('imgNone')}</span></span>
           )}
           {busy && <span className="imgfield-busy"><span className="spinner" style={{ width: 18, height: 18 }} /></span>}
         </div>
-        <div className="col" style={{ gap: 6, minWidth: 0 }}>
-          <Button size="sm" icon="upload" disabled={disabled || busy} onClick={() => input.current?.click()}>{t('imgFromPc')}</Button>
-          {camera && <Button size="sm" icon="camera" disabled={disabled || busy} onClick={() => setShooting(true)}>{t('imgCamera')}</Button>}
-          {url && onRemove && <Button size="sm" icon="trash" disabled={disabled || busy} onClick={onRemove}>{t('imgRemove')}</Button>}
-          {hint && <span className="muted small" style={{ maxWidth: 200 }}>{hint}</span>}
-          {!disabled && <span className="muted small">{t('imgDrop')}</span>}
-        </div>
+        {stacked ? (
+          <>
+            <div className="imgfield-btns">
+              <Button size="sm" icon="upload" disabled={disabled || busy} onClick={() => input.current?.click()}>{t('imgFromPc')}</Button>
+              {camera && <Button size="sm" icon="camera" disabled={disabled || busy} onClick={() => setShooting(true)} aria-label={t('imgCamera')} title={t('imgCamera')} />}
+              {url && onRemove && <Button size="sm" icon="trash" disabled={disabled || busy} onClick={onRemove} aria-label={t('imgRemove')} title={t('imgRemove')} />}
+            </div>
+            {hint && <span className="muted small imgfield-hint">{hint}</span>}
+          </>
+        ) : (
+          <div className="col" style={{ gap: 6, minWidth: 0 }}>
+            <Button size="sm" icon="upload" disabled={disabled || busy} onClick={() => input.current?.click()}>{t('imgFromPc')}</Button>
+            {camera && <Button size="sm" icon="camera" disabled={disabled || busy} onClick={() => setShooting(true)}>{t('imgCamera')}</Button>}
+            {url && onRemove && <Button size="sm" icon="trash" disabled={disabled || busy} onClick={onRemove}>{t('imgRemove')}</Button>}
+            {hint && <span className="muted small" style={{ maxWidth: 200 }}>{hint}</span>}
+            {!disabled && <span className="muted small">{t('imgDrop')}</span>}
+          </div>
+        )}
       </div>
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden onChange={(e) => { take(e.target.files?.[0]); e.target.value = ''; }} />
       {shooting && <CameraShot aspect={aspect} onClose={() => setShooting(false)} onShot={(b) => { setShooting(false); take(b); }} />}
