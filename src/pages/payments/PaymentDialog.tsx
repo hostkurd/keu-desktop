@@ -388,7 +388,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const typeName = type ? lookups.label('payment-types', type.id) : null;
   const amountNow = amountNumber(v.amount) || 0;
   const group = (title: string, icon: Parameters<typeof Icon>[0]['name'], content: ReactNode, extra?: ReactNode) => (
-    <section className="pf-group">
+    <section className="payf-group">
       <header><Icon name={icon} size={15} /><span className="grow">{title}</span>{extra}</header>
       <div className="form-grid cols-2">{content}</div>
     </section>
@@ -407,8 +407,8 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
         </>
       }
     >
-      <div className="pf">
-        <div className="pf-main">
+      <div className="payf">
+        <div className="payf-main">
           {group(t('payPayer'), v.payer === 'engineer' ? 'user' : 'building', <>
             <Field label={t('pfPayerKind')}>
               {() => (
@@ -460,9 +460,9 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
                       {can('engineers.edit') && v.engineer && <Button size="sm" icon="edit" onClick={() => openEngineer(v.engineer!.id, 'education')}>{t('feeEditEngineer')}</Button>}
                     </>)}
                     {fees.data && openYears.some((y) => y.rank_id && !y.fee) && box(<span className="c-red grow">{t('feeNoRankPrice')}</span>)}
-                    {canExempt && fees.data?.exempt_suggested && <div className="pf-note"><Icon name="info" size={15} /><span>{t('feeExemptRule').replace('{n}', String(fees.data.unpaid_years.length))}</span></div>}
+                    {canExempt && fees.data?.exempt_suggested && <div className="payf-note"><Icon name="info" size={15} /><span>{t('feeExemptRule').replace('{n}', String(fees.data.unpaid_years.length))}</span></div>}
                     {openYears.length > 0 && (
-                      <div className="pf-years-wrap"><table className="pf-years">
+                      <div className="payf-years-wrap"><table className="payf-years">
                         <thead>
                           <tr>
                             <th style={{ width: 54 }}>{t('pfPay')}</th>
@@ -526,7 +526,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
           </>)}
 
           {exemptOnly ? (
-            <div className="pf-note ok"><Icon name="check" size={15} /><span>{t('feeExemptOnly')}</span></div>
+            <div className="payf-note ok"><Icon name="check" size={15} /><span>{t('feeExemptOnly')}</span></div>
           ) : group(t('pfReceipt'), 'receipt', <>
             <TextField label={t('payReceiptNo')} required ltr value={v.receipt_no} error={errors.receipt_no} hint={t('payReceiptHint')} inputMode="numeric" maxLength={50}
               onValue={(x) => set('receipt_no', x)} />
@@ -555,18 +555,18 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
           </>)}
         </div>
 
-        <aside className="pf-side">
-          <div className="pf-side-title">{t('pfSummary')}</div>
-          <div className="pf-payer">
-            <span className="pf-avatar"><Icon name={v.payer === 'engineer' ? 'user' : 'building'} size={20} /></span>
+        <aside className="payf-side">
+          <div className="payf-side-title">{t('pfSummary')}</div>
+          <div className="payf-payer">
+            <span className="payf-avatar"><Icon name={v.payer === 'engineer' ? 'user' : 'building'} size={20} /></span>
             {payerName ? (
               <span className="col" style={{ minWidth: 0 }}>
-                <b className="pf-name">{payerName}</b>
+                <b className="payf-name">{payerName}</b>
                 <span className="muted small"><bdi>{v.payer === 'engineer' ? `KEU ${payerNo}` : `${t('bureau')} ${payerNo}`}</bdi></span>
               </span>
             ) : <span className="muted">{t('pfNoPayer')}</span>}
           </div>
-          <dl className="pf-lines">
+          <dl className="payf-lines">
             <dt>{t('payType')}</dt><dd>{typeName ?? '—'}</dd>
             {isYearly && <><dt>{t('feeYearsLabel')}</dt><dd className="ltr">{v.years.length ? v.years.join(', ') : '—'}</dd></>}
             {isYearly && exempt.length > 0 && <><dt>{t('feeExemptTick')}</dt><dd className="c-amber ltr">{exempt.join(', ')}</dd></>}
@@ -584,7 +584,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
             {!exemptOnly && <><dt>{t('paidOn')}</dt><dd className="ltr">{v.paid_on}</dd></>}
           </dl>
           <div className="grow" />
-          <div className="pf-total">
+          <div className="payf-total">
             <span>{exemptOnly ? t('feeExemptTick') : t('pfTotal')}</span>
             <b className="ltr">{exemptOnly ? t('feeExemptYears').replace('{n}', String(exempt.length)) : amountNow > 0 ? money(amountNow, v.currency) : `0 ${v.currency}`}</b>
             {isYearly && partPay && amountNow > 0 && amountNow < yearsTotal && <span className="small">{t('feeLeft')}: <span className="ltr">{money(String(yearsTotal - amountNow), 'IQD')}</span></span>}

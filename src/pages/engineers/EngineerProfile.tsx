@@ -13,7 +13,7 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { FileManagerDialog } from '../documents/FileManager';
 import { useDocs as useOwnerDocs } from '../documents/docs';
 import { useFees } from '../fees/EngineerFees';
-import { useEngineerFees } from '../fees/feesApi';
+import { useEngineerFees, type EngineerFeesData, type FeeYear } from '../fees/feesApi';
 import { useLetterDialog } from '../letters/LetterDialog';
 import { statusChip } from '../letters/LetterDialog';
 import type { LetterRow } from '../letters/letters';
@@ -171,17 +171,11 @@ export function EngineerProfilePage() {
           </Box>
 
           {can('payments.engineers.view') && (
-            <Box icon="calendar" title={p('pfFees')} wide action={<button type="button" className="linkbtn" onClick={() => fees.engineer({ id, ref })}>{p('pfSeeAll')}</button>}>
-              {!feeData ? <Spinner size={14} /> : (
-                <div className="pf-years">
-                  {feeData.years.slice(-12).map((y) => (
-                    <span key={y.year} className={`pf-year ${y.state}`} title={y.payment?.receipt_no ?? y.old_receipt_no ?? ''}>
-                      <b className="ltr">{y.year}</b>
-                      <span>{y.state === 'paid' || y.state === 'old' || y.state === 'exempt' || y.state === 'unrecorded' ? <Icon name="check" size={13} /> : y.state === 'part' ? money(y.left ?? '0') : y.state === 'unpaid' ? (y.fee ? money(y.fee) : '!') : '·'}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
+            <Box icon="calendar" title={p('pfFees')} wide action={<span className="row" style={{ gap: 14 }}>
+              {can('payments.engineers.create') && feeData && feeData.unpaid_years.length > 0 && <button type="button" className="linkbtn" onClick={() => payments.newPayment({ engineer: { id, ref }, years: feeData.unpaid_years })}>{p('pfyPayUnpaid')}</button>}
+              <button type="button" className="linkbtn" onClick={() => fees.engineer({ id, ref })}>{p('pfSeeAll')}</button>
+            </span>}>
+              {!feeData ? <Spinner size={14} /> : <YearlyFees data={feeData} />}
             </Box>
           )}
 
@@ -246,5 +240,53 @@ export function EngineerProfilePage() {
       </div>
       {files && <FileManagerDialog owner={{ owner: 'engineer', id, name: e.full_name, no: e.keu_id }} onClose={() => setFiles(false)} />}
     </>
+  );
+}
+
+/* ---- Yearly fees: summary numbers + one tile per year ---------------------- */
+
+const COVERED = ['paid', 'old', 'exempt', 'unrecorded', 'joined'];
+
+function YearlyFees({ data }: { data: EngineerFeesData }) {
+  const { t, number } = useI18n();
+  const p = useProfileText();
+  const money = useMoney();
+  const years = [...data.years].sort((a, b) => a.year - b.year);
+  const count = (...states: string[]) => years.filter((y) => states.includes(y.state)).length;
+  const label: Record<string, string> = {
+    paid: t('feePaid'), old: t('feeOld'), exempt: t('feeExempt'), unrecorded: t('feeUnrecorded'), unpaid: t('feeUnpaid'),
+    part: t('feePart'), joined: t('feeJoinYear'), upcoming: t('feeUpcoming'), not_member: t('feeNotMember'),
+  };
+  const icon: Record<string, IconName> = { paid: 'check', old: 'check', unrecorded: 'check', joined: 'check', exempt: 'shield', unpaid: 'alert', part: 'clock', upcoming: 'calendar', not_member: 'x' };
+  const detail = (y: FeeYear) => {
+    if (y.state === 'paid' && y.payment) return <>{t('payColReceipt')} <bdi className="ltr">{y.payment.receipt_no ?? '—'}</bdi></>;
+    if (y.state === 'old' && y.old_receipt_no) return <>{t('payColReceipt')} <bdi className="ltr">{y.old_receipt_no}</bdi></>;
+    if (y.state === 'unpaid' || y.state === 'upcoming') return y.fee ? <bdi className="ltr">{money(y.fee, 'IQD')}</bdi> : t('feeNoPrice');
+    if (y.state === 'part') return <>{t('feeLeft')} <bdi className="ltr">{money(y.left ?? '0', 'IQD')}</bdi></>;
+    if (y.state === 'exempt') return y.note ?? '';
+    return '\u00a0';
+  };
+  const owed = Number(data.owed);
+  const stat = (title: string, value: ReactNode, tone: string, sub?: ReactNode) => (
+    <div className={`fy-stat ${tone}`}><span>{title}</span><b>{value}</b>{sub && <small>{sub}</small>}</div>
+  );
+  return (
+    <div className="fy">
+      <div className="fy-stats">
+        {stat(p('pfyCovered'), number(count(...COVERED)), 'ok', p('pfyCoveredSub'))}
+        {stat(t('feeUnpaidYears'), number(data.unpaid_years.length), data.unpaid_years.length ? 'bad' : 'ok', data.unpaid_years.length ? <bdi className="ltr">{data.unpaid_years.join(', ')}</bdi> : t('feeAllPaid'))}
+        {stat(t('feeOwed'), <bdi className="ltr">{money(data.owed, 'IQD')}</bdi>, owed > 0 ? 'bad' : 'ok', <>{t('feeCountedFrom')} <bdi className="ltr">{data.start_year}</bdi></>)}
+        {stat(t('feeExempt'), number(count('exempt')), count('exempt') ? 'warn' : 'mute')}
+      </div>
+      <div className="fy-grid">
+        {years.map((y) => (
+          <div key={y.year} className={`fy-year ${y.state}`} title={y.note ?? undefined}>
+            <div className="fy-top"><b className="ltr">{y.year}</b><Icon name={icon[y.state] ?? 'x'} size={14} /></div>
+            <span className="fy-state">{label[y.state] ?? y.state}</span>
+            <span className="fy-detail">{detail(y)}</span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
