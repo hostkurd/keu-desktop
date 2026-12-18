@@ -79,7 +79,7 @@ export function EngineerProfilePage() {
   const age = e.birthdate ? new Date().getFullYear() - Number(e.birthdate.slice(0, 4)) : null;
   const current = bureaus?.memberships.filter((m) => m.current) ?? [];
   const past = bureaus?.memberships.filter((m) => !m.current) ?? [];
-  const paidYears = feeData?.years.filter((y) => y.state === 'paid' || y.state === 'old' || y.state === 'exempt').map((y) => y.year) ?? [];
+  const paidYears = feeData?.years.filter((y) => y.state === 'paid' || y.state === 'old' || y.state === 'exempt' || y.state === 'unrecorded').map((y) => y.year) ?? [];
   const lastPaid = paidYears.length ? Math.max(...paidYears) : null;
 
   return (
@@ -177,7 +177,7 @@ export function EngineerProfilePage() {
                   {feeData.years.slice(-12).map((y) => (
                     <span key={y.year} className={`pf-year ${y.state}`} title={y.payment?.receipt_no ?? y.old_receipt_no ?? ''}>
                       <b className="ltr">{y.year}</b>
-                      <span>{y.state === 'paid' || y.state === 'old' || y.state === 'exempt' ? <Icon name="check" size={13} /> : y.state === 'part' ? money(y.left ?? '0') : y.state === 'unpaid' ? (y.fee ? money(y.fee) : '!') : '·'}</span>
+                      <span>{y.state === 'paid' || y.state === 'old' || y.state === 'exempt' || y.state === 'unrecorded' ? <Icon name="check" size={13} /> : y.state === 'part' ? money(y.left ?? '0') : y.state === 'unpaid' ? (y.fee ? money(y.fee) : '!') : '·'}</span>
                     </span>
                   ))}
                 </div>
