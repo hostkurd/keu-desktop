@@ -75,7 +75,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({ ...settings, update, reset }), [settings, update, reset]);
   // Text size: zoom the whole window (WebView2 / Chromium), so every screen scales the same.
   useEffect(() => {
-    (document.documentElement.style as CSSStyleDeclaration & { zoom: string }).zoom = settings.textSize === 100 ? '' : `${settings.textSize}%`;
+    const root = document.documentElement.style as CSSStyleDeclaration & { zoom: string };
+    root.zoom = settings.textSize === 100 ? '' : `${settings.textSize}%`;
+    // Viewport units (100vw, 100vh) are not shrunk by zoom: a window-sized box
+    // came out 25% too big at 125% and its far side was cut off. CSS divides by this.
+    if (settings.textSize === 100) root.removeProperty('--zoom'); else root.setProperty('--zoom', String(settings.textSize / 100));
   }, [settings.textSize]);
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }

@@ -117,9 +117,11 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
     if (!el) { setMode('inline'); return; }
     const r = el.getBoundingClientRect();
     const text = [el.querySelector('.dialog-title')?.textContent, el.querySelector('.dialog-subtitle')?.textContent].filter(Boolean).join(' — ');
-    const w = large ? Math.min(1480, host.win.innerWidth - 24) : r.width;
+    // Never bigger than the screen (a large text size makes a 1240 px form 1550 px wide).
+    const scr = host.win.screen;
+    const w = Math.min(large ? Math.min(1480, host.win.innerWidth - 24) : r.width, (scr?.availWidth || 9999) - 32);
     // Measured without the dialog's own header: the window has a Windows title bar.
-    const h = large ? host.win.innerHeight - 24 : r.height;
+    const h = Math.min(large ? host.win.innerHeight - 24 : r.height, (scr?.availHeight || 9999) - 48);
     const j: { dead: boolean; w: DialogWindow | null; timer?: number } = { dead: false, w: null };
     job.current = j;
     void openDialogWindow({ owner: { label: host.label, win: host.win }, modal: !modeless, resizable: !!(large || height || modeless), title: text || 'KEU', width: w, height: h }, () => closeRef.current())

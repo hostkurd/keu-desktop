@@ -34,7 +34,7 @@ export function App() {
   const { user, checking } = useAuth();
   useWindowMode(checking ? null : user ? 'app' : 'login');
   if (checking) {
-    return <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Spinner size={28} /></div>;
+    return <div style={{ height: 'calc(100vh / var(--zoom, 1))', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Spinner size={28} /></div>;
   }
   if (!user) return <LoginPage />;
   // A hash router: the installed app serves files, not routes.
