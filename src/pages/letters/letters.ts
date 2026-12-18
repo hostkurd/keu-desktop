@@ -91,6 +91,10 @@ export type LetterTemplate = {
   id: number;
   name: string;
   name_en: string | null;
+  /** A group name such as "Support letters" (null = no group). */
+  category?: string | null;
+  /** When to use it (shown when a template is picked for a new letter). */
+  description?: string | null;
   applies_to: LetterOwner | 'any';
   language: LetterLang;
   subject: string;
@@ -102,6 +106,11 @@ export type LetterTemplate = {
   fee: string | null;
   active: boolean;
   used: number;
+  sort_order?: number;
+  /** Drafts written from it, the date of the last issued letter, the last change. */
+  drafts?: number;
+  last_used?: string | null;
+  updated_at?: string | null;
 };
 
 export type Recipient = { id: number; name: string; name_en: string | null; address: string | null; active: boolean; used: number };

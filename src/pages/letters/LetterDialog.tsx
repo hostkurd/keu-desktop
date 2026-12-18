@@ -90,7 +90,7 @@ function useNames(lang: LetterLang) {
   };
 }
 
-function useFieldValues(owner: LetterOwner, engineerId: number | null, bureauId: number | null, lang: LetterLang, letter: { recipient: string; date: string; valid_until: string }) {
+export function useFieldValues(owner: LetterOwner, engineerId: number | null, bureauId: number | null, lang: LetterLang, letter: { recipient: string; date: string; valid_until: string }) {
   const names = useNames(lang);
   const eng = useQuery({ queryKey: ['engineer', engineerId], enabled: owner === 'engineer' && !!engineerId, queryFn: () => api.get<Single<Engineer>>(`/engineers/${engineerId}`).then((r) => r.data) });
   const bur = useQuery({ queryKey: ['bureau', bureauId], enabled: owner === 'bureau' && !!bureauId, queryFn: () => api.get<Single<Bureau>>(`/bureaus/${bureauId}`).then((r) => r.data) });
@@ -417,6 +417,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
             summary={f.subject || f.recipient || <span className="c-red">{l('ltNotChosen')}</span>}>
             <SelectField label={l('ltTemplate')} value={f.template_id} onValue={chooseTemplate} placeholder={l('ltNoTemplate')}
               options={ownerTemplates.map((x) => ({ value: String(x.id), label: uiLang === 'en' ? x.name_en || x.name : x.name }))} />
+            {template?.description && <div className="lt-tpl-note"><Icon name="info" size={14} /><span>{template.description}</span></div>}
             <div className="field">
               <label>{l('ltLayout')}</label>
               <Segmented value={f.layout} onValue={(v) => set({ layout: v })} options={[{ value: 'letter', label: l('ltLayoutLetter') }, { value: 'title', label: l('ltLayoutTitle') }]} />
