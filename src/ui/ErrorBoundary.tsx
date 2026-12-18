@@ -22,7 +22,7 @@ export class ErrorBoundary extends Component<Props, State> {
     const { error } = this.state;
     if (!error) return this.props.children;
     return (
-      <div className="crash" role="alert" style={this.props.compact ? undefined : { height: '100vh' }}>
+      <div className="crash" role="alert" style={this.props.compact ? undefined : { height: 'calc(100vh / var(--zoom, 1))' }}>
         <div className="crash-box">
           <b>{this.props.title}</b>
           <span className="muted">{this.props.text}</span>
