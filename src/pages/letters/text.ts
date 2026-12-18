@@ -301,6 +301,11 @@ const WORDS = {
   ltMissingTitle: ['ناو و پلە پێکەوە پێویستن', 'Name and title are both needed'],
   ltRules: ['ڕێساکان', 'Rules'],
   ltPrintingCard: ['چاپکردن', 'Printing'],
+  ltLayout: ['شێوەی نووسراو', 'Layout'],
+  ltLayoutLetter: ['بۆ و بابەت', 'To and subject'],
+  ltLayoutTitle: ['تەنها ناونیشان', 'Title only'],
+  ltTitle: ['ناونیشان', 'Title'],
+  ltTitlePh: ['بۆ نموونە: فەرمانی کارگێری', 'e.g. Administrative order'],
 } as const;
 
 export type LtKey = keyof typeof WORDS;

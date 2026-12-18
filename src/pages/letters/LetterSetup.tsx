@@ -35,7 +35,7 @@ const SAMPLE: Record<string, string> = {
   'letter.recipient': 'بەڕێوەبەرایەتی گشتیی شارەوانییەکانی سلێمانی', 'letter.date': '2026/12/16', 'letter.valid_until': '2027/03/16',
 };
 
-const BLANK: LetterTemplate = { id: 0, name: '', name_en: null, applies_to: 'engineer', language: 'ku', subject: '', body: '<p></p>', recipient_id: null, valid_days: null, fee: null, active: true, used: 0 };
+const BLANK: LetterTemplate = { id: 0, name: '', name_en: null, applies_to: 'engineer', language: 'ku', subject: '', layout: 'letter', body: '<p></p>', recipient_id: null, valid_days: null, fee: null, active: true, used: 0 };
 
 export function TemplatesPage() {
   const l = useLetterText();
@@ -75,7 +75,7 @@ export function TemplatesPage() {
     save: async () => {
       const f = latest.current.form!;
       const payload = {
-        name: f.name, name_en: f.name_en || null, applies_to: f.applies_to, language: f.language, subject: f.subject,
+        name: f.name, name_en: f.name_en || null, applies_to: f.applies_to, language: f.language, subject: f.subject, layout: f.layout ?? 'letter',
         body: chipsToMarkers(latest.current.body), recipient_id: f.recipient_id, valid_days: f.valid_days,
         fee: f.fee && Number(f.fee) > 0 ? Number(f.fee) : null, active: f.active,
       };
@@ -117,14 +117,17 @@ export function TemplatesPage() {
           <div className="grid-3">
             <TextField label={l('ltTemplateName')} value={form.name} onValue={(v) => set({ name: v })} />
             <TextField label={`${l('ltTemplateName')} (English)`} ltr value={form.name_en ?? ''} onValue={(v) => set({ name_en: v })} />
-            <TextField label={l('ltSubject')} value={form.subject} onValue={(v) => set({ subject: v })} />
+            <TextField label={form.layout === 'title' ? l('ltTitle') : l('ltSubject')} value={form.subject} onValue={(v) => set({ subject: v })} placeholder={form.layout === 'title' ? l('ltTitlePh') : undefined} />
           </div>
           <div className="lt-tpl-row2">
+            <div className="field"><label>{l('ltLayout')}</label>
+              <Segmented value={form.layout ?? 'letter'} onValue={(v) => set({ layout: v, ...(v === 'title' ? { recipient_id: null } : {}) })} options={[{ value: 'letter', label: l('ltLayoutLetter') }, { value: 'title', label: l('ltLayoutTitle') }]} />
+            </div>
             <div className="field"><label>{l('ltAppliesTo')}</label>
               <Segmented value={form.applies_to} onValue={(v) => set({ applies_to: v })} options={[{ value: 'engineer', label: l('ltForEngineers') }, { value: 'bureau', label: l('ltForBureaus') }, { value: 'any', label: l('ltForAnyone') }]} />
             </div>
             <SelectField label={l('ltLanguage')} value={form.language} onValue={(v) => set({ language: v as LetterTemplate['language'] })} options={[{ value: 'ku', label: l('ltKurdish') }, { value: 'en', label: l('ltEnglish') }, { value: 'ar', label: l('ltArabic') }]} />
-            <SelectField label={l('ltDefaultRecipient')} value={form.recipient_id ? String(form.recipient_id) : ''} placeholder="—" onValue={(v) => set({ recipient_id: v ? Number(v) : null })} options={[{ value: '', label: '—' }, ...recipients.map((r) => ({ value: String(r.id), label: r.name }))]} />
+            {form.layout !== 'title' && <SelectField label={l('ltDefaultRecipient')} value={form.recipient_id ? String(form.recipient_id) : ''} placeholder="—" onValue={(v) => set({ recipient_id: v ? Number(v) : null })} options={[{ value: '', label: '—' }, ...recipients.map((r) => ({ value: String(r.id), label: r.name }))]} />}
             <TextField label={l('ltValidDays')} ltr value={form.valid_days ? String(form.valid_days) : ''} onValue={(v) => set({ valid_days: Number(v.replace(/\D/g, '')) || null })} />
             <TextField label={`${l('ltFee')} (IQD)`} ltr value={form.fee ? String(Number(form.fee)) : ''} onValue={(v) => set({ fee: v.replace(/[^\d]/g, '') || null })} placeholder={l('ltNoFee')} />
           </div>
@@ -153,7 +156,7 @@ export function TemplatesPage() {
             {showPreview && (
               <div className="lt-preview" style={{ width: 360 }}>
                 <div className="lt-preview-scroll"><LetterSheet scale={0.42} data={{
-                  number: '2026/0154', date: new Date().toISOString().slice(0, 10), recipient: SAMPLE['letter.recipient'], subject: form.subject,
+                  number: '2026/0154', date: new Date().toISOString().slice(0, 10), recipient: SAMPLE['letter.recipient'], subject: form.subject, layout: form.layout,
                   body: fillTemplate(chipsToMarkers(body), SAMPLE, chipLang), copies_to: [], signer: signers.find((s) => s.is_default) ?? null,
                   language: form.language, status: 'issued', verify_code: 'K7Q4-M2XP', verify_url: null, valid_until: null, images: true,
                 }} /></div>

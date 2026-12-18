@@ -6,6 +6,8 @@ import type { BureauRef, EngineerRef } from '../../lib/types';
 
 export type LetterStatus = 'draft' | 'issued' | 'delivered' | 'cancelled';
 export type LetterOwner = 'engineer' | 'bureau' | 'other';
+/** Khalat 2026-12-18: some letters (an administrative order) have only a title. */
+export type LetterLayout = 'letter' | 'title';
 export type LetterLang = 'ku' | 'en' | 'ar';
 
 /** A row of the outgoing letters register. */
@@ -30,6 +32,8 @@ export type LetterRow = {
   recipient_id: number | null;
   recipient: string;
   subject: string;
+  /** letter = To + Subject lines; title = one centred title (in subject), no To line. */
+  layout?: LetterLayout;
   language: LetterLang;
   /** The letter's date (issue date; the draft's date until then). */
   date: string;
@@ -90,6 +94,7 @@ export type LetterTemplate = {
   applies_to: LetterOwner | 'any';
   language: LetterLang;
   subject: string;
+  layout?: LetterLayout;
   /** HTML with {{field}} markers. */
   body: string;
   recipient_id: number | null;

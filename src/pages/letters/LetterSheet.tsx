@@ -1,6 +1,6 @@
 import qrcode from 'qrcode-generator';
 import { useMemo } from 'react';
-import { useNumbering, type LetterHead, type NumberingSettings, type LetterLang, type LetterStatus, type Signer } from './letters';
+import { useNumbering, type LetterHead, type LetterLayout, type NumberingSettings, type LetterLang, type LetterStatus, type Signer } from './letters';
 import { letterWord } from './text';
 import { footerLines, REPORT_SETTINGS_DEFAULT, useReportSettings } from '../../lib/reportSettings';
 
@@ -9,6 +9,8 @@ export type SheetData = {
   date: string;
   recipient: string;
   subject: string;
+  /** title: one centred title instead of the To and Subject lines. */
+  layout?: LetterLayout;
   /** Filled HTML. */
   body: string;
   copies_to: string[];
@@ -102,14 +104,24 @@ export function LetterSheet({ data, scale = 1, paper: override }: {
           {showQr && !draft && data.verify_code && <Qr text={verify} size={64} />}
         </div>
 
-        <div className="lt-to"><span className="muted">{w('ltTo')} /</span> <b>{data.recipient || '…'}</b></div>
-        {ref && <div className="lt-ref">{ref}</div>}
-        <div className="lt-subject">{w('ltSubj')} / <u>{data.subject || '…'}</u></div>
+        {data.layout === 'title' ? (
+          <>
+            <div className="lt-title">{data.subject || '…'}</div>
+            {ref && <div className="lt-ref">{ref}</div>}
+          </>
+        ) : (
+          <>
+            <div className="lt-to"><span className="muted">{w('ltTo')} /</span> <b>{data.recipient || '…'}</b></div>
+            {ref && <div className="lt-ref">{ref}</div>}
+            <div className="lt-subject">{w('ltSubj')} / <u>{data.subject || '…'}</u></div>
+          </>
+        )}
 
         <div className="lt-body" dangerouslySetInnerHTML={{ __html: data.body }} />
-        <div className="lt-regards">{w('ltRegards')}</div>
+        {/* An administrative order ends without "With regards". */}
+        {data.layout !== 'title' && <div className="lt-regards">{w('ltRegards')}</div>}
 
-        <div className="lt-sign">
+        <div className={`lt-sign ${data.copies_to.length ? '' : 'roomy'}`}>
           <div className={`lt-sign-img ${draft || !data.signer ? 'empty' : ''}`}>
             {images && data.signer?.stamp_url && <img className="lt-stamp" src={data.signer.stamp_url} alt="" />}
             {images && data.signer?.signature_url && <img className="lt-signature" src={data.signer.signature_url} alt="" />}
