@@ -162,6 +162,7 @@ function StateChip({ y }: { y: FeeYear }) {
   if (y.state === 'paid') return <Chip tone="ok">{t('feePaid')}</Chip>;
   if (y.state === 'old') return <Chip tone="ok">{t('feeOld')}</Chip>;
   if (y.state === 'exempt') return <Chip tone="mute" title={y.note ?? undefined}>{t('feeExempt')}</Chip>;
+  if (y.state === 'unrecorded') return <Chip tone="mute" title={t('feeUnrecordedHint')}>{t('feeUnrecorded')}</Chip>;
   if (y.state === 'unpaid') return <Chip tone="bad">{t('feeUnpaid')}</Chip>;
   if (y.state === 'part') return <Chip tone="warn">{t('feePart')}</Chip>;
   if (y.state === 'joined') return <Chip tone="ok" title={t('feeJoinedHint')}>{t('feeJoinYear')}</Chip>;

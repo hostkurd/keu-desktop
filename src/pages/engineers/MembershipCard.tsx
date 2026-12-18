@@ -129,7 +129,7 @@ function useCards(ids: number[], validOverride: number | null): { cards: CardDat
     const e = q.data;
     if (!e) return;
     const f = fees[i].data;
-    const paid = f?.years.filter((y) => y.state === 'paid' || y.state === 'old' || y.state === 'exempt').map((y) => y.year) ?? [];
+    const paid = f?.years.filter((y) => y.state === 'paid' || y.state === 'old' || y.state === 'exempt' || y.state === 'unrecorded').map((y) => y.year) ?? [];
     if ((f?.unpaid_years.length ?? 0) > 0) owes++;
     cards.push({
       id: e.id, keu_id: e.keu_id, name: e.full_name, name_en: e.name_en ?? null,

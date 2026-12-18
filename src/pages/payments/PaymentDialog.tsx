@@ -124,6 +124,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const queryClient = useQueryClient();
   const canEngineer = can('payments.engineers.create');
   const canBureau = can('payments.bureaus.create');
+  const canExempt = can('payments.engineers.exempt');
 
   const [v, setV] = useState<Values>(() => ({
     payer: preset.engineer ? 'engineer' : preset.bureau || !canEngineer ? 'bureau' : 'engineer',
@@ -152,6 +153,10 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const openYears = (fees.data?.years ?? []).filter((y) => y.state === 'unpaid' || y.state === 'upcoming' || y.state === 'part')
     .map((y) => (y.state === 'part' ? { ...y, fee: y.left ?? y.fee } : y)).sort((a, b) => a.year - b.year);
   const [partPay, setPartPay] = useState(false);
+  /** Years saved as exempt (not a payment), with the reason. */
+  const [exempt, setExempt] = useState<number[]>([]);
+  const [reason, setReason] = useState('');
+  const exemptOnly = isYearly && exempt.length > 0 && v.years.length === 0;
   const yearsTotal = v.years.reduce((total, y) => total + Number(openYears.find((o) => o.year === y)?.fee ?? 0), 0);
   /** The yearly renewal (the old type 1): always for a subscription year, opened with the payment when missing. */
   const isRenewal = v.payer === 'bureau' && (type?.system_key === 'bureau_renewal' || type?.legacy_id === 1);
@@ -191,25 +196,41 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
 
   // Yearly fee: the amount is the sum of the chosen years' fees, in IQD. Years
   // that are no longer open (paid meanwhile) drop out; with none chosen, start
-  // on every unpaid year.
+  // on every unpaid year. An engineer who matches the exemption rule starts with
+  // the unpaid years ticked Exempt instead (staff may untick them).
   const feesReady = fees.data;
   useEffect(() => {
     if (!isYearly || !feesReady) return;
+    const suggest = canExempt && !!feesReady.exempt_suggested;
+    const exempted = suggest ? feesReady.unpaid_years : [];
+    setExempt(exempted);
+    if (suggest) setReason(t('feeExemptReasonDefault').replace('{n}', String(feesReady.unpaid_years.length)));
     setV((old) => {
       const open = new Map(openYears.map((y) => [y.year, y]));
-      const payable = (y: number) => !!open.get(y)?.fee;
+      const payable = (y: number) => !!open.get(y)?.fee && !exempted.includes(y);
       let years = old.years.filter(payable);
-      if (years.length === 0) years = feesReady.unpaid_years.filter(payable);
+      if (years.length === 0 && !suggest) years = feesReady.unpaid_years.filter(payable);
       const sum = years.reduce((total, y) => total + Number(open.get(y)?.fee ?? 0), 0);
       return { ...old, years, currency: 'IQD', amount: sum > 0 ? plain(sum) : '' };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isYearly, feesReady]);
-  const toggleYear = (year: number) => setV((old) => {
-    const years = old.years.includes(year) ? old.years.filter((y) => y !== year) : [...old.years, year].sort();
+  const pickYears = (years: number[]) => setV((old) => {
     const sum = years.reduce((total, y) => total + Number(openYears.find((o) => o.year === y)?.fee ?? 0), 0);
     return { ...old, years, amount: partPay && old.amount ? old.amount : sum > 0 ? plain(sum) : '' };
   });
+  const toggleYear = (year: number) => {
+    if (v.years.includes(year)) return pickYears(v.years.filter((y) => y !== year));
+    setExempt((ex) => ex.filter((y) => y !== year));
+    pickYears([...v.years, year].sort());
+  };
+  // A year is either paid or exempt: ticking Exempt takes it off the payment.
+  const toggleExempt = (year: number) => {
+    if (exempt.includes(year)) return setExempt(exempt.filter((y) => y !== year));
+    setExempt([...exempt, year].sort());
+    if (v.years.includes(year)) pickYears(v.years.filter((y) => y !== year));
+    setErrors((e) => ({ ...e, years: '' }));
+  };
 
   // Opened for a renewal year: start on the renewal type.
   const renewalType = types.find((e) => e.is_active && e.applies_to === 'bureau' && (e.system_key === 'bureau_renewal' || e.legacy_id === 1));
@@ -279,11 +300,14 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     if (v.payer === 'bureau' && !v.bureau) e.bureau = t('payRequired');
     if (!v.type_id) e.type_id = t('payRequired');
     if (isProject && !v.project_id) e.project_id = t('payRequired');
-    if (isYearly && v.years.length === 0) e.years = t('feeChooseYears');
-    if (opensYear && !(amountNumber(v.year_amount) > 0)) e.year_amount = t('payRequired');
-    if (!(amountNumber(v.amount) > 0)) e.amount = t('payRequired');
-    if (v.receipt_no.trim() === '') e.receipt_no = t('payRequired');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(v.paid_on)) e.paid_on = 'YYYY-MM-DD';
+    if (isYearly && v.years.length === 0 && exempt.length === 0) e.years = t('feeChooseYears');
+    if (isYearly && exempt.length > 0 && reason.trim() === '') e.reason = t('payRequired');
+    if (!exemptOnly) {
+      if (opensYear && !(amountNumber(v.year_amount) > 0)) e.year_amount = t('payRequired');
+      if (!(amountNumber(v.amount) > 0)) e.amount = t('payRequired');
+      if (v.receipt_no.trim() === '') e.receipt_no = t('payRequired');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v.paid_on)) e.paid_on = 'YYYY-MM-DD';
+    }
     if (Object.values(e).some(Boolean)) return setErrors(e);
 
     const body = {
@@ -305,6 +329,17 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     };
     setBusy(true);
     try {
+      // Exempt years first (saved as exemptions, not money); then the payment, if any.
+      if (isYearly && exempt.length > 0) {
+        await api.post(`/engineers/${v.engineer!.id}/fees/exempt`, { years: exempt, reason: reason.trim() });
+        setExempt([]);
+        if (exemptOnly) {
+          toast(t('feeExemptSaved'));
+          void queryClient.invalidateQueries();
+          onClose();
+          return;
+        }
+      }
       const saved = await api.post<Single<Payment>>('/payments', body, { 'Idempotency-Key': idempotency.current });
       localStorage.setItem(PRINT_KEY, printAfter ? '1' : '0');
       toast(`${t('paySavedReceipt')} ${saved.data.receipt_no ?? ''}`);
@@ -315,7 +350,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
         const map: Record<string, string> = {};
         for (const key of Object.keys(err.errors)) {
           const message = err.field(key) ?? '';
-          const field = key.startsWith('years') ? 'years' : key === 'engineer_id' ? (v.payer === 'engineer' ? 'engineer' : 'bureau') : key === 'bureau_id' ? 'bureau' : key === 'subscription_id' ? 'for_year' : key;
+          const field = key.startsWith('years') || key === 'reason' ? 'years' : key === 'engineer_id' ? (v.payer === 'engineer' ? 'engineer' : 'bureau') : key === 'bureau_id' ? 'bureau' : key === 'subscription_id' ? 'for_year' : key;
           map[field] = key === 'receipt_no' && /already used/i.test(message) ? t('payDuplicate') : message;
         }
         setErrors(map);
@@ -353,10 +388,10 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
       onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void save(); } }}
       footer={
         <>
-          <Checkbox label={t('payPrintAfter')} checked={printAfter} onValue={setPrintAfter} />
+          {!exemptOnly && <Checkbox label={t('payPrintAfter')} checked={printAfter} onValue={setPrintAfter} />}
           <span className="grow" />
           <Button onClick={onClose}>{t('cancel')}</Button>
-          <Button variant="primary" icon="save" busy={busy} shortcut="Ctrl+Enter" onClick={() => void save()}>{t('save')}</Button>
+          <Button variant="primary" icon="save" busy={busy} shortcut="Ctrl+Enter" onClick={() => void save()}>{exemptOnly ? t('feeSaveExempt') : t('save')}</Button>
         </>
       }
     >
@@ -409,24 +444,41 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
                   {can('engineers.edit') && v.engineer && <Button size="sm" icon="edit" onClick={() => openEngineer(v.engineer!.id, 'education')}>{t('feeEditEngineer')}</Button>}
                 </>)}
                 {fees.data && openYears.some((y) => y.rank_id && !y.fee) && box(<span className="c-red grow">{t('feeNoRankPrice')}</span>)}
+                {canExempt && fees.data?.exempt_suggested && box(<>
+                  <Icon name="info" size={15} className="c-amber" />
+                  <span className="grow">{t('feeExemptRule').replace('{n}', String(fees.data.unpaid_years.length))}</span>
+                </>)}
                 {openYears.map((y) => {
                   const on = v.years.includes(y.year);
+                  const ex = exempt.includes(y.year);
                   return (
-                    <label key={y.year} className="check" style={{ justifyContent: 'space-between', padding: '7px 10px', border: '1px solid var(--line-2)', borderRadius: 8, background: on ? 'var(--soft)' : undefined }}>
-                      <span className="row" style={{ gap: 8 }}>
+                    <div key={y.year} className="row" style={{ justifyContent: 'space-between', gap: 8, padding: '7px 10px', border: '1px solid var(--line-2)', borderRadius: 8, background: on ? 'var(--soft)' : ex ? 'var(--warn-bg)' : undefined }}>
+                      <label className="check row grow" style={{ gap: 8 }}>
                         <input type="checkbox" checked={on} disabled={!y.fee} onChange={() => toggleYear(y.year)} />
                         <b className="ltr">{y.year}</b>
                         <span className="muted small">{y.rank_id ? lookups.label('engineer-ranks', y.rank_id) : '—'}{y.state === 'upcoming' ? ` · ${t('feeInAdvance')}` : ''}</span>
                         {y.state === 'part' && <span className="chip warn">{t('feeInPart').replace('{left}', money(y.left ?? '0', 'IQD'))}</span>}
-                      </span>
-                      <b className="ltr">{y.fee ? money(y.fee, 'IQD') : t('feeNoPrice')}</b>
-                    </label>
+                      </label>
+                      {canExempt && y.state === 'unpaid' && (
+                        <label className="check small" style={{ gap: 6 }}>
+                          <input type="checkbox" checked={ex} onChange={() => toggleExempt(y.year)} />
+                          <span className={ex ? 'c-amber' : 'muted'}>{t('feeExemptTick')}</span>
+                        </label>
+                      )}
+                      <b className="ltr" style={{ minWidth: 110, textAlign: 'end', textDecoration: ex ? 'line-through' : undefined, opacity: ex ? 0.5 : 1 }}>{y.fee ? money(y.fee, 'IQD') : t('feeNoPrice')}</b>
+                    </div>
                   );
                 })}
               </div>
             )}
           </Field>
         )}
+
+        {isYearly && exempt.length > 0 && (
+          <TextField label={`${t('feeExemptReason')} · ${t('feeExemptYears').replace('{n}', String(exempt.length))}`} required className="span-2" value={reason} error={errors.reason} maxLength={500}
+            onValue={(x) => { setReason(x); setErrors((e) => ({ ...e, reason: '' })); }} />
+        )}
+        {exemptOnly && <div className="span-2">{box(<><Icon name="check" size={15} className="c-green" /><span className="grow">{t('feeExemptOnly')}</span></>)}</div>}
 
         {noEngineerTypes && <div className="span-2">{box(<>
           <span className="c-red grow">{t('payNoEngineerTypes')}</span>
@@ -473,6 +525,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
           </Field>
         )}
 
+        {!exemptOnly && <>
         <TextField label={t('amount')} required ltr className="amount-input" value={v.amount} error={errors.amount} inputMode="decimal"
           readOnly={isYearly && !partPay} hint={isYearly ? (partPay ? t('feePayPartHint') : t('feeYearsTotal')) : isRenewal ? t('payAnyAmount') : undefined} onValue={(x) => set('amount', formatAmount(x))} />
         {isYearly && v.years.length > 0 && (
@@ -497,6 +550,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
         <DateField label={t('paidOn')} required value={v.paid_on} error={errors.paid_on} onValue={(x) => set('paid_on', x)} />
         <TextField label={t('payHandedBy')} value={v.paid_by_name} placeholder={t('payOptional')} maxLength={200} onValue={(x) => set('paid_by_name', x)} />
         <TextField label={t('note')} value={v.note} placeholder={t('payOptional')} maxLength={5000} error={errors.note} onValue={(x) => set('note', x)} />
+        </>}
       </div>
     </Dialog>
   );
