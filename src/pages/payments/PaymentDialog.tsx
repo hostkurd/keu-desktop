@@ -382,9 +382,21 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     { value: 'bureau' as const, label: <><Icon name="building" size={15} />{t('bureau')}</>, disabled: !canBureau },
   ];
 
+  // The summary panel: what this payment will record.
+  const payerName = v.payer === 'engineer' ? v.engineer?.ref.full_name : v.bureau?.name;
+  const payerNo = v.payer === 'engineer' ? v.engineer?.ref.keu_id : v.bureau?.keu_id;
+  const typeName = type ? lookups.label('payment-types', type.id) : null;
+  const amountNow = amountNumber(v.amount) || 0;
+  const group = (title: string, icon: Parameters<typeof Icon>[0]['name'], content: ReactNode, extra?: ReactNode) => (
+    <section className="pf-group">
+      <header><Icon name={icon} size={15} /><span className="grow">{title}</span>{extra}</header>
+      <div className="form-grid cols-2">{content}</div>
+    </section>
+  );
+
   return (
     <Dialog
-      title={t('payNew')} subtitle={t('payNewSub')} icon="money" iconTone="green" width={660} closeOnOverlay={false} onClose={onClose}
+      title={t('payNew')} subtitle={t('payNewSub')} icon="money" iconTone="green" width={1060} height={720} bare closeOnOverlay={false} onClose={onClose}
       onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void save(); } }}
       footer={
         <>
@@ -395,162 +407,189 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
         </>
       }
     >
-      <div className="form-grid cols-2" style={{ padding: 0 }}>
-        <Field label={t('payPayer')}>
-          {() => (
-            <div className="seg" role="radiogroup" aria-label={t('payPayer')}>
-              {payerOptions.map((o) => (
-                <button key={o.value} type="button" role="radio" aria-checked={v.payer === o.value} className={v.payer === o.value ? 'on' : ''} disabled={o.disabled} onClick={() => switchPayer(o.value)}>{o.label}</button>
-              ))}
-            </div>
-          )}
-        </Field>
-        {v.payer === 'engineer' ? (
-          <EngineerSearch label={t('engineer')} required value={v.engineer?.id ?? null} shown={v.engineer?.ref} error={errors.engineer}
-            onValue={(id, ref) => set('engineer', id && ref ? { id, ref } : null)} />
-        ) : (
-          <BureauSearch label={t('bureau')} required value={v.bureau?.id ?? null} shown={v.bureau} error={errors.bureau}
-            onValue={(_, ref) => setV((old) => ({ ...old, bureau: ref, subscription_id: '', project_id: '' }))} />
-        )}
+      <div className="pf">
+        <div className="pf-main">
+          {group(t('payPayer'), v.payer === 'engineer' ? 'user' : 'building', <>
+            <Field label={t('pfPayerKind')}>
+              {() => (
+                <div className="seg" role="radiogroup" aria-label={t('payPayer')}>
+                  {payerOptions.map((o) => (
+                    <button key={o.value} type="button" role="radio" aria-checked={v.payer === o.value} className={v.payer === o.value ? 'on' : ''} disabled={o.disabled} onClick={() => switchPayer(o.value)}>{o.label}</button>
+                  ))}
+                </div>
+              )}
+            </Field>
+            {v.payer === 'engineer' ? (
+              <EngineerSearch label={t('engineer')} required value={v.engineer?.id ?? null} shown={v.engineer?.ref} error={errors.engineer}
+                onValue={(id, ref) => set('engineer', id && ref ? { id, ref } : null)} />
+            ) : (
+              <BureauSearch label={t('bureau')} required value={v.bureau?.id ?? null} shown={v.bureau} error={errors.bureau}
+                onValue={(_, ref) => setV((old) => ({ ...old, bureau: ref, subscription_id: '', project_id: '' }))} />
+            )}
+          </>)}
 
-        <LookupPicker label={t('payType')} type="payment-types" required value={v.type_id} filter={typeFilter} error={errors.type_id}
-          onValue={(id) => setV((old) => {
-            // A type with a default amount fills it in; subscriptions and projects then set their own.
-            const chosen = types.find((e) => String(e.id) === id);
-            const fill = chosen?.default_amount && id !== old.type_id ? { amount: plain(chosen.default_amount), currency: chosen.default_currency ?? old.currency } : {};
-            return { ...old, ...fill, type_id: id, subscription_id: '', installment_no: '', project_id: id === old.type_id ? old.project_id : '' };
-          })} />
-        {isProject ? (
-          <SelectField label={t('project')} required value={v.project_id} error={errors.project_id} placeholder={t('payChooseProject')} disabled={!v.bureau}
-            onValue={(id) => set('project_id', id)}
-            options={(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.remaining !== null ? `\u2068${p.name}\u2069 — ${t('payRemaining')}: ${number(Number(p.remaining))} ${p.currency}` : `\u2068${p.name}\u2069` }))} />
-        ) : isRenewal ? (
-          <SelectField label={t('payRenewalYear')} required value={v.for_year} error={errors.for_year} disabled={!v.bureau}
-            onValue={(y) => setV((old) => ({ ...old, for_year: y, year_amount: '' }))}
-            options={renewalYears.map((y) => ({ value: String(y), label: yearLabel(y) }))} />
-        ) : isYearly ? (
-          <div />
-        ) : (
-          <SelectField label={t('forYear')} value={v.for_year} onValue={(y) => set('for_year', y)} options={years.map((y) => ({ value: String(y), label: String(y) }))} />
-        )}
-        {isYearly && v.engineer && (
-          <Field label={t('feeYearsLabel')} required error={errors.years} className="span-2">
-            {() => (
-              <div className="col" style={{ gap: 6 }}>
-                {fees.isLoading && <span className="muted small">…</span>}
-                {fees.data && openYears.length === 0 && box(<span>{t('feeNoOpenYears')}</span>)}
-                {fees.data && openYears.some((y) => !y.rank_id) && box(<>
-                  <span className="c-red grow">{t('feeNoRank')}</span>
-                  {can('engineers.edit') && v.engineer && <Button size="sm" icon="edit" onClick={() => openEngineer(v.engineer!.id, 'education')}>{t('feeEditEngineer')}</Button>}
-                </>)}
-                {fees.data && openYears.some((y) => y.rank_id && !y.fee) && box(<span className="c-red grow">{t('feeNoRankPrice')}</span>)}
-                {canExempt && fees.data?.exempt_suggested && box(<>
-                  <Icon name="info" size={15} className="c-amber" />
-                  <span className="grow">{t('feeExemptRule').replace('{n}', String(fees.data.unpaid_years.length))}</span>
-                </>)}
-                {openYears.map((y) => {
-                  const on = v.years.includes(y.year);
-                  const ex = exempt.includes(y.year);
-                  return (
-                    <div key={y.year} className="row" style={{ justifyContent: 'space-between', gap: 8, padding: '7px 10px', border: '1px solid var(--line-2)', borderRadius: 8, background: on ? 'var(--soft)' : ex ? 'var(--warn-bg)' : undefined }}>
-                      <label className="check row grow" style={{ gap: 8 }}>
-                        <input type="checkbox" checked={on} disabled={!y.fee} onChange={() => toggleYear(y.year)} />
-                        <b className="ltr">{y.year}</b>
-                        <span className="muted small">{y.rank_id ? lookups.label('engineer-ranks', y.rank_id) : '—'}{y.state === 'upcoming' ? ` · ${t('feeInAdvance')}` : ''}</span>
-                        {y.state === 'part' && <span className="chip warn">{t('feeInPart').replace('{left}', money(y.left ?? '0', 'IQD'))}</span>}
-                      </label>
-                      {canExempt && y.state === 'unpaid' && (
-                        <label className="check small" style={{ gap: 6 }}>
-                          <input type="checkbox" checked={ex} onChange={() => toggleExempt(y.year)} />
-                          <span className={ex ? 'c-amber' : 'muted'}>{t('feeExemptTick')}</span>
-                        </label>
-                      )}
-                      <b className="ltr" style={{ minWidth: 110, textAlign: 'end', textDecoration: ex ? 'line-through' : undefined, opacity: ex ? 0.5 : 1 }}>{y.fee ? money(y.fee, 'IQD') : t('feeNoPrice')}</b>
-                    </div>
-                  );
-                })}
+          {group(t('pfWhat'), 'money', <>
+            <LookupPicker label={t('payType')} type="payment-types" required value={v.type_id} filter={typeFilter} error={errors.type_id}
+              onValue={(id) => setV((old) => {
+                // A type with a default amount fills it in; subscriptions and projects then set their own.
+                const chosen = types.find((e) => String(e.id) === id);
+                const fill = chosen?.default_amount && id !== old.type_id ? { amount: plain(chosen.default_amount), currency: chosen.default_currency ?? old.currency } : {};
+                return { ...old, ...fill, type_id: id, subscription_id: '', installment_no: '', project_id: id === old.type_id ? old.project_id : '' };
+              })} />
+            {isProject ? (
+              <SelectField label={t('project')} required value={v.project_id} error={errors.project_id} placeholder={t('payChooseProject')} disabled={!v.bureau}
+                onValue={(id) => set('project_id', id)}
+                options={(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.remaining !== null ? `\u2068${p.name}\u2069 — ${t('payRemaining')}: ${number(Number(p.remaining))} ${p.currency}` : `\u2068${p.name}\u2069` }))} />
+            ) : isRenewal ? (
+              <SelectField label={t('payRenewalYear')} required value={v.for_year} error={errors.for_year} disabled={!v.bureau}
+                onValue={(y) => setV((old) => ({ ...old, for_year: y, year_amount: '' }))}
+                options={renewalYears.map((y) => ({ value: String(y), label: yearLabel(y) }))} />
+            ) : isYearly ? (
+              <div />
+            ) : (
+              <SelectField label={t('forYear')} value={v.for_year} onValue={(y) => set('for_year', y)} options={years.map((y) => ({ value: String(y), label: String(y) }))} />
+            )}
+            {isYearly && v.engineer && (
+              <Field label={t('feeYearsLabel')} required error={errors.years} className="span-2">
+                {() => (
+                  <div className="col" style={{ gap: 6 }}>
+                    {fees.isLoading && <span className="muted small">…</span>}
+                    {fees.data && openYears.length === 0 && box(<span>{t('feeNoOpenYears')}</span>)}
+                    {fees.data && openYears.some((y) => !y.rank_id) && box(<>
+                      <span className="c-red grow">{t('feeNoRank')}</span>
+                      {can('engineers.edit') && v.engineer && <Button size="sm" icon="edit" onClick={() => openEngineer(v.engineer!.id, 'education')}>{t('feeEditEngineer')}</Button>}
+                    </>)}
+                    {fees.data && openYears.some((y) => y.rank_id && !y.fee) && box(<span className="c-red grow">{t('feeNoRankPrice')}</span>)}
+                    {canExempt && fees.data?.exempt_suggested && <div className="pf-note"><Icon name="info" size={15} /><span>{t('feeExemptRule').replace('{n}', String(fees.data.unpaid_years.length))}</span></div>}
+                    {openYears.length > 0 && (
+                      <div className="pf-years-wrap"><table className="pf-years">
+                        <thead>
+                          <tr>
+                            <th style={{ width: 54 }}>{t('pfPay')}</th>
+                            <th style={{ width: 80 }}>{t('feeYear')}</th>
+                            <th>{t('feeRankOn')}</th>
+                            <th className="num">{t('feeFee')}</th>
+                            {canExempt && <th style={{ width: 110 }}>{t('feeExemptTick')}</th>}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {openYears.map((y) => {
+                            const on = v.years.includes(y.year);
+                            const ex = exempt.includes(y.year);
+                            return (
+                              <tr key={y.year} className={on ? 'on' : ex ? 'ex' : undefined}>
+                                <td><input type="checkbox" aria-label={`${t('pfPay')} ${y.year}`} checked={on} disabled={!y.fee} onChange={() => toggleYear(y.year)} /></td>
+                                <td><b className="ltr">{y.year}</b></td>
+                                <td>
+                                  <span className="muted">{y.rank_id ? lookups.label('engineer-ranks', y.rank_id) : '—'}</span>
+                                  {y.state === 'upcoming' && <span className="chip info" style={{ marginInlineStart: 8 }}>{t('feeInAdvance')}</span>}
+                                  {y.state === 'part' && <span className="chip warn" style={{ marginInlineStart: 8 }}>{t('feeInPart').replace('{left}', money(y.left ?? '0', 'IQD'))}</span>}
+                                </td>
+                                <td className="num"><b className={`ltr${ex ? ' struck' : ''}`}>{y.fee ? money(y.fee, 'IQD') : t('feeNoPrice')}</b></td>
+                                {canExempt && <td>{y.state === 'unpaid' && (
+                                  <label className="check small"><input type="checkbox" checked={ex} onChange={() => toggleExempt(y.year)} /><span className={ex ? 'c-amber' : 'muted'}>{t('feeExemptTick')}</span></label>
+                                )}</td>}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table></div>
+                    )}
+                  </div>
+                )}
+              </Field>
+            )}
+            {isYearly && exempt.length > 0 && (
+              <TextField label={`${t('feeExemptReason')} · ${t('feeExemptYears').replace('{n}', String(exempt.length))}`} required fieldClass="span-2" value={reason} error={errors.reason} maxLength={500}
+                onValue={(x) => { setReason(x); setErrors((e) => ({ ...e, reason: '' })); }} />
+            )}
+            {noEngineerTypes && <div className="span-2">{box(<>
+              <span className="c-red grow">{t('payNoEngineerTypes')}</span>
+              {canManageTypes && <Button size="sm" icon="plus" onClick={paymentTypes}>{t('payAddTypes')}</Button>}
+            </>)}</div>}
+            {isRenewal && v.bureau && opensYear && <div className="span-2">{box(<>
+              <Icon name="calendar" size={15} className="c-amber" />
+              <span className="grow">{t('payOpensYear')}{tablePrice ? '' : ` ${t('payNoTablePrice')}`}</span>
+            </>)}</div>}
+            {opensYear && (
+              <TextField label={t('payYearPrice')} required ltr className="amount-input" value={v.year_amount} error={errors.year_amount} inputMode="decimal"
+                hint={tablePrice ? t('payYearPriceHint') : t('payNoTablePrice')} onValue={(x) => set('year_amount', formatAmount(x))} />
+            )}
+            {isProject && v.bureau && projects.data?.length === 0 && <div className="span-2">{box(<span className="muted">{t('payNoProjects')}</span>)}</div>}
+            {v.payer === 'engineer' && v.engineer && type && !isYearly && last.isSuccess && (
+              <Field label={t('payLast')} className="span-2">
+                {() => box(last.data
+                  ? <span>{last.data.for_year ?? ''} · {t('payColReceipt')} <span className="ltr">{last.data.receipt_no ?? '—'}</span> · <span className="ltr">{last.data.paid_on}</span> · <b className="ltr">{money(last.data.amount, last.data.currency)}</b></span>
+                  : <span className="muted">{t('payNoneYet')}</span>)}
+              </Field>
+            )}
+          </>)}
+
+          {exemptOnly ? (
+            <div className="pf-note ok"><Icon name="check" size={15} /><span>{t('feeExemptOnly')}</span></div>
+          ) : group(t('pfReceipt'), 'receipt', <>
+            <TextField label={t('payReceiptNo')} required ltr value={v.receipt_no} error={errors.receipt_no} hint={t('payReceiptHint')} inputMode="numeric" maxLength={50}
+              onValue={(x) => set('receipt_no', x)} />
+            <DateField label={t('paidOn')} required value={v.paid_on} error={errors.paid_on} onValue={(x) => set('paid_on', x)} />
+            <TextField label={t('amount')} required ltr className="amount-input" value={v.amount} error={errors.amount} inputMode="decimal"
+              readOnly={isYearly && !partPay} hint={isYearly ? (partPay ? t('feePayPartHint') : t('feeYearsTotal')) : isRenewal ? t('payAnyAmount') : undefined} onValue={(x) => set('amount', formatAmount(x))} />
+            <Field label={t('currency')} hint={sub ? t('paySameCurrency') : project ? t('paySameCurrencyProject') : undefined}>
+              {() => (
+                <div className="seg" role="radiogroup" aria-label={t('currency')}>
+                  {(['IQD', 'USD'] as const).map((c) => (
+                    <button key={c} type="button" role="radio" aria-checked={v.currency === c} className={v.currency === c ? 'on' : ''} disabled={lockedCurrency} onClick={() => set('currency', c)}>{c}</button>
+                  ))}
+                </div>
+              )}
+            </Field>
+            {isYearly && v.years.length > 0 && (
+              <div className="span-2 row" style={{ gap: 10, marginTop: -4 }}>
+                <Checkbox label={t('feePayPart')} checked={partPay} onValue={(on) => { setPartPay(on); if (!on) set('amount', yearsTotal > 0 ? plain(yearsTotal) : ''); }} />
+                {partPay && amountNow > 0 && amountNow < yearsTotal && (
+                  <span className="small c-amber">{t('feeLeft')}: <b className="ltr">{money(String(yearsTotal - amountNow), 'IQD')}</b></span>
+                )}
               </div>
             )}
-          </Field>
-        )}
+            <TextField label={t('payHandedBy')} value={v.paid_by_name} placeholder={t('payOptional')} maxLength={200} onValue={(x) => set('paid_by_name', x)} />
+            <TextField label={t('note')} value={v.note} placeholder={t('payOptional')} maxLength={5000} error={errors.note} onValue={(x) => set('note', x)} />
+          </>)}
+        </div>
 
-        {isYearly && exempt.length > 0 && (
-          <TextField label={`${t('feeExemptReason')} · ${t('feeExemptYears').replace('{n}', String(exempt.length))}`} required className="span-2" value={reason} error={errors.reason} maxLength={500}
-            onValue={(x) => { setReason(x); setErrors((e) => ({ ...e, reason: '' })); }} />
-        )}
-        {exemptOnly && <div className="span-2">{box(<><Icon name="check" size={15} className="c-green" /><span className="grow">{t('feeExemptOnly')}</span></>)}</div>}
-
-        {noEngineerTypes && <div className="span-2">{box(<>
-          <span className="c-red grow">{t('payNoEngineerTypes')}</span>
-          {canManageTypes && <Button size="sm" icon="plus" onClick={paymentTypes}>{t('payAddTypes')}</Button>}
-        </>)}</div>}
-        {isRenewal && v.bureau && (sub || opensYear) && (
-          <Field label={`${t('payRenewalOf')} ${v.for_year}`} className="span-2">
-            {() => (
-              <div className="col" style={{ gap: 6 }}>
-                {opensYear && box(<>
-                  <Icon name="calendar" size={15} className="c-amber" />
-                  <span className="grow">{t('payOpensYear')}{tablePrice ? '' : ` ${t('payNoTablePrice')}`}</span>
-                </>)}
-                {box(<>
-                  <span className="grow">{t('payYearPrice')}: <b className="ltr">{yearPrice > 0 ? money(yearPrice, v.currency) : '—'}</b></span>
-                  <span>{t('payPaid')}: <b className="ltr">{money(paidBefore, v.currency)}</b></span>
-                  <span>{t('payAfterThis')}: {yearPrice > 0 && afterThis === 0
-                    ? <b className="c-green">{t('payFullyRenewed')}</b>
-                    : <b className="ltr" style={{ color: 'var(--warn)' }}>{money(afterThis, v.currency)} {t('payLeftPartly')}</b>}</span>
-                </>)}
-              </div>
-            )}
-          </Field>
-        )}
-        {opensYear && (
-          <TextField label={t('payYearPrice')} required ltr className="amount-input" value={v.year_amount} error={errors.year_amount} inputMode="decimal"
-            hint={tablePrice ? t('payYearPriceHint') : t('payNoTablePrice')} onValue={(x) => set('year_amount', formatAmount(x))} />
-        )}
-        {project && (
-          <Field label={t('supervisionTax')} className="span-2">
-            {() => box(<>
-              <span className="grow">{t('taxDue')}: <b className="ltr">{money(project.tax, project.currency)}</b></span>
-              <span>{t('payPaid')}: <b className="ltr">{money(project.paid)}</b></span>
-              <span>{t('payRemaining')}: <b className="ltr" style={{ color: 'var(--warn)' }}>{money(project.remaining, project.currency)}</b></span>
-            </>)}
-          </Field>
-        )}
-        {isProject && v.bureau && projects.data?.length === 0 && <div className="span-2">{box(<span className="muted">{t('payNoProjects')}</span>)}</div>}
-        {v.payer === 'engineer' && v.engineer && type && !isYearly && last.isSuccess && (
-          <Field label={t('payLast')} className="span-2">
-            {() => box(last.data
-              ? <span>{last.data.for_year ?? ''} · {t('payColReceipt')} <span className="ltr">{last.data.receipt_no ?? '—'}</span> · <span className="ltr">{last.data.paid_on}</span> · <b className="ltr">{money(last.data.amount, last.data.currency)}</b></span>
-              : <span className="muted">{t('payNoneYet')}</span>)}
-          </Field>
-        )}
-
-        {!exemptOnly && <>
-        <TextField label={t('amount')} required ltr className="amount-input" value={v.amount} error={errors.amount} inputMode="decimal"
-          readOnly={isYearly && !partPay} hint={isYearly ? (partPay ? t('feePayPartHint') : t('feeYearsTotal')) : isRenewal ? t('payAnyAmount') : undefined} onValue={(x) => set('amount', formatAmount(x))} />
-        {isYearly && v.years.length > 0 && (
-          <div className="span-2 row" style={{ gap: 10, marginTop: -4 }}>
-            <Checkbox label={t('feePayPart')} checked={partPay} onValue={(on) => { setPartPay(on); if (!on) set('amount', yearsTotal > 0 ? plain(yearsTotal) : ''); }} />
-            {partPay && Number(v.amount.replace(/[^\d.]/g, '')) > 0 && Number(v.amount.replace(/[^\d.]/g, '')) < yearsTotal && (
-              <span className="small c-amber">{t('feeLeft')}: <b className="ltr">{money(String(yearsTotal - Number(v.amount.replace(/[^\d.]/g, ''))), 'IQD')}</b></span>
-            )}
+        <aside className="pf-side">
+          <div className="pf-side-title">{t('pfSummary')}</div>
+          <div className="pf-payer">
+            <span className="pf-avatar"><Icon name={v.payer === 'engineer' ? 'user' : 'building'} size={20} /></span>
+            {payerName ? (
+              <span className="col" style={{ minWidth: 0 }}>
+                <b className="pf-name">{payerName}</b>
+                <span className="muted small"><bdi>{v.payer === 'engineer' ? `KEU ${payerNo}` : `${t('bureau')} ${payerNo}`}</bdi></span>
+              </span>
+            ) : <span className="muted">{t('pfNoPayer')}</span>}
           </div>
-        )}
-        <Field label={t('currency')} hint={sub ? t('paySameCurrency') : project ? t('paySameCurrencyProject') : undefined}>
-          {() => (
-            <div className="seg" role="radiogroup" aria-label={t('currency')}>
-              {(['IQD', 'USD'] as const).map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={v.currency === c} className={v.currency === c ? 'on' : ''} disabled={lockedCurrency} onClick={() => set('currency', c)}>{c}</button>
-              ))}
-            </div>
-          )}
-        </Field>
-        <TextField label={t('payReceiptNo')} required ltr value={v.receipt_no} error={errors.receipt_no} hint={t('payReceiptHint')} inputMode="numeric" maxLength={50}
-          onValue={(x) => set('receipt_no', x)} />
-        <DateField label={t('paidOn')} required value={v.paid_on} error={errors.paid_on} onValue={(x) => set('paid_on', x)} />
-        <TextField label={t('payHandedBy')} value={v.paid_by_name} placeholder={t('payOptional')} maxLength={200} onValue={(x) => set('paid_by_name', x)} />
-        <TextField label={t('note')} value={v.note} placeholder={t('payOptional')} maxLength={5000} error={errors.note} onValue={(x) => set('note', x)} />
-        </>}
+          <dl className="pf-lines">
+            <dt>{t('payType')}</dt><dd>{typeName ?? '—'}</dd>
+            {isYearly && <><dt>{t('feeYearsLabel')}</dt><dd className="ltr">{v.years.length ? v.years.join(', ') : '—'}</dd></>}
+            {isYearly && exempt.length > 0 && <><dt>{t('feeExemptTick')}</dt><dd className="c-amber ltr">{exempt.join(', ')}</dd></>}
+            {isRenewal && (sub || opensYear) && <>
+              <dt>{t('payYearPrice')}</dt><dd className="ltr">{yearPrice > 0 ? money(yearPrice, v.currency) : '—'}</dd>
+              <dt>{t('payPaid')}</dt><dd className="ltr">{money(paidBefore, v.currency)}</dd>
+              <dt>{t('payAfterThis')}</dt><dd>{yearPrice > 0 && afterThis === 0 ? <b className="c-green">{t('payFullyRenewed')}</b> : <b className="ltr c-amber">{money(afterThis, v.currency)}</b>}</dd>
+            </>}
+            {project && <>
+              <dt>{t('taxDue')}</dt><dd className="ltr">{money(project.tax, project.currency)}</dd>
+              <dt>{t('payPaid')}</dt><dd className="ltr">{money(project.paid)}</dd>
+              <dt>{t('payRemaining')}</dt><dd className="ltr c-amber">{money(project.remaining, project.currency)}</dd>
+            </>}
+            {!exemptOnly && <><dt>{t('payReceiptNo')}</dt><dd className="ltr">{v.receipt_no.trim() || '—'}</dd></>}
+            {!exemptOnly && <><dt>{t('paidOn')}</dt><dd className="ltr">{v.paid_on}</dd></>}
+          </dl>
+          <div className="grow" />
+          <div className="pf-total">
+            <span>{exemptOnly ? t('feeExemptTick') : t('pfTotal')}</span>
+            <b className="ltr">{exemptOnly ? t('feeExemptYears').replace('{n}', String(exempt.length)) : amountNow > 0 ? money(amountNow, v.currency) : `0 ${v.currency}`}</b>
+            {isYearly && partPay && amountNow > 0 && amountNow < yearsTotal && <span className="small">{t('feeLeft')}: <span className="ltr">{money(String(yearsTotal - amountNow), 'IQD')}</span></span>}
+          </div>
+        </aside>
       </div>
     </Dialog>
   );
