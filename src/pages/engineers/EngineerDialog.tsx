@@ -13,7 +13,7 @@ import { rememberEngineer } from '../../lib/recent';
 import { Button, Checkbox, Chip, DateField, Empty, Segmented, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon, type IconName } from '../../ui/Icon';
-import { NavItem } from '../../ui/layout';
+import { GroupBox, NavItem } from '../../ui/layout';
 import { ImageField } from '../../ui/ImageUpload';
 import { savePhoto, removePhoto } from './photo';
 import { useProfileText } from './profileText';
@@ -379,27 +379,35 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
                 ))}
               </div>
             )}
+            {section === 'general' && (
+              <div className="eg">
+                <div className="eg-col">
+                  <GroupBox title={p('egRegistration')} icon="idcard" columns={3}>
+                    <TextField label={t('keuId')} required value={values.keu_id} onValue={(v) => set('keu_id')(v.replace(/\D/g, ''))} error={err('keu_id')} ltr readOnly={ro} hint={isNew ? t('keuIdHint') : undefined} />
+                    <LookupPicker label={t('branch')} type="branches" value={values.branch_id} onValue={set('branch_id')} error={err('branch_id')} disabled={ro} />
+                    <div className="field">
+                      <span>{t('gender')}</span>
+                      <Segmented label={t('gender')} value={values.gender} onValue={ro ? () => {} : set('gender')} options={[{ value: '1', label: t('male') }, { value: '2', label: t('female') }]} />
+                    </div>
+                  </GroupBox>
+                  <GroupBox title={p('egNameEnBox')} icon="globe" columns={1}>
+                    <TextField aria-label={p('pfNameEn')} ltr value={values.name_en} onValue={set('name_en')} error={err('name_en')} readOnly={ro} hint={p('egNameEnHint')} placeholder="Hemin Abubakr Hussein" />
+                  </GroupBox>
+                </div>
+                <GroupBox title={p('egPhoto')} icon="image" columns={0} className="eg-photo">
+                  <ImageField url={photoShown} aspect={3 / 4} height={164} hint={p('egPhotoHint')} busy={photoBusy} stacked
+                    disabled={ro || !can('documents.engineers.upload')} onPick={(b) => void pickPhoto(b)} onRemove={() => void dropPhoto()} />
+                </GroupBox>
+                <GroupBox title={p('egNameKu')} icon="user" columns={4} className="eg-wide"
+                  extra={<span className="eg-fullname"><span className="muted">{p('egFullName')}:</span> <b>{fullName || '—'}</b></span>}>
+                  <TextField label={t('firstName')} required value={values.first_name} onValue={set('first_name')} error={err('first_name')} readOnly={ro} dir="rtl" />
+                  <TextField label={t('secondName')} value={values.second_name} onValue={set('second_name')} error={err('second_name')} readOnly={ro} dir="rtl" />
+                  <TextField label={t('thirdName')} value={values.third_name} onValue={set('third_name')} error={err('third_name')} readOnly={ro} dir="rtl" />
+                  <TextField label={t('lastName')} value={values.last_name} onValue={set('last_name')} error={err('last_name')} readOnly={ro} dir="rtl" />
+                </GroupBox>
+              </div>
+            )}
             <div className="form-grid cols-2">
-              {section === 'general' && (
-                <>
-                  <div style={{ gridColumn: '1 / -1' }}>
-                    <ImageField label={p('pfPhoto')} url={photoShown} aspect={3 / 4} height={150} hint={p('pfPhotoHint')} busy={photoBusy}
-                      disabled={ro || !can('documents.engineers.upload')} onPick={(b) => void pickPhoto(b)} onRemove={() => void dropPhoto()} />
-                  </div>
-                  <TextField label={t('keuId')} required value={values.keu_id} onValue={(v) => set('keu_id')(v.replace(/\D/g, ''))} error={err('keu_id')} ltr readOnly={ro} hint={isNew ? t('keuIdHint') : undefined} />
-                  <LookupPicker label={t('branch')} type="branches" value={values.branch_id} onValue={set('branch_id')} error={err('branch_id')} disabled={ro} />
-                  <TextField label={t('firstName')} required value={values.first_name} onValue={set('first_name')} error={err('first_name')} readOnly={ro} />
-                  <TextField label={t('secondName')} value={values.second_name} onValue={set('second_name')} error={err('second_name')} readOnly={ro} />
-                  <TextField label={t('thirdName')} value={values.third_name} onValue={set('third_name')} error={err('third_name')} readOnly={ro} />
-                  <TextField label={t('lastName')} value={values.last_name} onValue={set('last_name')} error={err('last_name')} readOnly={ro} />
-                  <TextField label={p('pfNameEn')} ltr value={values.name_en} onValue={set('name_en')} error={err('name_en')} readOnly={ro} hint={p('pfNameEnHint')} placeholder="Hemin Abubakr Hussein" />
-                  <div className="field">
-                    <span>{t('gender')}</span>
-                    <Segmented label={t('gender')} value={values.gender} onValue={ro ? () => {} : set('gender')} options={[{ value: '1', label: t('male') }, { value: '2', label: t('female') }]} />
-                  </div>
-                </>
-              )}
-
               {section === 'personal' && (
                 <>
                   <DateField label={t('birthdate')} value={values.birthdate} onValue={set('birthdate')} error={err('birthdate')} disabled={ro} />

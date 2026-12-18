@@ -26,6 +26,7 @@ import { LookupPicker } from '../../ui/LookupPicker';
 import { useGrid, type Column } from '../../ui/DataTable';
 import { describeFilters, ExportRibbonGroup, ListFrame, ListSearchBox, useListRows, useListSelection, type ListChip, type ScopeDef } from '../../ui/ListFrame';
 import { useListSearch } from '../../lib/listSearch';
+import { qrCodeIn, isQrAddress, useQrScan } from './qrScan';
 import { useGridExport } from '../../ui/gridExport';
 import { Avatar, NavItem, Pane, PaneTitle } from '../../ui/layout';
 import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
@@ -58,7 +59,15 @@ export function EngineersPage() {
   const p = useProfileText();
   useDocument(t('engineers'), 'users');
 
+  const scanQr = useQrScan();
   const search = useListSearch<SearchScope>({ storageKey: 'keu.engineerSearchScope', scopes: SEARCH_SCOPES, number: 'keu', phone: 'phone' });
+  // A scanner that sends no Enter: a whole QR address in the box is enough.
+  useEffect(() => {
+    if (!isQrAddress(search.q)) return;
+    const text = search.q;
+    const id = setTimeout(() => void scanQr(text).then(() => search.setQ('')), 150);
+    return () => clearTimeout(id);
+  }, [search.q]);
   const scopes: Record<SearchScope, ScopeDef> = {
     all: { label: t('searchInAll'), placeholder: t('searchEngineers'), icon: 'search' },
     keu: { label: t('searchInKeu'), placeholder: t('searchPhKeu'), icon: 'idcard' },
@@ -254,7 +263,7 @@ export function EngineersPage() {
       )}
 
       <ListFrame
-        search={<ListSearchBox search={search} scopes={scopes} tip={t('searchScopeTip')} onEnter={() => { if (exactRow) openRow(exactRow); }} />}
+        search={<ListSearchBox search={search} scopes={scopes} tip={t('searchScopeTip')} onEnter={() => { if (qrCodeIn(search.q)) void scanQr(search.q).then(() => search.setQ('')); else if (exactRow) openRow(exactRow); }} />}
         chips={chips}
         fetching={list.isFetching}
         total={total}

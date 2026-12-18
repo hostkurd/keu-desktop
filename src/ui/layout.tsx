@@ -31,6 +31,24 @@ export function FormSection({ title, icon, children, columns = 3 }: { title: Rea
   );
 }
 
+/**
+ * A titled group box (Windows "GroupBox" look) for dialog forms: a header row
+ * with an icon and title, then its fields. `columns` sets the field grid;
+ * pass `columns={0}` to lay out the children yourself.
+ */
+export function GroupBox({ title, icon, extra, columns = 2, className = '', children }: {
+  title: ReactNode; icon: IconName; extra?: ReactNode; columns?: number; className?: string; children: ReactNode;
+}) {
+  return (
+    <section className={`group-box ${className}`}>
+      <header><Icon name={icon} size={15} /><span className="grow">{title}</span>{extra}</header>
+      {columns > 0
+        ? <div className="form-grid" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>{children}</div>
+        : <div className="group-box-body">{children}</div>}
+    </section>
+  );
+}
+
 /** A side panel (filters, quick links): fixed width, scrolls by itself. */
 export function Pane({ width = 236, side = 'start', children }: { width?: number; side?: 'start' | 'end'; children: ReactNode }) {
   const style: React.CSSProperties = { width };

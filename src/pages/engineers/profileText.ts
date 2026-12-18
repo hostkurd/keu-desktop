@@ -29,6 +29,13 @@ const WORDS = {
   pfSaved: ['وێنەکە پاشەکەوت کرا', 'Photo saved'],
   pfRemoveQ: ['وێنەی ئەم ئەندازیارە لابدرێت؟ وێنەکە لە بەڵگەنامەکاندا دەمێنێتەوە.', 'Remove this engineer\'s photo? The picture stays in the documents.'],
   pfNameEn: ['ناو بە ئینگلیزی', 'Name in English'],
+  egRegistration: ['تۆمار', 'Registration'],
+  egNameKu: ['ناو بە کوردی', 'Name in Kurdish'],
+  egNameEnBox: ['ناو بە ئینگلیزی', 'Name in English'],
+  egPhoto: ['وێنەی کەسی', 'Photo'],
+  egPhotoHint: ['ڕووی ڕاست و ڕوون، بۆ کارت و پڕۆفایل', 'Clear and front-facing, for the card and profile'],
+  egFullName: ['ناوی تەواو', 'Full name'],
+  egNameEnHint: ['وەک پاسپۆرت؛ بۆ کارتی ئەندامێتی و نووسراوی ئینگلیزی', 'As in the passport; used on the membership card and English letters'],
   pfNameEnHint: ['بۆ کارتی ئەندامێتی و نووسراوی ئینگلیزی', 'For the membership card and English letters'],
 
   // Profile
