@@ -163,6 +163,7 @@ function StateChip({ y }: { y: FeeYear }) {
   if (y.state === 'old') return <Chip tone="ok">{t('feeOld')}</Chip>;
   if (y.state === 'unpaid') return <Chip tone="bad">{t('feeUnpaid')}</Chip>;
   if (y.state === 'part') return <Chip tone="warn">{t('feePart')}</Chip>;
+  if (y.state === 'joined') return <Chip tone="ok" title={t('feeJoinedHint')}>{t('feeJoinYear')}</Chip>;
   if (y.state === 'upcoming') return <Chip tone="mute">{t('feeUpcoming')}</Chip>;
   return <Chip tone="mute">{t('feeNotMember')}</Chip>;
 }
