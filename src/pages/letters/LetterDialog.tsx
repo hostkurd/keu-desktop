@@ -8,12 +8,15 @@ import { useLookups } from '../../lib/lookups';
 import type { Bureau, BureauRef, Engineer, EngineerRef, LookupType } from '../../lib/types';
 import { Button, Checkbox, Chip, DateField, Segmented, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
-import { Dialog, MessageBox, useToast } from '../../ui/popups';
+import { Dialog, MessageBox, useHost, useToast } from '../../ui/popups';
+import { windowDo } from '../../ui/popout';
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
-import { LetterSheet, type SheetData } from './LetterSheet';
+import { LetterSheet, type LetterPart, type SheetData, type SheetPick } from './LetterSheet';
+import { PreviewPane, PreviewWindow } from './Preview';
+import { useSettingsDialog } from '../SettingsDialog';
 import { RichEditor } from './RichEditor';
 import { CopiesEditor, LtSection } from './EditorParts';
-import { errorOf, fillTemplate, officeKey, useNumbering, useOffices, useRecipients, useSigners, useTemplates, type Letter, type LetterCheck, type Office, type LetterLang, type LetterOwner } from './letters';
+import { errorOf, fillTemplate, officeKey, useNumbering, useOffices, useRecipients, useSigners, useTemplates, type Letter, type LetterCheck, type Office, type LetterLang, type LetterLayout, type LetterOwner } from './letters';
 import { uploadOne } from '../documents/docs';
 import { usePayments } from '../payments/PaymentDialog';
 import { printPages, pdfOf } from '../reports/output';
@@ -132,6 +135,7 @@ type Form = {
   recipient_id: string;
   recipient: string;
   subject: string;
+  layout: LetterLayout;
   copies: string[];
   /** '' = the sending office's manager. */
   signer_id: string;
@@ -178,6 +182,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
     recipient_id: seed.recipient_id ? String(seed.recipient_id) : seed.recipient ? 'other' : '',
     recipient: seed.recipient,
     subject: seed.subject,
+    layout: seed.layout ?? 'letter',
     copies: seed.copies_to,
     signer_id: seed.signer_id ? String(seed.signer_id) : '',
     // A copy is valid for as long as the letter it copies was.
@@ -198,6 +203,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
     recipient_id: '',
     recipient: '',
     subject: '',
+    layout: 'letter',
     copies: [],
     signer_id: '',
     valid_until: '',
@@ -244,6 +250,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
     const changes: Partial<Form> = { template_id: id };
     if (tp) {
       changes.subject = tp.subject;
+      changes.layout = tp.layout ?? 'letter';
       changes.language = tp.language;
       changes.valid_until = tp.valid_days ? plusDays(tp.valid_days) : '';
       if (tp.recipient_id) {
@@ -270,13 +277,14 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
   const signer = f.signer_id ? signers.find((s) => String(s.id) === f.signer_id) ?? null : autoSigner;
   const officeName = (o: Office | null) => (o ? (uiLang === 'en' ? (o.key === 'head' ? 'Head office' : o.name_en || o.name_ku) : (o.key === 'head' ? l('ltHeadOffice') : o.name_ku)) : '');
   const sheet: SheetData = {
-    number: null, date: today(), recipient: f.recipient, subject: f.subject, body: bodyHtml, copies_to: f.copies,
+    number: null, date: today(), recipient: f.recipient, subject: f.subject, layout: f.layout, body: bodyHtml, copies_to: f.copies,
     signer, language: f.language, status: 'draft', verify_code: null, verify_url: null, valid_until: f.valid_until || null, images: numbering?.print_images ?? true,
     head: office, ref_no: f.ref_no, ref_date: f.ref_date || null, attachments: Number(f.attachments) || 0, urgent: f.urgent, confidential: f.confidential,
   };
 
   const personOk = f.owner === 'engineer' ? !!f.engineer : f.owner === 'bureau' ? !!f.bureau : f.person.trim() !== '';
-  const ready = personOk && f.recipient.trim() !== '' && f.subject.trim() !== '' && bodyHtml.replace(/<[^>]+>/g, '').trim() !== '';
+  const titleOnly = f.layout === 'title';
+  const ready = personOk && (titleOnly || f.recipient.trim() !== '') && f.subject.trim() !== '' && bodyHtml.replace(/<[^>]+>/g, '').trim() !== '';
   const [confirm, setConfirm] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState<'draft' | 'issue' | null>(null);
@@ -289,8 +297,8 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
     bureau_id: f.owner === 'bureau' ? f.bureau?.id : null,
     person_name: f.owner === 'other' ? f.person : null,
     template_id: f.template_id ? Number(f.template_id) : null,
-    recipient_id: f.recipient_id ? Number(f.recipient_id) : null,
-    recipient: f.recipient, subject: f.subject, body: bodyHtml, copies_to: f.copies,
+    recipient_id: f.recipient_id && !titleOnly ? Number(f.recipient_id) : null,
+    recipient: titleOnly ? '' : f.recipient, subject: f.subject, layout: f.layout, body: bodyHtml, copies_to: f.copies,
     signer_id: f.signer_id ? Number(f.signer_id) : null, valid_until: f.valid_until || null, language: f.language,
     branch_id: f.office === 'head' ? null : Number(f.office),
     ref_no: f.ref_no.trim() || null, ref_date: f.ref_no.trim() && f.ref_date ? f.ref_date : null,
@@ -331,6 +339,33 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
     }
   };
 
+  // Click a part of the letter in a preview: open its sidebar section and put the cursor in its field.
+  const host = useHost();
+  const openSettings = useSettingsDialog();
+  const [part, setPart] = useState<LetterPart | null>(null);
+  const [detached, setDetached] = useState(false);
+  const [reveal, setReveal] = useState<Record<string, { n: number; focus?: string } | null>>({});
+  const bump = (section: string, focus?: string) => setReveal((r) => ({ ...r, [section]: { n: (r[section]?.n ?? 0) + 1, focus } }));
+  const pickPart = (p: LetterPart) => {
+    setPart(p);
+    if (host.popped) windowDo(host.label, 'focus');
+    if (p === 'to') bump('letter', 'lt-f-to');
+    else if (p === 'subject') bump('letter', 'lt-f-subject');
+    else if (p === 'ref') bump('more', 'lt-f-ref');
+    else if (p === 'meta') { bump('more'); toast(l('ltNumberOnIssue')); }
+    else if (p === 'sign') bump('sign');
+    else if (p === 'copies') bump('copies');
+    else if (p === 'body') {
+      const ed = host.doc.querySelector<HTMLElement>('.lt-text [contenteditable]');
+      if (ed) { ed.focus(); const sel = host.win.getSelection(); sel?.selectAllChildren(ed); sel?.collapseToEnd(); }
+    } else if (p === 'head' || p === 'foot') {
+      // The letterhead and footer belong to the office, not to this letter.
+      openSettings(f.office === 'head' ? 'lt-head' : 'lt-branches');
+    }
+  };
+  const partLabel = (p: LetterPart) => l(({ head: 'ltPartHead', meta: 'ltPartMeta', to: 'ltRecipient', ref: 'ltRefNo', subject: titleOnly ? 'ltTitle' : 'ltSubject', body: 'ltBody', sign: 'ltSecSigning', copies: 'ltCopiesTo', foot: 'ltPartFoot' } as const)[p]);
+  const sheetPick: SheetPick = { active: part, onPick: pickPart, label: partLabel };
+
   const ownerTemplates = templates.filter((x) => x.active && (x.applies_to === 'any' || x.applies_to === f.owner));
   const recipientOther = f.recipient_id === 'other';
   const personName = f.owner === 'engineer' ? f.engineer?.full_name : f.owner === 'bureau' ? f.bureau?.name : f.person.trim();
@@ -362,8 +397,8 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
         <Button variant="primary" icon="stamp" onClick={() => setConfirm(true)} busy={busy === 'issue'} disabled={!ready || !canIssue}>{l('ltIssueLetter')}</Button>
       </>}>
       <div className="lt-editor">
-        <div className="lt-form">
-          <LtSection id="for" icon="user" title={l('ltForWho')} defaultOpen alert={warnings.length > 0 || !personOk}
+        <div className="lt-form" onFocusCapture={(e) => setPart(((e.target as HTMLElement).closest('[data-part]') as HTMLElement | null)?.dataset.part as LetterPart ?? null)}>
+          <LtSection id="for" icon="user" reveal={reveal.for} title={l('ltForWho')} defaultOpen alert={warnings.length > 0 || !personOk}
             summary={personName || <span className="c-red">{l('ltNotChosen')}</span>}>
             <Segmented value={f.owner} onValue={(v) => { set({ owner: v, template_id: '' }); setEdited(false); }} options={[
               { value: 'engineer', label: l('ltEngineer') }, { value: 'bureau', label: l('ltBureau') }, { value: 'other', label: l('ltOther') },
@@ -378,15 +413,25 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
             )}
           </LtSection>
 
-          <LtSection id="letter" icon="letter" title={l('ltLetter')} defaultOpen alert={!f.recipient.trim() || !f.subject.trim()}
+          <LtSection id="letter" icon="letter" part="subject" reveal={reveal.letter} title={l('ltLetter')} defaultOpen alert={(!titleOnly && !f.recipient.trim()) || !f.subject.trim()}
             summary={f.subject || f.recipient || <span className="c-red">{l('ltNotChosen')}</span>}>
             <SelectField label={l('ltTemplate')} value={f.template_id} onValue={chooseTemplate} placeholder={l('ltNoTemplate')}
               options={ownerTemplates.map((x) => ({ value: String(x.id), label: uiLang === 'en' ? x.name_en || x.name : x.name }))} />
-            <SelectField label={l('ltRecipient')} required value={f.recipient_id} placeholder="—"
-              onValue={(v) => { const r = recipients.find((x) => String(x.id) === v); set({ recipient_id: v, recipient: r ? (f.language === 'en' ? r.name_en || r.name : r.name) : '' }); }}
-              options={[...recipients.filter((r) => r.active).map((r) => ({ value: String(r.id), label: uiLang === 'en' ? r.name_en || r.name : r.name })), { value: 'other', label: l('ltOtherRecipient') }]} />
-            {recipientOther && <TextField label={l('ltRecipient')} value={f.recipient} onValue={(v) => set({ recipient: v })} placeholder={l('ltRecipientPh')} />}
-            <TextField label={l('ltSubject')} required value={f.subject} onValue={(v) => set({ subject: v })} />
+            <div className="field">
+              <label>{l('ltLayout')}</label>
+              <Segmented value={f.layout} onValue={(v) => set({ layout: v })} options={[{ value: 'letter', label: l('ltLayoutLetter') }, { value: 'title', label: l('ltLayoutTitle') }]} />
+            </div>
+            {!titleOnly && <div className="lt-f lt-f-to" data-part="to">
+              <SelectField label={l('ltRecipient')} required value={f.recipient_id} placeholder="—"
+                onValue={(v) => { const r = recipients.find((x) => String(x.id) === v); set({ recipient_id: v, recipient: r ? (f.language === 'en' ? r.name_en || r.name : r.name) : '' }); }}
+                options={[...recipients.filter((r) => r.active).map((r) => ({ value: String(r.id), label: uiLang === 'en' ? r.name_en || r.name : r.name })), { value: 'other', label: l('ltOtherRecipient') }]} />
+              {recipientOther && <TextField label={l('ltRecipient')} value={f.recipient} onValue={(v) => set({ recipient: v })} placeholder={l('ltRecipientPh')} />}
+            </div>}
+            <div className="lt-f lt-f-subject" data-part="subject">
+            {titleOnly
+              ? <TextField label={l('ltTitle')} required value={f.subject} onValue={(v) => set({ subject: v })} placeholder={l('ltTitlePh')} />
+              : <TextField label={l('ltSubject')} required value={f.subject} onValue={(v) => set({ subject: v })} />}
+            </div>
             <div className="field">
               <label>{l('ltLanguage')}</label>
               <Segmented value={f.language} onValue={(v) => set({ language: v })} options={[{ value: 'ku', label: l('ltKurdish') }, { value: 'en', label: l('ltEnglish') }, { value: 'ar', label: l('ltArabic') }]} />
@@ -396,7 +441,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
             )}
           </LtSection>
 
-          <LtSection id="sign" icon="stamp" title={l('ltSecSigning')} alert={!signer}
+          <LtSection id="sign" icon="stamp" part="sign" reveal={reveal.sign} title={l('ltSecSigning')} alert={!signer}
             summary={signer ? `${uiLang === 'en' ? signer.name_en || signer.name : signer.name} · ${officeName(office)}` : <span className="c-red">{l('ltNoSigner')}</span>}>
             <SelectField label={l('ltSentFrom')} value={f.office} onValue={(v) => set({ office: v, signer_id: '' })}
               options={offices.map((o) => ({ value: o.key, label: officeName(o) }))} />
@@ -421,16 +466,16 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
             ]} />
           </LtSection>
 
-          <LtSection id="copies" icon="copy" title={l('ltCopiesTo')}
+          <LtSection id="copies" icon="copy" part="copies" reveal={reveal.copies} title={l('ltCopiesTo')}
             summary={f.copies.length ? l('ltCopiesCount', { n: number(f.copies.length) }) : l('ltCopiesNone')}>
             <CopiesEditor value={f.copies} onValue={(v) => set({ copies: v })} suggestions={copySuggestions} />
           </LtSection>
 
-          <LtSection id="more" icon="list" title={l('ltSecMore')} summary={moreSummary || l('ltNothingExtra')}>
+          <LtSection id="more" icon="list" part="meta" reveal={reveal.more} title={l('ltSecMore')} summary={moreSummary || l('ltNothingExtra')}>
             <DateField label={l('ltValidUntil')} value={f.valid_until} onValue={(v) => set({ valid_until: v })} />
-            <Checkbox label={l('ltReplyTo')} checked={replyTo} onValue={(v) => { setReplyTo(v); if (!v) set({ ref_no: '', ref_date: '' }); }} />
+            <div className="lt-f lt-f-replyto" data-part="ref"><Checkbox label={l('ltReplyTo')} checked={replyTo} onValue={(v) => { setReplyTo(v); if (!v) set({ ref_no: '', ref_date: '' }); }} /></div>
             {replyTo && (
-              <div className="lt-sub">
+              <div className="lt-sub lt-f-ref" data-part="ref">
                 <TextField label={l('ltRefNo')} ltr value={f.ref_no} onValue={(v) => set({ ref_no: v })} />
                 <DateField label={l('ltRefDate')} value={f.ref_date} onValue={(v) => set({ ref_date: v })} disabled={!f.ref_no.trim()} />
               </div>
@@ -453,7 +498,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
           </LtSection>
         </div>
 
-        <div className="lt-text">
+        <div className="lt-text" onFocusCapture={() => setPart('body')}>
           <div className="lt-text-head">
             <b>{l('ltBody')}</b>
             {loading && <Spinner size={14} />}
@@ -464,10 +509,8 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
           <RichEditor value={bodyHtml} version={version} dir={f.language === 'en' ? 'ltr' : 'rtl'} onValue={(h) => { setBodyHtml(h); setEdited(true); }} minHeight={420} />
         </div>
 
-        <div className="lt-preview">
-          <div className="lt-preview-head"><Icon name="eye" size={15} />{l('ltPreview')}</div>
-          <div className="lt-preview-scroll"><LetterSheet data={sheet} scale={0.56} /></div>
-        </div>
+        <PreviewPane data={sheet} pick={sheetPick} onDetach={() => setDetached(true)} detached={detached} />
+        {detached && <PreviewWindow title={personOk && personName ? `${l('ltPreview')} · ${personName}` : l('ltPreview')} data={sheet} pick={sheetPick} onClose={() => setDetached(false)} />}
       </div>
 
       {confirm && (
@@ -521,7 +564,7 @@ export function statusChip(s: Letter['status'], l: (k: LtKey) => string) {
 
 export function sheetOf(x: Letter, images = true): SheetData {
   return {
-    number: x.number, date: x.date, recipient: x.recipient, subject: x.subject, body: x.body, copies_to: x.copies_to, signer: x.signer,
+    number: x.number, date: x.date, recipient: x.recipient, subject: x.subject, layout: x.layout, body: x.body, copies_to: x.copies_to, signer: x.signer,
     language: x.language, status: x.status, verify_code: x.verify_code, verify_url: x.verify_url, valid_until: x.valid_until, images,
     head: x.head, ref_no: x.ref_no, ref_date: x.ref_date, attachments: x.attachments, urgent: x.urgent, confidential: x.confidential,
   };
@@ -640,12 +683,13 @@ function IssuedLetter({ id, action, onClose, onOpen }: { id: number; action?: Le
     if (action === 'archive' && !x.document_id) void archive(x);
   }, [x, numbering]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [detached, setDetached] = useState(false);
   const facts: [string, ReactNode][] = x ? [
     [l('ltNumberLong'), <b className="ltr">{x.number ?? '—'}</b>],
     [l('ltDate'), <span className="ltr">{x.date}</span>],
     [l('ltFor'), x.person_name],
     [l('ltTemplate'), x.template_name ?? l('ltNoTemplate')],
-    [l('ltRecipient'), x.recipient],
+    ...(x.layout === 'title' ? [[l('ltTitle'), x.subject] as [string, ReactNode]] : [[l('ltRecipient'), x.recipient] as [string, ReactNode]]),
     [l('ltSentFrom'), x.branch_id ? (uiLang === 'en' ? x.head.line_en || x.head.line_ku : x.head.line_ku) : l('ltHeadOffice')],
     ...(x.ref_no ? [[l('ltRefNo'), <span className="ltr">{x.ref_no}{x.ref_date ? ` · ${x.ref_date}` : ''}</span>] as [string, ReactNode]] : []),
     [l('ltSigner'), x.signer ? `${x.signer.name} · ${x.signer.title}` : '—'],
@@ -693,9 +737,12 @@ function IssuedLetter({ id, action, onClose, onOpen }: { id: number; action?: Le
               <ul className="lt-copy-list">{x.copies_to.map((c) => <li key={c}>{c}</li>)}</ul>
             </>}
           </div>
-          <div className="lt-preview big">
-            <div className="lt-preview-scroll"><LetterSheet data={sheetOf(x, images)} scale={0.655} /></div>
-          </div>
+          <PreviewPane big data={sheetOf(x, images)} onDetach={() => setDetached(true)} detached={detached} />
+          {detached && <PreviewWindow title={`${l('ltLetter')} ${x.number ?? ''} · ${x.person_name}`} data={sheetOf(x, images)} onClose={() => setDetached(false)}
+            actions={<>
+              <Button icon="pdf" busy={busy === 'pdf'} onClick={() => void savePdf(x)}>PDF</Button>
+              <Button variant="primary" icon="print" busy={busy === 'print'} disabled={x.status === 'cancelled'} onClick={() => void print()}>{l('ltRbPrint')}</Button>
+            </>} />}
           <div ref={holder} className="lt-print-holder" aria-hidden><LetterSheet data={sheetOf(x, images)} /></div>
         </div>
       )}
