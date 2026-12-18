@@ -1452,15 +1452,15 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .fy-stat.bad { border-inline-start-color: var(--c-red); } .fy-stat.bad > b { color: var(--c-red); }
 .fy-stat.warn { border-inline-start-color: var(--c-amber); } .fy-stat.warn > b { color: var(--c-amber); }
 .fy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
-.fy-year { display: flex; flex-direction: column; gap: 3px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); border-top: 3px solid var(--line); min-width: 0; }
+.fy-year { display: flex; flex-direction: column; gap: 3px; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line); background: var(--surface); min-width: 0; }
 .fy-top { display: flex; align-items: center; justify-content: space-between; }
 .fy-top b { font-size: 15px; }
 .fy-state { font-size: 12px; font-weight: 600; }
 .fy-detail { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fy-year.paid, .fy-year.old { border-top-color: var(--c-green); background: var(--ok-bg); } .fy-year.paid .fy-state, .fy-year.old .fy-state, .fy-year.paid svg, .fy-year.old svg { color: var(--ok); }
-.fy-year.unrecorded, .fy-year.joined { border-top-color: #7fb894; } .fy-year.unrecorded .fy-state, .fy-year.joined .fy-state, .fy-year.unrecorded svg, .fy-year.joined svg { color: var(--ok); }
-.fy-year.exempt { border-top-color: var(--c-amber); background: var(--warn-bg); } .fy-year.exempt .fy-state, .fy-year.exempt svg { color: var(--warn); }
-.fy-year.unpaid { border-top-color: var(--c-red); background: var(--bad-bg); } .fy-year.unpaid .fy-state, .fy-year.unpaid svg { color: var(--bad); } .fy-year.unpaid .fy-detail { color: var(--bad); font-weight: 600; }
-.fy-year.part { border-top-color: #f79009; } .fy-year.part .fy-state, .fy-year.part svg { color: var(--warn); }
-.fy-year.upcoming { border-style: dashed; border-top-style: solid; border-top-color: var(--c-blue); } .fy-year.upcoming .fy-state, .fy-year.upcoming svg { color: var(--c-blue); }
+.fy-year.paid, .fy-year.old { background: var(--ok-bg); border-color: #cfe7d6; } .fy-year.paid .fy-state, .fy-year.old .fy-state, .fy-year.paid svg, .fy-year.old svg { color: var(--ok); }
+.fy-year.unrecorded, .fy-year.joined { } .fy-year.unrecorded .fy-state, .fy-year.joined .fy-state, .fy-year.unrecorded svg, .fy-year.joined svg { color: var(--ok); }
+.fy-year.exempt { background: var(--warn-bg); border-color: #f5dcb3; } .fy-year.exempt .fy-state, .fy-year.exempt svg { color: var(--warn); }
+.fy-year.unpaid { background: var(--bad-bg); border-color: #f4c9c5; } .fy-year.unpaid .fy-state, .fy-year.unpaid svg { color: var(--bad); } .fy-year.unpaid .fy-detail { color: var(--bad); font-weight: 600; }
+.fy-year.part { } .fy-year.part .fy-state, .fy-year.part svg { color: var(--warn); }
+.fy-year.upcoming { border-style: dashed; } .fy-year.upcoming .fy-state, .fy-year.upcoming svg { color: var(--c-blue); }
 .fy-year.not_member { opacity: .6; }
