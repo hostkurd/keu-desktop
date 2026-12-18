@@ -8,8 +8,10 @@ import { useHost } from '../../ui/popups';
  * and alignment. The HTML goes out through onValue; `value` is only read when
  * `version` changes (a new template), so typing never jumps the cursor.
  */
-export function RichEditor({ value, version, onValue, dir, extra, minHeight = 320 }: {
+export function RichEditor({ value, version, onValue, dir, extra, minHeight = 320, page }: {
   value: string; version: number; onValue: (html: string) => void; dir: 'rtl' | 'ltr'; extra?: ReactNode; minHeight?: number;
+  /** Shows the text on a sheet of paper, with these lines above it (the template editor). */
+  page?: ReactNode;
 }) {
   const { lang } = useI18n();
   const { doc } = useHost();
@@ -48,15 +50,25 @@ export function RichEditor({ value, version, onValue, dir, extra, minHeight = 32
         <span className="grow" />
         {extra}
       </div>
-      <div
-        ref={box}
-        className="rte-area lt-body"
-        dir={dir}
-        contentEditable
-        suppressContentEditableWarning
-        style={{ minHeight }}
-        onInput={(e) => onValue((e.target as HTMLDivElement).innerHTML)}
-      />
+      {page !== undefined ? (
+        <div className="rte-desk">
+          <div className="rte-page" dir={dir}>
+            {page}
+            <div ref={box} className="rte-area lt-body" dir={dir} contentEditable suppressContentEditableWarning style={{ minHeight }}
+              onInput={(e) => onValue((e.target as HTMLDivElement).innerHTML)} />
+          </div>
+        </div>
+      ) : (
+        <div
+          ref={box}
+          className="rte-area lt-body"
+          dir={dir}
+          contentEditable
+          suppressContentEditableWarning
+          style={{ minHeight }}
+          onInput={(e) => onValue((e.target as HTMLDivElement).innerHTML)}
+        />
+      )}
     </div>
   );
 }

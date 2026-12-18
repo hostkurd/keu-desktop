@@ -12,12 +12,12 @@ import { Icon, type IconName } from '../ui/Icon';
 import { Avatar, NavItem } from '../ui/layout';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
 import { BranchesPage, HeadOfficePage, PaperPage } from './letters/Offices';
-import { NumberingPage, RecipientsPage, TemplatesPage } from './letters/LetterSetup';
+import { NumberingPage, RecipientsPage } from './letters/LetterSetup';
 import { useLetterText, type LtKey } from './letters/text';
 import { errorOf } from './letters/letters';
 import { SaveButtons, useSaverHost } from './settingsSave';
 
-type LetterPage = 'lt-head' | 'lt-branches' | 'lt-paper' | 'lt-templates' | 'lt-recipients' | 'lt-numbering';
+type LetterPage = 'lt-head' | 'lt-branches' | 'lt-paper' | 'lt-recipients' | 'lt-numbering';
 /** 'letters' opens the first Letters page. */
 export type Section = 'general' | 'files' | 'reports' | 'letters' | LetterPage | 'connection' | 'account';
 /** `permission`: the section shows only to users who have it ("*" = Super Admin only). */
@@ -37,12 +37,9 @@ const LETTER_PAGES: { key: LetterPage; label: LtKey; icon: IconName; hint: LtKey
   { key: 'lt-head', label: 'ltPgHead', icon: 'stamp', hint: 'ltPgHeadHint' },
   { key: 'lt-branches', label: 'ltBranches', icon: 'building', hint: 'ltPgBranchesHint' },
   { key: 'lt-paper', label: 'ltPaper', icon: 'print', hint: 'ltPgPaperHint' },
-  { key: 'lt-templates', label: 'ltTemplates', icon: 'doc', hint: 'ltTemplatesHint' },
   { key: 'lt-recipients', label: 'ltRecipients', icon: 'building', hint: 'ltRecipientsHint' },
   { key: 'lt-numbering', label: 'ltPgNumbering', icon: 'tag', hint: 'ltPgNumberingHint' },
 ];
-/** Before the Letters group in the list. */
-const BEFORE_LETTERS = 3;
 
 type Open = (section?: Section) => void;
 const SettingsDialogContext = createContext<Open>(() => {});
@@ -78,7 +75,19 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
   const go = (s: Section) => { host.clear(); setSection(s); };
   const page = letters.find((x) => x.key === section);
   const cur = sections.find((s) => s.key === section) ?? (page ? null : sections[0]);
-  const nav = (list: typeof sections) => list.map((s) => <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => go(s.key)} />);
+  // Groups that fold (Khalat 2026-12-18); each PC remembers which are folded. The open page's group always shows.
+  const [folded, setFolded] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem('keu.settings.nav') ?? '{}') as Record<string, boolean>; } catch { return {}; }
+  });
+  const fold = (k: string) => setFolded((f) => { const n = { ...f, [k]: !(f[k] ?? false) }; if (!n[k]) delete n[k]; localStorage.setItem('keu.settings.nav', JSON.stringify(n)); return n; });
+  type Item = { key: Section; label: string; icon: IconName };
+  const pick = (keys: Section[]): Item[] => sections.filter((s) => keys.includes(s.key)).map((s) => ({ key: s.key, label: t(s.label), icon: s.icon }));
+  const groups: { key: string; label: string; icon: IconName; items: Item[]; always?: boolean }[] = [
+    { key: 'pc', label: t('setGrThisPc'), icon: 'monitor', items: pick(['general', 'files']) },
+    { key: 'letters', label: l('ltLetters'), icon: 'letter', items: letters.map((s) => ({ key: s.key, label: l(s.label), icon: s.icon })), always: true },
+    { key: 'system', label: t('setGrOffice'), icon: 'gear', items: pick(['reports', 'connection']) },
+    { key: 'account', label: t('myAccount'), icon: 'user', items: pick(['account']) },
+  ];
 
   return (
     <Dialog
@@ -94,13 +103,19 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
         : <><span className="muted small">{page ? '' : t('settingsSaved')}</span><span className="grow" /><Button variant="primary" onClick={onClose}>{t('close')}</Button></>}
     >
       <SideLayout fill={!!page} nav={<>
-        {nav(sections.slice(0, BEFORE_LETTERS))}
-        {letters.length > 0 && <>
-          <div className="nav-group"><Icon name="letter" size={16} />{l('ltLetters')}</div>
-          {letters.map((s) => <div key={s.key} className="nav-sub"><NavItem label={l(s.label)} active={section === s.key} onClick={() => go(s.key)} /></div>)}
-          <div className="nav-sep" />
-        </>}
-        {nav(sections.slice(BEFORE_LETTERS))}
+        {groups.map((g) => {
+          if (g.items.length === 0) return null;
+          if (g.items.length === 1 && !g.always) return <NavItem key={g.key} icon={g.items[0].icon} label={g.items[0].label} active={section === g.items[0].key} onClick={() => go(g.items[0].key)} />;
+          const open = !folded[g.key] || g.items.some((x) => x.key === section);
+          return (
+            <div key={g.key} className="nav-fold">
+              <button type="button" className={`nav-group ${open ? 'open' : ''}`} aria-expanded={open} onClick={() => fold(g.key)}>
+                <Icon name={g.icon} size={16} /><span className="grow">{g.label}</span><Icon name="chevd" size={14} />
+              </button>
+              {open && g.items.map((s) => <div key={s.key} className="nav-sub"><NavItem label={s.label} active={section === s.key} onClick={() => go(s.key)} /></div>)}
+            </div>
+          );
+        })}
       </>}>
         {page ? <SectionTitle icon={page.icon} title={l(page.label)} hint={l(page.hint)} /> : cur && <SectionTitle icon={cur.icon} title={t(cur.label)} hint={t(cur.hint)} />}
         <Provider>
@@ -112,7 +127,6 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
           {section === 'lt-head' && <HeadOfficePage />}
           {section === 'lt-branches' && <BranchesPage />}
           {section === 'lt-paper' && <PaperPage />}
-          {section === 'lt-templates' && <TemplatesPage />}
           {section === 'lt-recipients' && <RecipientsPage />}
           {section === 'lt-numbering' && <NumberingPage />}
         </Provider>
