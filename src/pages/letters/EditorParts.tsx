@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '../../ui/controls';
 import { Icon, type IconName } from '../../ui/Icon';
 import { useLetterText } from './text';
@@ -15,10 +15,35 @@ const readOpen = (): Record<string, boolean> => {
  * summary of what is chosen so a folded section still says what it holds.
  * Each PC remembers which sections were left open.
  */
-export function LtSection({ id, icon, title, summary, alert, defaultOpen = false, children }: {
-  id: string; icon: IconName; title: string; summary?: ReactNode; alert?: boolean; defaultOpen?: boolean; children: ReactNode;
+export function LtSection({ id, icon, title, summary, alert, defaultOpen = false, reveal, part, children }: {
+  id: string; icon: IconName; title: string; summary?: ReactNode; alert?: boolean; defaultOpen?: boolean;
+  /**
+   * Changes when a part of the letter is clicked in a preview: the section
+   * opens, scrolls into view, flashes, and the field named by `focus` (a
+   * `lt-f-…` class) gets the cursor.
+   */
+  reveal?: { n: number; focus?: string } | null;
+  /** The letter part this section sets (outlined in the preview while you work here). */
+  part?: string;
+  children: ReactNode;
 }) {
   const [open, setOpen] = useState(() => readOpen()[id] ?? defaultOpen);
+  const [flash, setFlash] = useState(false);
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!reveal) return;
+    setOpen(true);
+    setFlash(true);
+    const t1 = window.setTimeout(() => {
+      const el = box.current;
+      if (!el) return;
+      el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      const target = reveal.focus ? el.querySelector<HTMLElement>(`.${reveal.focus} input, .${reveal.focus} select, .${reveal.focus} textarea`) : null;
+      (target ?? el.querySelector<HTMLElement>('.lt-sec-body input, .lt-sec-body select, .lt-sec-body textarea'))?.focus({ preventScroll: true });
+    }, 30);
+    const t2 = window.setTimeout(() => setFlash(false), 1300);
+    return () => { window.clearTimeout(t1); window.clearTimeout(t2); };
+  }, [reveal?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = () => {
     setOpen((v) => {
       localStorage.setItem(OPEN_KEY, JSON.stringify({ ...readOpen(), [id]: !v }));
@@ -26,7 +51,7 @@ export function LtSection({ id, icon, title, summary, alert, defaultOpen = false
     });
   };
   return (
-    <section className={`lt-sec ${open ? 'open' : ''}`}>
+    <section ref={box} className={`lt-sec ${open ? 'open' : ''} ${flash ? 'flash' : ''}`} data-part={part}>
       <button type="button" className="lt-sec-head" aria-expanded={open} onClick={toggle}>
         <span className="lt-sec-icon"><Icon name={icon} size={15} /></span>
         <span className="lt-sec-text">

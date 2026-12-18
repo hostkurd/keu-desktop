@@ -33,6 +33,11 @@ export type SheetData = {
 
 const MM = 3.78;
 
+/** The parts of a letter that can be clicked in a preview to reach their setting. */
+export type LetterPart = 'head' | 'meta' | 'to' | 'ref' | 'subject' | 'body' | 'sign' | 'copies' | 'foot';
+/** A preview that can be clicked: hover outlines a part, a click picks it. */
+export type SheetPick = { active: LetterPart | null; onPick: (p: LetterPart) => void; label: (p: LetterPart) => string };
+
 export const A4_W = 794;
 export const A4_H = 1123;
 
@@ -50,8 +55,10 @@ function Qr({ text, size }: { text: string; size: number }) {
 const ymd = (d: string | null) => (d ? d.slice(0, 10).replace(/-/g, '/') : '');
 
 /** One A4 page of an official letter on the union's letterhead. */
-export function LetterSheet({ data, scale = 1, paper: override }: {
+export function LetterSheet({ data, scale = 1, paper: override, pick }: {
   data: SheetData; scale?: number;
+  /** Clickable parts (the letter editor's previews). */
+  pick?: SheetPick;
   /** Paper settings being edited (Settings › Letters), over the saved ones. */
   paper?: Partial<NumberingSettings>;
 }) {
@@ -78,17 +85,24 @@ export function LetterSheet({ data, scale = 1, paper: override }: {
   const ref = data.ref_no?.trim()
     ? (data.ref_date ? w('ltRefLine').replace('{no}', data.ref_no).replace('{date}', ymd(data.ref_date)) : w('ltRefLineNoDate').replace('{no}', data.ref_no))
     : '';
+  // Props for one part: outlined on hover and when active, picked on click.
+  const pp = (part: LetterPart, cls: string) => (pick
+    ? {
+      className: `${cls} lt-part ${pick.active === part ? 'on' : ''}`, 'data-part': part, 'data-label': pick.label(part),
+      onClick: (e: React.MouseEvent) => { e.stopPropagation(); pick.onPick(part); },
+    }
+    : { className: cls });
   return (
     <div className="lt-sheet-wrap" style={{ width: A4_W * scale, height: A4_H * scale }}>
-      <div className={`lt-sheet ${preprinted ? 'preprinted' : ''}`} dir={dir} style={{ transform: `scale(${scale})`, paddingTop: preprinted ? Math.round((paper?.top_space_mm ?? 45) * MM) : undefined }}>
+      <div className={`lt-sheet ${preprinted ? 'preprinted' : ''} ${pick ? 'picking' : ''}`} dir={dir} style={{ transform: `scale(${scale})`, ['--lt-s' as string]: scale, paddingTop: preprinted ? Math.round((paper?.top_space_mm ?? 45) * MM) : undefined }}>
         {!preprinted && (
-          <header className="lt-head">
+          <header {...pp('head', 'lt-head')}>
             <div className="lt-head-ku" dir="rtl"><b>یەکێتی ئەندازیارانی کوردستان</b><span>{head?.line_ku || 'بارەگای گشتی · سلێمانی'}</span></div>
             <img src="/logo.svg" alt="" />
             <div className="lt-head-en" dir="ltr"><b>Kurdistan Engineers Union</b><span>{head?.line_en || 'Head office · Sulaymaniyah'}</span></div>
           </header>
         )}
-        <div className="lt-meta">
+        <div {...pp('meta', 'lt-meta')}>
           <div className="col">
             <span>{w('ltNo')}: <b className="ltr">{data.number ?? '—/————'}</b></span>
             <span>{w('ltDate')}: <b className="ltr">{ymd(data.date)}</b></span>
@@ -106,22 +120,22 @@ export function LetterSheet({ data, scale = 1, paper: override }: {
 
         {data.layout === 'title' ? (
           <>
-            <div className="lt-title">{data.subject || '…'}</div>
-            {ref && <div className="lt-ref">{ref}</div>}
+            <div {...pp('subject', 'lt-title')}>{data.subject || '…'}</div>
+            {ref && <div {...pp('ref', 'lt-ref')}>{ref}</div>}
           </>
         ) : (
           <>
-            <div className="lt-to"><span className="muted">{w('ltTo')} /</span> <b>{data.recipient || '…'}</b></div>
-            {ref && <div className="lt-ref">{ref}</div>}
-            <div className="lt-subject">{w('ltSubj')} / <u>{data.subject || '…'}</u></div>
+            <div {...pp('to', 'lt-to')}><span className="muted">{w('ltTo')} /</span> <b>{data.recipient || '…'}</b></div>
+            {ref && <div {...pp('ref', 'lt-ref')}>{ref}</div>}
+            <div {...pp('subject', 'lt-subject')}>{w('ltSubj')} / <u>{data.subject || '…'}</u></div>
           </>
         )}
 
-        <div className="lt-body" dangerouslySetInnerHTML={{ __html: data.body }} />
+        <div {...pp('body', 'lt-body')} dangerouslySetInnerHTML={{ __html: data.body }} />
         {/* An administrative order ends without "With regards". */}
         {data.layout !== 'title' && <div className="lt-regards">{w('ltRegards')}</div>}
 
-        <div className={`lt-sign ${data.copies_to.length ? '' : 'roomy'}`}>
+        <div {...pp('sign', `lt-sign ${data.copies_to.length ? '' : 'roomy'}`)}>
           <div className={`lt-sign-img ${draft || !data.signer ? 'empty' : ''}`}>
             {images && data.signer?.stamp_url && <img className="lt-stamp" src={data.signer.stamp_url} alt="" />}
             {images && data.signer?.signature_url && <img className="lt-signature" src={data.signer.signature_url} alt="" />}
@@ -133,13 +147,13 @@ export function LetterSheet({ data, scale = 1, paper: override }: {
         </div>
 
         {data.copies_to.length > 0 && (
-          <div className="lt-copies">
+          <div {...pp('copies', 'lt-copies')}>
             <b>{w('ltCopiesTo')} /</b>
             <ul>{data.copies_to.map((c, i) => <li key={i}>{c}</li>)}</ul>
           </div>
         )}
 
-        <footer className={`lt-foot ${preprinted ? 'bare' : ''}`}>
+        <footer {...pp('foot', `lt-foot ${preprinted ? 'bare' : ''}`)}>
           {!draft && data.verify_code ? (
             <span>{w('ltCheckOnline')} · {w('ltVerifyCode')}: <b className="ltr">{data.verify_code}</b>{data.valid_until && <> · {w('ltValidUntil')}: <b className="ltr">{ymd(data.valid_until)}</b></>}</span>
           ) : <span />}

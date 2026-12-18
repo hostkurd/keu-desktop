@@ -306,6 +306,16 @@ const WORDS = {
   ltLayoutTitle: ['تەنها ناونیشان', 'Title only'],
   ltTitle: ['ناونیشان', 'Title'],
   ltTitlePh: ['بۆ نموونە: فەرمانی کارگێری', 'e.g. Administrative order'],
+  ltPartHead: ['سەرپەڕە', 'Letterhead'],
+  ltPartMeta: ['ژمارە، بەروار و نیشانەکان', 'Number, date and marks'],
+  ltPartFoot: ['ژێرپەڕە', 'Footer'],
+  ltFitWidth: ['پڕی پانی', 'Fit width'],
+  ltWholePage: ['هەموو پەڕە', 'Whole page'],
+  ltOwnWindow: ['پەنجەرەی جیا', 'Own window'],
+  ltOwnWindowHint: ['پیشاندانی نووسراو بە گەورەیی لە پەنجەرەیەکی جیادا (دەکرێت بیبەیتە شاشەیەکی تر)', 'Show the letter large in its own window (it can go to another screen)'],
+  ltDragWider: ['ڕایبکێشە بۆ گەورەکردنی پێشبینین', 'Drag to make the preview wider'],
+  ltClickPart: ['کلیک لە بەشێک بکە بۆ گۆڕینی', 'Click a part to change it'],
+  ltNumberOnIssue: ['ژمارە و بەروار لە کاتی دەرکردن دادەنرێن', 'The number and date are set when the letter is issued'],
 } as const;
 
 export type LtKey = keyof typeof WORDS;
