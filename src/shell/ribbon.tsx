@@ -179,7 +179,7 @@ export function RibbonColumn({ children }: { children: ReactNode }) {
   return <div className="rcol">{children}</div>;
 }
 
-type ButtonProps = { icon: IconName; label: string; tone?: Tone; onClick?: () => void; disabled?: boolean; shortcut?: string; pressed?: boolean; changes?: boolean };
+type ButtonProps = { icon: IconName; label: string; tone?: Tone; onClick?: () => void; disabled?: boolean; shortcut?: string; pressed?: boolean; changes?: boolean; /** A small red count on the icon (e.g. requests waiting). */ badge?: number };
 
 /**
  * Buttons that change data are greyed out while the server can't be reached
@@ -193,7 +193,7 @@ function useOfflineLock(icon: IconName, changes?: boolean) {
 }
 
 /** A big ribbon button. Keep the label short: one or two words. */
-export function RibbonButton({ icon, label, tone = 'blue', onClick, disabled, shortcut, pressed, changes }: ButtonProps) {
+export function RibbonButton({ icon, label, tone = 'blue', onClick, disabled, shortcut, pressed, changes, badge }: ButtonProps) {
   disabled = useOfflineLock(icon, changes) || disabled;
   return (
     <button
@@ -204,7 +204,7 @@ export function RibbonButton({ icon, label, tone = 'blue', onClick, disabled, sh
       aria-pressed={pressed}
       title={shortcut ? `${label} (${shortcut})` : undefined}
     >
-      <Icon name={icon} className={`c-${tone}`} />
+      {badge ? <i className="rb-ico"><Icon name={icon} className={`c-${tone}`} /><b className="rb-badge">{badge > 99 ? '99+' : badge}</b></i> : <Icon name={icon} className={`c-${tone}`} />}
       <span>{label}</span>
     </button>
   );

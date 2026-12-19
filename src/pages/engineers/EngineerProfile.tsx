@@ -24,6 +24,7 @@ import { useReportViewer } from '../reports/ReportViewer';
 import { useEngineerDialog } from './EngineerDialog';
 import { useCardDialog } from './MembershipCard';
 import { usePersonalQrTools } from './PersonalQr';
+import { usePortalTools } from '../portal/PortalAccount';
 import { useProfileText } from './profileText';
 
 const ymd = (d: string | null | undefined) => (d ? d.slice(0, 10).replace(/-/g, '/') : '—');
@@ -62,6 +63,7 @@ export function EngineerProfilePage() {
   const q = useQuery({ queryKey: ['engineer', id], queryFn: () => api.get<Single<Engineer>>(`/engineers/${id}`).then((r) => r.data) });
   const e = q.data;
   const qr = usePersonalQrTools(e);
+  const portal = usePortalTools(e);
   const feeData = useEngineerFees(can('payments.engineers.view') ? id : null).data;
   const bureaus = useQuery({ queryKey: ['engineer', id, 'bureaus'], enabled: can('bureaus.view'),
     queryFn: () => api.get<Single<{ memberships: Membership[]; owned: { id: number; keu_id: number; name: string }[] }>>(`/engineers/${id}/bureaus`).then((r) => r.data) }).data;
@@ -96,6 +98,7 @@ export function EngineerProfilePage() {
           <RibbonButton icon="letter" tone="blue" label={p('pfLetter')} onClick={() => openLetter({ new: true, engineer: { id, ...ref } })} disabled={!can('letters.create')} />
           <RibbonButton icon="idcard" tone="violet" label={p('pfCardShort')} onClick={() => openCard([id])} disabled={!can('engineers.cards')} />
           <RibbonButton icon="qr" tone="violet" label={qr.label} onClick={qr.open} disabled={!qr.ready} />
+          <RibbonButton icon="globe" tone="amber" label={portal.label} onClick={portal.open} disabled={!portal.ready || !!e.deceased} />
           <RibbonColumn>
             <RibbonSmall icon="calendar" label={p('pfFees')} onClick={() => fees.engineer({ id, ref })} disabled={!can('payments.engineers.view')} />
             <RibbonSmall icon="folder" label={p('pfDocuments')} onClick={() => setFiles(true)} disabled={!can('documents.engineers.view')} />
@@ -129,6 +132,7 @@ export function EngineerProfilePage() {
             {e.last_card
               ? <div className={`pf-stat${e.last_card.valid_until < new Date().getFullYear() ? ' warn' : ''}`}><Icon name="idcard" size={18} /><div className="col"><b>{p(e.last_card.valid_until < new Date().getFullYear() ? 'pfCardExpired' : 'pfCardValid', { year: e.last_card.valid_until })}</b><span className="ltr">{e.last_card.printed_at.slice(0, 10).replace(/-/g, '/')}</span></div></div>
               : <div className="pf-stat"><Icon name="idcard" size={18} /><div className="col"><span>{p('pfNoCard')}</span></div></div>}
+            {portal.stat}
           </div>
           {qr.tile}
         </div>
@@ -243,6 +247,7 @@ export function EngineerProfilePage() {
         <div className="muted small" style={{ padding: '4px 2px 18px' }}>{p('pfLastChange')}: <span className="ltr">{e.updated_at ?? e.created_at}</span></div>
       </div>
       {qr.windows}
+      {portal.windows}
       {files && <FileManagerDialog owner={{ owner: 'engineer', id, name: e.full_name, no: e.keu_id }} onClose={() => setFiles(false)} />}
     </>
   );
