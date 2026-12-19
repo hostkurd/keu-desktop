@@ -277,7 +277,7 @@ export type LetterStyle = {
 };
 
 export const STYLE_OPTIONS_DEFAULT: StyleOptions = {
-  color: '#e8475f', color2: '#3aa757', logo: null, watermark: true,
+  color: '#d33f31', color2: '#497149', logo: null, watermark: true,
   org_ku: 'یەکێتی ئەندازیارانی کوردستان', org_ar: 'اتحاد مهندسي كوردستان', dept_ku: '', org_en: 'Kurdistan Engineers Union',
   corner: '', corner_en: '', band: true, band_text: 'Kurdistan Engineers Union', footer: '', size: 'large',
 };
