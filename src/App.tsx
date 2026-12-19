@@ -10,6 +10,7 @@ import { DashboardPage } from './pages/DashboardPage';
 import { EngineersPage } from './pages/engineers/EngineersPage';
 import { EngineerProfilePage } from './pages/engineers/EngineerProfile';
 import { RenewalCallsPage } from './pages/renewals/RenewalCallsPage';
+import { PortalRequestsPage } from './pages/portal/PortalRequestsPage';
 import { BureausPage } from './pages/bureaus/BureausPage';
 import { ProjectsPage } from './pages/projects/ProjectsPage';
 import { AdminPage } from './pages/admin/AdminPage';
@@ -20,6 +21,7 @@ import { Spinner } from './ui/controls';
 const routes: RouteObject[] = [
   { path: '/', element: <DashboardPage /> },
   { path: '/engineers', element: <EngineersPage /> },
+  { path: '/engineers/requests', element: <PortalRequestsPage /> },
   { path: '/engineers/:id', element: <EngineerProfilePage /> },
   { path: '/bureaus', element: <BureausPage /> },
   { path: '/bureaus/calls', element: <RenewalCallsPage /> },

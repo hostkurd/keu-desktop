@@ -17,6 +17,8 @@ import { BureauHistoryDialog } from '../bureaus/BureauHistory';
 import { useEngineerDialog } from './EngineerDialog';
 import { useCardDialog } from './MembershipCard';
 import { useProfileText } from './profileText';
+import { usePortalText } from '../portal/text';
+import { usePortalCounts } from '../portal/PortalRequestsPage';
 import { useSettings } from '../../lib/settings';
 import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
@@ -57,6 +59,8 @@ export function EngineersPage() {
   const report = useReportViewer();
   const openCard = useCardDialog();
   const p = useProfileText();
+  const pw = usePortalText();
+  const portalCounts = usePortalCounts(can('portal.requests')).data;
   useDocument(t('engineers'), 'users');
 
   const scanQr = useQrScan();
@@ -230,6 +234,9 @@ export function EngineersPage() {
         <RibbonGroup label={t('lookups')}>
           <RibbonButton icon="grad" tone="violet" label={t('rbFields')} onClick={() => openFields()} />
           <RibbonButton icon="money" tone="green" label={t('rbPrices')} onClick={() => fees.prices()} />
+        </RibbonGroup>
+        <RibbonGroup label={pw('ptPortal')}>
+          <RibbonButton icon="globe" tone="amber" label={pw('prRequests')} badge={portalCounts?.pending} onClick={() => open('/engineers/requests')} disabled={!can('portal.requests')} />
         </RibbonGroup>
         <RibbonGroup label={t('reports')}>
           <RibbonButton icon="chart" tone="amber" label={t('rbReport')} onClick={() => open('/reports')} disabled={!can('reports.view')} />
