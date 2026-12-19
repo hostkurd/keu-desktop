@@ -1,0 +1,24 @@
+{
+  "ku": [
+    "ڕێکخستنەکانی نووسراو لە یەک شوێن لە پەنجەرەی ڕێکخستنەکان (نووسینگەی سەرەکی، لقەکان، کاغەز و چاپ، وەرگرەکان، ژمارەدان)؛ پەنجەرەی ڕێکخستنەکان فراوانتر کرا و گرووپەکانی لای تەنیشت دادەخرێن و دەکرێنەوە",
+    "قاڵبەکانی نووسراو لە تابی تایبەتی خۆیان: گرووپ، گەڕان، تێبینی، ڕیزبەندی، کۆپیکردن، شاردنەوە و سڕینەوە",
+    "پێشبینینی نووسراو لە پەنجەرەی جیا بە زووم؛ کرتە لەسەر هەر بەشێکی نووسراو ڕێکخستنەکەی دەکاتەوە",
+    "شێوازی نوێی نووسراو «تەنها ناونیشان» (وەک فەرمانی کارگێری)؛ دێڕی «بۆ» ناوەڕاست کرا و جێگای زیاتر بۆ واژوو",
+    "چاککردنەوەی فۆڕم و پەنجەرە بڕاوەکان کاتێک قەبارەی نووسین گەورە دەکرێت",
+    "پارەدانی نوێ: فۆڕمی گەورەتر بە خشتەی ساڵەکان و پوختە؛ نیشانەی بەخشین بۆ هەر ساڵێک و چیپی «دراوە، تۆمار نەکراوە»",
+    "پرۆفایلی ئەندازیار: بەشی نوێی پارەی ساڵانە بە پوختە و هێڵی ساڵە ڕەنگکراوەکان؛ ساڵی تۆمارکردن وەک دراو دادەنرێت",
+    "کۆدی QR ی کەسی لەسەر پرۆفایلی ئەندازیار (چاپ، PDF، PNG، کۆپی)؛ سکانکردنی QR لە گەڕاندا ئەندازیارەکە دەکاتەوە",
+    "تابی گشتی فۆڕمی ئەندازیار بە گرووپی ڕێکخراو"
+  ],
+  "en": [
+    "Letter settings in one place in Settings (head office, branches, paper and printing, recipients, numbering); the Settings window is wider and its side groups fold",
+    "Letter templates have their own tab: groups, search, notes, ordering, duplicate, hide and delete",
+    "Letter preview in its own window with zoom; click any part of the letter to jump to its setting",
+    "New \"title only\" letter layout (e.g. administrative orders); the To line is centred and the signer has more room",
+    "Fixed clipped forms and windows when a larger text size is used",
+    "New payment: a larger form with a years table and summary; exempt tick per year and a \"Paid, not recorded\" chip",
+    "Engineer profile: new yearly fees section with a summary and coloured year strip; the registration year counts as paid",
+    "Personal QR code on the engineer profile (print, PDF, PNG, copy); scanning a QR code in search opens the engineer",
+    "The engineer form's General tab is arranged in titled group boxes"
+  ]
+}
