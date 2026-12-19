@@ -16,7 +16,7 @@ import { PreviewPane, PreviewWindow } from './Preview';
 import { useSettingsDialog } from '../SettingsDialog';
 import { RichEditor } from './RichEditor';
 import { CopiesEditor, LtSection } from './EditorParts';
-import { errorOf, fillTemplate, officeKey, useNumbering, useOffices, useRecipients, useSigners, useTemplates, type Letter, type LetterCheck, type Office, type LetterLang, type LetterLayout, type LetterOwner } from './letters';
+import { errorOf, fillTemplate, officeKey, styleOf, useNumbering, useStyles, type LetterStyle, useOffices, useRecipients, useSigners, useTemplates, type Letter, type LetterCheck, type Office, type LetterLang, type LetterLayout, type LetterOwner } from './letters';
 import { uploadOne } from '../documents/docs';
 import { usePayments } from '../payments/PaymentDialog';
 import { printPages, pdfOf } from '../reports/output';
@@ -132,6 +132,8 @@ type Form = {
   bureau: BureauRef | null;
   person: string;
   template_id: string;
+  /** '' = the template's style, else the default one. */
+  style_id: string;
   recipient_id: string;
   recipient: string;
   subject: string;
@@ -172,6 +174,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
   const recipients = useRecipients().data ?? [];
   const signers = useSigners().data ?? [];
   const numbering = useNumbering().data;
+  const styles = useStyles().data ?? [];
 
   const [f, setF] = useState<Form>(() => (seed ? {
     owner: seed.owner_type,
@@ -179,6 +182,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
     bureau: seed.bureau,
     person: seed.owner_type === 'other' ? seed.person_name : '',
     template_id: seed.template_id ? String(seed.template_id) : '',
+    style_id: seed.style_id ? String(seed.style_id) : '',
     recipient_id: seed.recipient_id ? String(seed.recipient_id) : seed.recipient ? 'other' : '',
     recipient: seed.recipient,
     subject: seed.subject,
@@ -200,6 +204,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
     bureau: start.bureau ?? null,
     person: '',
     template_id: start.templateId ? String(start.templateId) : '',
+    style_id: '',
     recipient_id: '',
     recipient: '',
     subject: '',
@@ -276,7 +281,11 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
   const autoSigner = office?.manager ?? office?.acting ?? headOffice?.manager ?? null;
   const signer = f.signer_id ? signers.find((s) => String(s.id) === f.signer_id) ?? null : autoSigner;
   const officeName = (o: Office | null) => (o ? (uiLang === 'en' ? (o.key === 'head' ? 'Head office' : o.name_en || o.name_ku) : (o.key === 'head' ? l('ltHeadOffice') : o.name_ku)) : '');
+  const styleName = (s: LetterStyle | null) => (s ? (uiLang === 'en' ? s.name_en || s.name : s.name) : '');
+  const tplStyle = templates.find((x) => String(x.id) === f.template_id)?.style_id ?? null;
+  const style = styleOf(styles, f.style_id ? Number(f.style_id) : tplStyle);
   const sheet: SheetData = {
+    style_id: style?.id ?? null,
     number: null, date: today(), recipient: f.recipient, subject: f.subject, layout: f.layout, body: bodyHtml, copies_to: f.copies,
     signer, language: f.language, status: 'draft', verify_code: null, verify_url: null, valid_until: f.valid_until || null, images: numbering?.print_images ?? true,
     head: office, ref_no: f.ref_no, ref_date: f.ref_date || null, attachments: Number(f.attachments) || 0, urgent: f.urgent, confidential: f.confidential,
@@ -297,6 +306,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
     bureau_id: f.owner === 'bureau' ? f.bureau?.id : null,
     person_name: f.owner === 'other' ? f.person : null,
     template_id: f.template_id ? Number(f.template_id) : null,
+    style_id: f.style_id ? Number(f.style_id) : null,
     recipient_id: f.recipient_id && !titleOnly ? Number(f.recipient_id) : null,
     recipient: titleOnly ? '' : f.recipient, subject: f.subject, layout: f.layout, body: bodyHtml, copies_to: f.copies,
     signer_id: f.signer_id ? Number(f.signer_id) : null, valid_until: f.valid_until || null, language: f.language,
@@ -472,6 +482,15 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
             <CopiesEditor value={f.copies} onValue={(v) => set({ copies: v })} suggestions={copySuggestions} />
           </LtSection>
 
+          <LtSection id="style" icon="image" part="head" reveal={reveal.style} title={l('ltStyle')} summary={style ? (uiLang === 'en' ? style.name_en || style.name : style.name) : ''}>
+            <SelectField label={l('ltStyle')} value={f.style_id} onValue={(v) => set({ style_id: v })}
+              options={[
+                { value: '', label: tplStyle ? `${l('ltStyleOfTemplate')} (${styleName(styleOf(styles, tplStyle))})` : l('ltStyleUseDefault').replace('{name}', styleName(styleOf(styles, null))) },
+                ...styles.filter((s) => s.active).map((s) => ({ value: String(s.id), label: styleName(s) })),
+              ]} />
+            <span className="muted small">{l('ltStyleIssuedNote')}</span>
+          </LtSection>
+
           <LtSection id="more" icon="list" part="meta" reveal={reveal.more} title={l('ltSecMore')} summary={moreSummary || l('ltNothingExtra')}>
             <DateField label={l('ltValidUntil')} value={f.valid_until} onValue={(v) => set({ valid_until: v })} />
             <div className="lt-f lt-f-replyto" data-part="ref"><Checkbox label={l('ltReplyTo')} checked={replyTo} onValue={(v) => { setReplyTo(v); if (!v) set({ ref_no: '', ref_date: '' }); }} /></div>
@@ -568,6 +587,7 @@ export function sheetOf(x: Letter, images = true): SheetData {
     number: x.number, date: x.date, recipient: x.recipient, subject: x.subject, layout: x.layout, body: x.body, copies_to: x.copies_to, signer: x.signer,
     language: x.language, status: x.status, verify_code: x.verify_code, verify_url: x.verify_url, valid_until: x.valid_until, images,
     head: x.head, ref_no: x.ref_no, ref_date: x.ref_date, attachments: x.attachments, urgent: x.urgent, confidential: x.confidential,
+    style_id: x.style_id ?? null, style: x.style ?? null,
   };
 }
 

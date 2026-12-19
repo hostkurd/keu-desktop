@@ -29,6 +29,8 @@ export type LetterRow = {
   confidential: boolean;
   template_id: number | null;
   template_name: string | null;
+  /** The style chosen for this letter; null = its template's or the default. */
+  style_id?: number | null;
   recipient_id: number | null;
   recipient: string;
   subject: string;
@@ -56,6 +58,8 @@ export type LetterRow = {
 
 /** A whole letter: the row plus what is printed. */
 export type Letter = LetterRow & {
+  /** The style as it was when issued (null on drafts and older letters). */
+  style?: LetterStyle | null;
   /** The letter text as HTML, already filled (issued letters keep it as issued). */
   body: string;
   copies_to: string[];
@@ -102,6 +106,8 @@ export type LetterTemplate = {
   /** HTML with {{field}} markers. */
   body: string;
   recipient_id: number | null;
+  /** The style its letters get; null = the default style. */
+  style_id?: number | null;
   valid_days: number | null;
   fee: string | null;
   active: boolean;
@@ -228,4 +234,60 @@ export function useOffices(opts: { enabled?: boolean } = {}) {
 export const officeKey = (branchId: number | null | undefined) => (branchId ? String(branchId) : 'head');
 export function useNumbering() {
   return useQuery({ queryKey: ['letter-numbering'], queryFn: () => api.get<Single<NumberingSettings>>('/letter-settings').then((r) => r.data) });
+}
+
+/* ---- Letter styles: the page design (header, footer, page), not the text ---- */
+
+/** The built-in page designs. A style is one of them with its own options. */
+export type StyleDesign = 'classic' | 'band';
+
+export type StyleOptions = {
+  /** Main colour (lines, side band) and second colour (the small mark under the band). */
+  color: string; color2: string;
+  /** The logo (data URL); null = the union's logo. */
+  logo: string | null;
+  /** The faded logo in the middle of the page. */
+  watermark: boolean;
+  /** The four header lines on the start side. */
+  org_ku: string; org_ar: string; dept_ku: string; org_en: string;
+  /** Over the number and date; empty = the sending office's line. */
+  corner: string; corner_en: string;
+  /** The coloured band down the page edge and its text. */
+  band: boolean; band_text: string;
+  /** The contact line at the bottom; empty = the office's address, phone, e-mail and website. */
+  footer: string;
+  /** Text size: normal or large. */
+  size: 'normal' | 'large';
+};
+
+export type LetterStyle = {
+  id: number;
+  name: string;
+  name_en: string | null;
+  design: StyleDesign;
+  /** The style new letters get when their template names none. */
+  is_default: boolean;
+  /** The built-in Default style: it cannot be deleted or renamed. */
+  system: boolean;
+  active: boolean;
+  options: StyleOptions;
+  /** Templates and letters using it. */
+  templates: number;
+  letters: number;
+};
+
+export const STYLE_OPTIONS_DEFAULT: StyleOptions = {
+  color: '#e8475f', color2: '#3aa757', logo: null, watermark: true,
+  org_ku: 'یەکێتی ئەندازیارانی کوردستان', org_ar: 'اتحاد مهندسي كوردستان', dept_ku: '', org_en: 'Kurdistan Engineers Union',
+  corner: '', corner_en: '', band: true, band_text: 'Kurdistan Engineers Union', footer: '', size: 'large',
+};
+
+export function useStyles() {
+  return useQuery({ queryKey: ['letter-styles'], queryFn: () => api.get<Single<LetterStyle[]>>('/letter-styles').then((r) => r.data), staleTime: 60_000 });
+}
+
+/** The style a letter is drawn with: its own, else its template's, else the default one. */
+export function styleOf(styles: LetterStyle[] | undefined, id: number | null | undefined): LetterStyle | null {
+  if (!styles?.length) return null;
+  return styles.find((s) => s.id === id) ?? styles.find((s) => s.is_default) ?? styles.find((s) => s.system) ?? null;
 }

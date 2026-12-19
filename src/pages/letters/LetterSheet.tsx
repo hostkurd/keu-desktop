@@ -1,6 +1,6 @@
 import qrcode from 'qrcode-generator';
 import { useMemo } from 'react';
-import { useNumbering, type LetterHead, type LetterLayout, type NumberingSettings, type LetterLang, type LetterStatus, type Signer } from './letters';
+import { styleOf, STYLE_OPTIONS_DEFAULT, useNumbering, useStyles, type LetterStyle, type LetterHead, type LetterLayout, type NumberingSettings, type LetterLang, type LetterStatus, type Signer } from './letters';
 import { letterWord } from './text';
 import { footerLines, REPORT_SETTINGS_DEFAULT, useReportSettings } from '../../lib/reportSettings';
 
@@ -29,6 +29,10 @@ export type SheetData = {
   attachments?: number;
   urgent?: boolean;
   confidential?: boolean;
+  /** The letter's style (page design); none = its template's or the default style. */
+  style_id?: number | null;
+  /** An issued letter's style as it was issued (a later change never moves it). */
+  style?: LetterStyle | null;
 };
 
 const MM = 3.78;
@@ -55,8 +59,10 @@ function Qr({ text, size }: { text: string; size: number }) {
 const ymd = (d: string | null) => (d ? d.slice(0, 10).replace(/-/g, '/') : '');
 
 /** One A4 page of an official letter on the union's letterhead. */
-export function LetterSheet({ data, scale = 1, paper: override, pick }: {
+export function LetterSheet({ data, scale = 1, paper: override, pick, style: styleOver }: {
   data: SheetData; scale?: number;
+  /** A style being edited (Settings › Letters › Styles), over the saved one. */
+  style?: LetterStyle | null;
   /** Clickable parts (the letter editor's previews). */
   pick?: SheetPick;
   /** Paper settings being edited (Settings › Letters), over the saved ones. */
@@ -69,6 +75,8 @@ export function LetterSheet({ data, scale = 1, paper: override, pick }: {
   const signerTitle = data.signer ? (lang === 'en' ? data.signer.title_en || data.signer.title : data.signer.title) : '';
   const settings = useReportSettings().data ?? REPORT_SETTINGS_DEFAULT;
   const saved = useNumbering().data;
+  const styles = useStyles().data;
+  const style = styleOver ?? data.style ?? styleOf(styles, data.style_id);
   const paper = saved || override ? { ...saved, ...override } as Partial<NumberingSettings> : undefined;
   const en = lang === 'en';
   // The letter footer of the letter settings, else the reports footer; then the office's address line.
@@ -92,6 +100,94 @@ export function LetterSheet({ data, scale = 1, paper: override, pick }: {
       onClick: (e: React.MouseEvent) => { e.stopPropagation(); pick.onPick(part); },
     }
     : { className: cls });
+  if (style?.design === 'band') {
+    const o = { ...STYLE_OPTIONS_DEFAULT, ...style.options };
+    const corner = (en ? o.corner_en.trim() || o.corner.trim() : o.corner.trim()) || (en ? head?.line_en || head?.line_ku : head?.line_ku || head?.line_en) || '';
+    const contactLine = o.footer.trim() || contact || foot.join('  -  ');
+    return (
+      <div className="lt-sheet-wrap" style={{ width: A4_W * scale, height: A4_H * scale }}>
+        <div className={`lt-sheet lt-band ${o.size} ${o.band ? 'with-band' : ''} ${pick ? 'picking' : ''}`} dir={dir} style={{ transform: `scale(${scale})`, ['--lt-s' as string]: scale, ['--lt-c' as string]: o.color, ['--lt-c2' as string]: o.color2 }}>
+          {o.watermark && <img className="lb-water" src={o.logo || '/logo.svg'} alt="" />}
+          {o.band && (
+            <div className="lb-band" aria-hidden>
+              <span dir="ltr">{o.band_text}</span>
+              <i />
+            </div>
+          )}
+          <header {...pp('head', 'lb-head')} dir="rtl">
+            <div className="lb-org">
+              {o.org_ku && <b>{o.org_ku}</b>}
+              {o.org_ar && <b className="ar">{o.org_ar}</b>}
+              {o.dept_ku && <b>{o.dept_ku}</b>}
+              {o.org_en && <b className="en" dir="ltr">{o.org_en}</b>}
+            </div>
+            <img className="lb-logo" src={o.logo || '/logo.svg'} alt="" />
+            <div {...pp('meta', 'lb-meta')} dir={dir}>
+              {corner && <b className="lb-corner">{corner}</b>}
+              <span>{w('ltNo')} : <b className="ltr lb-fill">{data.number ?? ''}</b></span>
+              <span>{w('ltDate')} : <b className="ltr lb-fill">{ymd(data.date)}</b></span>
+              {!!data.attachments && <span>{w('ltAttachLine').replace('{n}', String(data.attachments))}</span>}
+              {(data.urgent || data.confidential) && (
+                <span className="lt-marks">
+                  {data.confidential && <span className="lt-mark">{w('ltConfidential')}</span>}
+                  {data.urgent && <span className="lt-mark">{w('ltUrgent')}</span>}
+                </span>
+              )}
+            </div>
+          </header>
+          <div className="lb-rule" />
+
+          {data.layout === 'title' ? (
+            <>
+              <div {...pp('subject', 'lb-title')}>{data.subject || '…'}</div>
+              {ref && <div {...pp('ref', 'lt-ref')}>{ref}</div>}
+            </>
+          ) : (
+            <div className="lb-heads">
+              <div {...pp('to', 'lb-to')}>{w('ltTo')} / {data.recipient || '…'}</div>
+              <div {...pp('subject', 'lb-subject')}>{w('ltSubj')} / {data.subject || '…'}</div>
+              {ref && <div {...pp('ref', 'lt-ref')}>{ref}</div>}
+            </div>
+          )}
+
+          <div {...pp('body', 'lt-body lb-body')} dangerouslySetInnerHTML={{ __html: data.body }} />
+          {data.layout !== 'title' && <div className="lt-regards lb-regards">{w('ltRegards')} .</div>}
+
+          <div className="lb-bottom">
+            {data.copies_to.length > 0 ? (
+              <div {...pp('copies', 'lb-copies')}>
+                <u>{w('ltCopiesTo')}:</u>
+                <ul>{data.copies_to.map((c, i) => <li key={i}>{c}</li>)}</ul>
+              </div>
+            ) : <span />}
+            <div {...pp('sign', 'lt-sign lb-sign')}>
+              <div className={`lt-sign-img ${draft || !data.signer ? 'empty' : ''}`}>
+                {images && data.signer?.stamp_url && <img className="lt-stamp" src={data.signer.stamp_url} alt="" />}
+                {images && data.signer?.signature_url && <img className="lt-signature" src={data.signer.signature_url} alt="" />}
+                {draft && data.signer && <span className="lt-sign-hint">{w('ltSignAfterIssue')}</span>}
+                {draft && !data.signer && <span className="lt-sign-hint bad"><b>{w('ltNoSigner')}</b>{w('ltNoSignerHint')}</span>}
+              </div>
+              <b>{signerName}</b>
+              <b className="lb-sign-title">{signerTitle}</b>
+            </div>
+          </div>
+
+          <footer {...pp('foot', 'lb-foot')}>
+            <div className="lb-foot-top">
+              {showQr && !draft && data.verify_code ? <Qr text={verify} size={62} /> : <span className="lb-qr-gap" />}
+              {!draft && data.verify_code && (
+                <span className="lb-check">{w('ltCheckOnline')} · {w('ltVerifyCode')}: <b className="ltr">{data.verify_code}</b>{data.valid_until && <> · {w('ltValidUntil')}: <b className="ltr">{ymd(data.valid_until)}</b></>}</span>
+              )}
+            </div>
+            <div className="lb-contact" dir="ltr">{contactLine}</div>
+          </footer>
+
+          {data.status === 'draft' && <div className="lt-watermark">{w('ltDraftStamp')}</div>}
+          {data.status === 'cancelled' && <div className="lt-watermark red">{w('ltCancelledStamp')}</div>}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="lt-sheet-wrap" style={{ width: A4_W * scale, height: A4_H * scale }}>
       <div className={`lt-sheet ${preprinted ? 'preprinted' : ''} ${pick ? 'picking' : ''}`} dir={dir} style={{ transform: `scale(${scale})`, ['--lt-s' as string]: scale, paddingTop: preprinted ? Math.round((paper?.top_space_mm ?? 45) * MM) : undefined }}>

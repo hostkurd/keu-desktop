@@ -13,11 +13,12 @@ import { Avatar, NavItem } from '../ui/layout';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
 import { BranchesPage, HeadOfficePage, PaperPage } from './letters/Offices';
 import { NumberingPage, RecipientsPage } from './letters/LetterSetup';
+import { StylesPage } from './letters/Styles';
 import { useLetterText, type LtKey } from './letters/text';
 import { errorOf } from './letters/letters';
 import { SaveButtons, useSaverHost } from './settingsSave';
 
-type LetterPage = 'lt-head' | 'lt-branches' | 'lt-paper' | 'lt-recipients' | 'lt-numbering';
+type LetterPage = 'lt-head' | 'lt-branches' | 'lt-styles' | 'lt-paper' | 'lt-recipients' | 'lt-numbering';
 /** 'letters' opens the first Letters page. */
 export type Section = 'general' | 'files' | 'reports' | 'letters' | LetterPage | 'connection' | 'account';
 /** `permission`: the section shows only to users who have it ("*" = Super Admin only). */
@@ -36,6 +37,7 @@ const SECTIONS: { key: Exclude<Section, 'letters' | LetterPage>; label: Key; ico
 const LETTER_PAGES: { key: LetterPage; label: LtKey; icon: IconName; hint: LtKey }[] = [
   { key: 'lt-head', label: 'ltPgHead', icon: 'stamp', hint: 'ltPgHeadHint' },
   { key: 'lt-branches', label: 'ltBranches', icon: 'building', hint: 'ltPgBranchesHint' },
+  { key: 'lt-styles', label: 'ltStyles', icon: 'image', hint: 'ltPgStylesHint' },
   { key: 'lt-paper', label: 'ltPaper', icon: 'print', hint: 'ltPgPaperHint' },
   { key: 'lt-recipients', label: 'ltRecipients', icon: 'building', hint: 'ltRecipientsHint' },
   { key: 'lt-numbering', label: 'ltPgNumbering', icon: 'tag', hint: 'ltPgNumberingHint' },
@@ -126,6 +128,7 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
           {section === 'account' && <Account />}
           {section === 'lt-head' && <HeadOfficePage />}
           {section === 'lt-branches' && <BranchesPage />}
+          {section === 'lt-styles' && <StylesPage />}
           {section === 'lt-paper' && <PaperPage />}
           {section === 'lt-recipients' && <RecipientsPage />}
           {section === 'lt-numbering' && <NumberingPage />}

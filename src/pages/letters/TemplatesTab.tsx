@@ -19,6 +19,7 @@ import { RichEditor, insertHtmlAtCursor } from './RichEditor';
 import {
   FIELDS, chipsToMarkers, errorOf, fieldLabel, fillTemplate, markersToChips, useOffices, useRecipients, useTemplates,
   type FieldScope, type LetterTemplate,
+  styleOf, useStyles, type LetterStyle,
 } from './letters';
 import { useLetterText, type LtKey } from './text';
 
@@ -65,6 +66,8 @@ export function TemplatesTab() {
   const query = useTemplates();
   const list = useMemo(() => query.data ?? [], [query.data]);
   const recipients = useRecipients().data ?? [];
+  const styles = useStyles().data ?? [];
+  const styleLabel = (x: LetterStyle | null) => (x ? (lang === 'en' ? x.name_en || x.name : x.name) : '');
   const chipLang = lang === 'en' ? 'en' : 'ku';
   const nameOf = (x: LetterTemplate) => (lang === 'en' ? x.name_en || x.name : x.name);
 
@@ -138,7 +141,7 @@ export function TemplatesTab() {
       const payload = {
         name: form.name, name_en: form.name_en || null, category: form.category || null, description: form.description || null,
         applies_to: form.applies_to, language: form.language, subject: form.subject, layout: form.layout ?? 'letter',
-        body: chipsToMarkers(body), recipient_id: form.recipient_id, valid_days: form.valid_days,
+        body: chipsToMarkers(body), recipient_id: form.recipient_id, style_id: form.style_id ?? null, valid_days: form.valid_days,
         fee: form.fee && Number(form.fee) > 0 ? Number(form.fee) : null, active: form.active,
       };
       const id = form.id
@@ -161,7 +164,7 @@ export function TemplatesTab() {
   const patch = async (x: LetterTemplate, c: Partial<LetterTemplate>) => {
     const payload = {
       name: x.name, name_en: x.name_en, category: x.category ?? null, description: x.description ?? null, applies_to: x.applies_to, language: x.language,
-      subject: x.subject, layout: x.layout ?? 'letter', body: x.body, recipient_id: x.recipient_id, valid_days: x.valid_days,
+      subject: x.subject, layout: x.layout ?? 'letter', body: x.body, recipient_id: x.recipient_id, style_id: x.style_id ?? null, valid_days: x.valid_days,
       fee: x.fee && Number(x.fee) > 0 ? Number(x.fee) : null, active: x.active, ...c,
     };
     await api.put(`/letter-templates/${x.id}`, payload);
@@ -366,6 +369,8 @@ export function TemplatesTab() {
                   <Segmented value={form.layout ?? 'letter'} onValue={(v) => set({ layout: v, ...(v === 'title' ? { recipient_id: null } : {}) })} options={[{ value: 'letter', label: l('ltLayoutLetter') }, { value: 'title', label: l('ltLayoutTitle') }]} />
                 </div>
                 <SelectField label={l('ltLanguage')} value={form.language} onValue={(v) => set({ language: v as LetterTemplate['language'] })} options={[{ value: 'ku', label: l('ltKurdish') }, { value: 'en', label: l('ltEnglish') }, { value: 'ar', label: l('ltArabic') }]} />
+                <SelectField label={l('ltStyle')} value={form.style_id ? String(form.style_id) : ''} onValue={(v) => set({ style_id: v ? Number(v) : null })}
+                  options={[{ value: '', label: l('ltStyleUseDefault').replace('{name}', styleLabel(styleOf(styles, null))) }, ...styles.filter((x) => x.active).map((x) => ({ value: String(x.id), label: styleLabel(x) }))]} />
                 {!titleOnly && <SelectField label={l('ltDefaultRecipient')} value={form.recipient_id ? String(form.recipient_id) : ''} placeholder="—" onValue={(v) => set({ recipient_id: v ? Number(v) : null })} options={[{ value: '', label: '—' }, ...recipients.map((r) => ({ value: String(r.id), label: r.name }))]} />}
               </LtSection>
               <LtSection id="tp-rules" icon="clock" title={l('tpSecRules')} summary={[form.valid_days ? `${number(form.valid_days)} ${l('tpDays')}` : '', form.fee && Number(form.fee) > 0 ? `${number(Number(form.fee))} IQD` : l('ltNoFee')].filter(Boolean).join(' · ')}>
@@ -480,7 +485,7 @@ function TemplatePreview({ form, body }: { form: LetterTemplate; body: string })
         <LetterSheet scale={scale} data={{
           number: '2026/0154', date: today, recipient: form.layout === 'title' ? '' : values['letter.recipient'] ?? recipient, subject: form.subject, layout: form.layout,
           body: fillTemplate(body, values, lang === 'en' ? 'en' : 'ku'), copies_to: [], signer: head?.manager ?? null,
-          language: form.language, status: 'issued', verify_code: 'K7Q4-M2XP', verify_url: null, valid_until: until || null, images: true, head,
+          language: form.language, status: 'issued', verify_code: 'K7Q4-M2XP', verify_url: null, valid_until: until || null, images: true, head, style_id: form.style_id ?? null,
         }} />
       </div>
     </div>
