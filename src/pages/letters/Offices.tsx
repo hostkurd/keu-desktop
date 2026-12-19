@@ -64,13 +64,13 @@ export function Prop({ label, children, top }: { label: ReactNode; children: Rea
 }
 
 /** The "Kurdish | English" heads over two-language rows. */
-function LangHeads() {
+export function LangHeads() {
   const l = useLetterText();
   return <div className="ls-prop ls-langs"><span /><div className="ls-prop-v"><span>{l('ltInKurdish')}</span><span>{l('ltInEnglish')}</span></div></div>;
 }
 
 /** A fixed-size picture box with Choose / Remove under it. */
-function ImageTile({ label, value, onValue, disabled }: { label: string; value: string | null; onValue: (v: string | null) => void; disabled?: boolean }) {
+export function ImageTile({ label, value, onValue, disabled }: { label: string; value: string | null; onValue: (v: string | null) => void; disabled?: boolean }) {
   const l = useLetterText();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
