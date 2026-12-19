@@ -1640,7 +1640,7 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .lt-band.large .lb-body { font-size: 16px; }
 .lt-band .lb-regards { position: relative; }
 .lt-band .lb-bottom { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; position: relative; padding-top: 20px; }
-.lt-band .lb-sign { margin: 0; padding: 0; width: 360px; }
+.lt-band .lb-sign { margin: 0 0 70px; padding: 0; width: 360px; }
 .lt-band .lb-sign b { font-size: 16px; }
 .lt-band .lb-sign .lb-sign-title { font-size: 15px; }
 .lt-band .lb-copies { font-size: 13px; padding-bottom: 6px; }
