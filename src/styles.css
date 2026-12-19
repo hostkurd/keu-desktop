@@ -1616,7 +1616,7 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 /* ---- Letter style "band" (Settings › Letters › Styles): coloured rule, side band, faded logo ---- */
 .lt-sheet.lt-band { padding: 40px 54px 22px 48px; font-size: 15px; color: #111; }
 .lt-sheet.lt-band.with-band { padding-right: 70px; }
-.lt-band .lb-band { position: absolute; top: 70px; bottom: 120px; right: 22px; width: 28px; background: var(--lt-c); display: flex; align-items: center; justify-content: center; }
+.lt-band .lb-band { position: absolute; top: 0; bottom: 120px; right: 22px; width: 28px; background: var(--lt-c); display: flex; align-items: center; justify-content: center; }
 .lt-band .lb-band span { writing-mode: vertical-rl; transform: rotate(180deg); color: #fff; font-weight: 700; font-size: 14px; white-space: nowrap; letter-spacing: .01em; font-family: 'Segoe UI', Arial, sans-serif; }
 .lt-band .lb-band i { position: absolute; bottom: -44px; left: 2px; width: 24px; height: 24px; background: var(--lt-c2); }
 .lt-band .lb-water { position: absolute; top: 50%; left: 50%; width: 560px; transform: translate(-50%, -42%); opacity: .1; pointer-events: none; }
