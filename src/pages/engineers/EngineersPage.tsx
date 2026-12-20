@@ -236,7 +236,7 @@ export function EngineersPage() {
           <RibbonButton icon="money" tone="green" label={t('rbPrices')} onClick={() => fees.prices()} />
         </RibbonGroup>
         <RibbonGroup label={pw('ptPortal')}>
-          <RibbonButton icon="globe" tone="amber" label={pw('prRequests')} badge={portalCounts?.pending} onClick={() => open('/engineers/requests')} disabled={!can('portal.requests')} />
+          <RibbonButton icon="globe" tone="amber" label={pw('prRequests')} badge={portalCounts?.pending} onClick={() => open('/portal')} disabled={!can('portal.requests')} />
         </RibbonGroup>
         <RibbonGroup label={t('reports')}>
           <RibbonButton icon="chart" tone="amber" label={t('rbReport')} onClick={() => open('/reports')} disabled={!can('reports.view')} />

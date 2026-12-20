@@ -1687,3 +1687,14 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .lt-plain .lp-foot { position: relative; border-top: 1.5px solid var(--lt-c); padding-top: 10px; display: flex; flex-direction: row; align-items: center; gap: 14px; }
 .lt-plain .lp-contact { display: flex; flex-direction: column; gap: 2px; font-family: 'Times New Roman', Georgia, serif; font-size: 16px; }
 .lt-plain .lp-check { margin-left: auto; align-self: flex-end; }
+
+/* Portal tab (src/pages/portal): tab count, who sent it, accounts, summary */
+.rtab-badge { display: inline-block; min-width: 17px; height: 17px; margin-inline-start: 6px; padding: 0 5px; border-radius: 9px; background: #d93025; color: #fff; font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; vertical-align: 1px; box-sizing: border-box; }
+.pn-from { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #fff3e8; color: #9a3412; }
+.pn-from.bureau { background: #eaf6ee; color: #1f6b3a; }
+.pn-from.owner { background: #eef2f6; color: #344054; }
+.pa-old { color: var(--muted); text-decoration: line-through; }
+.ps-page { flex: 1; min-width: 0; overflow: auto; padding: 18px 22px; background: var(--soft); display: flex; flex-direction: column; gap: 14px; }
+.ps-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.ps-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ps-total td { font-weight: 700; background: var(--soft); }
