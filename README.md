@@ -17,6 +17,21 @@ Staff install the app with the setup: **https://cdn.keu92.org/KEU-Setup.exe** (K
 English, installs for the Windows user without asking for admin rights). After that the app
 checks for updates when it starts and every 4 hours.
 
+**Silent install (for IT).** Run the setup *as the staff member's own Windows user* (it installs
+for that user, so an admin account would install it for the admin only):
+
+```
+KEU-Setup.exe /S /SERVER=https://keu.apps.hostkurd.com/api/v1 /APPLANG=ku
+```
+
+- `/S` installs without any window (Start menu and desktop shortcuts are made).
+- `/SERVER=` sets the server address the app uses (optional; read once on the first start,
+  Super Admin can change it later under File > Server).
+- `/APPLANG=ku` or `en` sets the app's language for the first start (optional).
+- `/R` opens KEU when the install is done. `/NS` makes no shortcuts.
+- Remove silently: `"%LOCALAPPDATA%\KEU\uninstall.exe" /S` (add `/DELETEAPPDATA` to also remove
+  this computer's KEU settings, sign-in and cache).
+
 Every push also builds a test setup and the portable `.exe` on GitHub Actions ("Build"
 workflow): open the run and download **keu-windows-setup** or **keu-windows-portable** under
 *Artifacts*.

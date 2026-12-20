@@ -494,6 +494,24 @@ Section Install
 
   ; KEU: remember the language for the uninstaller and the next setup
   WriteRegStr HKCU "${MANUPRODUCTKEY}" "Installer Language" $LANGUAGE
+  ; KEU: for IT, a silent install can set the server address and the language for the app
+  ; (read once by the app's `setup_server` / `setup_language`):
+  ;   KEU-Setup.exe /S /SERVER=https://keu.example.org/api/v1 /APPLANG=ku
+  ClearErrors
+  ${GetOptions} $CMDLINE "/SERVER=" $R0
+  ${IfNot} ${Errors}
+  ${AndIf} $R0 != ""
+    WriteRegStr HKCU "Software\KEU\Setup" "ServerUrl" $R0
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $CMDLINE "/APPLANG=" $R0
+  ${IfNot} ${Errors}
+    ${If} $R0 == "en"
+    ${OrIf} $R0 == "ku"
+      WriteRegStr HKCU "Software\KEU\Setup" "AppLanguage" $R0
+    ${EndIf}
+  ${EndIf}
+
   ; KEU: the app starts in the setup's language (read once by the app's `setup_language`);
   ; not for silent updates, which keep the language chosen in the app
   ${If} $PassiveMode <> 1

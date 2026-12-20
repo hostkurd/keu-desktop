@@ -598,18 +598,16 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
-/// The language chosen in the setup (HKCU\Software\KEU\Setup, value AppLanguage: "ku" or
-/// "en"), given once after an install: the value is removed, so a language picked later
-/// in the app stays.
-#[tauri::command]
-fn setup_language() -> Option<String> {
+/// A value the setup left for the app in HKCU\Software\KEU\Setup, given once: it is
+/// removed when read, so a later choice in the app stays.
+fn take_setup_value(name: &str) -> Option<String> {
     #[cfg(windows)]
     {
         use windows::core::{HSTRING, PCWSTR};
         use windows::Win32::System::Registry::{RegDeleteKeyValueW, RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ};
         let key = HSTRING::from(r"Software\KEU\Setup");
-        let value = HSTRING::from("AppLanguage");
-        let mut buf = [0u16; 32];
+        let value = HSTRING::from(name);
+        let mut buf = [0u16; 512];
         let mut size = (buf.len() * 2) as u32;
         let found = unsafe {
             RegGetValueW(
@@ -630,13 +628,27 @@ fn setup_language() -> Option<String> {
             let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, PCWSTR(key.as_ptr()), PCWSTR(value.as_ptr()));
         }
         let len = (size as usize / 2).min(buf.len());
-        let text = String::from_utf16_lossy(&buf[..len]).trim_end_matches('\0').trim().to_string();
-        matches!(text.as_str(), "ku" | "en").then_some(text)
+        Some(String::from_utf16_lossy(&buf[..len]).trim_end_matches('\0').trim().to_string())
     }
     #[cfg(not(windows))]
     {
+        let _ = name;
         None
     }
+}
+
+/// The language chosen in the setup (value AppLanguage: "ku" or "en"), given once after
+/// an install.
+#[tauri::command]
+fn setup_language() -> Option<String> {
+    take_setup_value("AppLanguage").filter(|t| matches!(t.as_str(), "ku" | "en"))
+}
+
+/// The server address given to the setup (`/SERVER=https://...`, value ServerUrl), given
+/// once after an install: IT can set it on every computer with a silent install.
+#[tauri::command]
+fn setup_server() -> Option<String> {
+    take_setup_value("ServerUrl").filter(|t| (t.starts_with("https://") || t.starts_with("http://")) && t.len() > 10 && !t.contains(char::is_whitespace))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -655,7 +667,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![save_export,
             save_binary, show_in_folder, open_file, open_url, save_url, save_urls, list_scanners, scan_pages, dialog_window_do, app_ready,
             device::device_info, device::device_token, device::set_device_token,
-            update::update_supported, update::update_download, update::update_install, setup_language, watchdog::alive])
+            update::update_supported, update::update_download, update::update_install, setup_language, setup_server, watchdog::alive])
         .setup(|app| {
             // The main window is built here (not from the config alone) so that it can open pop-out windows.
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("no main window in the config")?;

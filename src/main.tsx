@@ -19,7 +19,8 @@ import { AppCrashGuard } from './ui/CrashGuard';
 import { initDevice } from './lib/device';
 import { watchKeyboard } from './ui/popout';
 import { isConnectionError, onReconnect, setConnectionProbe } from './lib/connection';
-import { request } from './lib/api';
+import { request, setServerUrl, inTauri } from './lib/api';
+import { invoke } from '@tauri-apps/api/core';
 
 watchKeyboard(window);
 
@@ -42,8 +43,14 @@ document.addEventListener('contextmenu', (e) => {
   if (!el.closest('input, textarea, [contenteditable="true"]')) e.preventDefault();
 });
 
+// A server address given to the setup (KEU-Setup.exe /S /SERVER=https://...) is used once,
+// before the first request; staff can change it later in the app.
+const setupServer = inTauri
+  ? invoke<string | null>('setup_server').then((url) => { if (url) setServerUrl(url); }).catch(() => {})
+  : Promise.resolve();
+
 // This computer's activation is read first: every request sends it.
-void initDevice().then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
+void setupServer.then(initDevice).then(() => ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <I18nProvider>
       <QueryClientProvider client={queryClient}>
