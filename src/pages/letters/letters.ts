@@ -239,7 +239,7 @@ export function useNumbering() {
 /* ---- Letter styles: the page design (header, footer, page), not the text ---- */
 
 /** The built-in page designs. A style is one of them with its own options. */
-export type StyleDesign = 'classic' | 'band';
+export type StyleDesign = 'classic' | 'band' | 'plain';
 
 export type StyleOptions = {
   /** Main colour (lines, side band) and second colour (the small mark under the band). */

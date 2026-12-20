@@ -63,7 +63,8 @@ export function StylesPage() {
     const r = await api.post<Single<LetterStyle>>('/letter-styles', { copy_of: from.id, name: `${from.name} 2`, name_en: from.name_en ? `${from.name_en} 2` : null });
     setSel(r.data.id);
   });
-  const band = f.design === 'band';
+  const band = f.design === 'band' || f.design === 'plain';
+  const isBand = f.design === 'band';
   const o = f.options;
   const sample: SheetData = {
     number: `${new Date().getFullYear()}/0154`, date: new Date().toISOString().slice(0, 10),
@@ -81,10 +82,10 @@ export function StylesPage() {
           <div className="of-list st-list">
             {styles.map((s) => (
               <button key={s.id} type="button" className={`of-row ${s.id === cur.id ? 'on' : ''}`} onClick={() => !dirty && setSel(s.id)} disabled={dirty && s.id !== cur.id}>
-                <span className={`st-swatch ${s.design}`} style={{ ['--c' as string]: s.design === 'band' ? s.options.color : '#0b5cad' }} />
+                <span className={`st-swatch ${s.design}`} style={{ ['--c' as string]: s.design === 'classic' ? '#0b5cad' : s.options.color }} />
                 <span className="col grow" style={{ gap: 2 }}>
                   <b>{nameOf(s)}</b>
-                  <span className="muted small">{l(s.design === 'band' ? 'ltDesignBand' : 'ltDesignClassic')}</span>
+                  <span className="muted small">{l(s.design === 'band' ? 'ltDesignBand' : s.design === 'plain' ? 'ltDesignPlain' : 'ltDesignClassic')}</span>
                 </span>
                 {s.is_default && <Chip tone="ok">{l('ltStyleDefaultChip')}</Chip>}
                 {s.system && <Chip>{l('ltStyleBuiltIn')}</Chip>}
@@ -115,6 +116,7 @@ export function StylesPage() {
               <Segmented value={f.design} onValue={(v) => set({ design: v })} options={[
                 { value: 'classic', label: l('ltDesignClassic') },
                 { value: 'band', label: l('ltDesignBand') },
+                { value: 'plain', label: l('ltDesignPlain') },
               ]} />
             </div>
           </Prop>
@@ -145,7 +147,7 @@ export function StylesPage() {
         {band && <>
           <Card icon="image" title={l('ltStyleColours')}>
             <Prop label={l('ltStyleColour')}><ColourField value={o.color} onValue={(v) => opt({ color: v })} disabled={ro} /></Prop>
-            <Prop label={l('ltStyleColour2')}><ColourField value={o.color2} onValue={(v) => opt({ color2: v })} disabled={ro} /></Prop>
+            {isBand && <Prop label={l('ltStyleColour2')}><ColourField value={o.color2} onValue={(v) => opt({ color2: v })} disabled={ro} /></Prop>}
             <Prop label={l('ltStyleLogo')} top>
               <div className="ls-one row" style={{ gap: 16, alignItems: 'flex-start' }}>
                 <ImageTile label={l('ltStyleLogoHint')} value={o.logo} onValue={(v) => opt({ logo: v })} disabled={ro} />
@@ -167,13 +169,13 @@ export function StylesPage() {
             </Prop>
           </Card>
 
-          <Card icon="sidebar" title={l('ltStyleBand')}
+          {isBand && <Card icon="sidebar" title={l('ltStyleBand')}
             extra={<Checkbox label={l('ltStyleBandShow')} checked={o.band} onValue={(v) => opt({ band: v })} disabled={ro} />}>
             {o.band && <Prop label={l('ltStyleBandText')}><TextField ltr value={o.band_text} onValue={(v) => opt({ band_text: v })} disabled={ro} fieldClass="ls-one" /></Prop>}
-          </Card>
+          </Card>}
 
           <Card icon="list" title={l('ltStyleFooter')}>
-            <Prop label={l('ltStyleFooterLine')}><TextField ltr value={o.footer} onValue={(v) => opt({ footer: v })} disabled={ro} fieldClass="ls-one" hint={l('ltStyleFooterHint')} /></Prop>
+            <Prop label={l('ltStyleFooterLine')}><TextField ltr value={o.footer} onValue={(v) => opt({ footer: v })} disabled={ro} fieldClass="ls-one" hint={l(isBand ? 'ltStyleFooterHint' : 'ltStyleFooterHintPlain')} /></Prop>
           </Card>
 
           <Card icon="letter" title={l('ltStyleText')}>

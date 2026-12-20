@@ -1671,3 +1671,19 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .lt-sheet .lt-watermark { font-family: var(--font); }
 .st-font-sample { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 34px; padding: 4px 10px; border: 1px dashed var(--line); border-radius: 6px; background: #fff; font-size: 15px; line-height: 1.5; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .st-font-warn { font-family: var(--font); font-size: 11px; color: #9a6700; white-space: normal; }
+
+/* ---- Letter style "plain" (Khalat 2026-12-20): thin line under the header, signer under the text, QR and contact at the bottom left ---- */
+.lt-sheet.lt-plain { padding: 40px 50px 26px; }
+.lt-plain .lb-rule { height: 1.5px; margin: 14px 0 0; background: var(--lt-c); }
+.lt-plain .lb-org b.en { font-family: var(--lt-f-head, 'Times New Roman', Georgia, serif); font-style: italic; font-weight: 700; font-size: 20px; }
+.lt-plain .lb-title { margin-top: 26px; font-size: 23px; }
+.lt-plain .lb-heads { margin-top: 18px; }
+.lt-plain .lb-body { margin-top: 14px; }
+.lt-plain .lb-sign { margin: 24px 0 0; margin-inline-start: auto; width: 380px; }
+.lt-plain .lp-bottom { margin-top: auto; padding: 14px 0 8px; position: relative; }
+.lt-plain .lb-copies ul { list-style: none; padding-inline-start: 16px; }
+.lt-plain .lb-copies li::before { content: '❖'; font-size: 11px; margin-inline-end: 8px; }
+.lt-plain .lb-copies u { text-decoration: none; font-weight: 600; }
+.lt-plain .lp-foot { position: relative; border-top: 1.5px solid var(--lt-c); padding-top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.lt-plain .lp-contact { display: flex; flex-direction: column; gap: 2px; font-family: 'Times New Roman', Georgia, serif; font-size: 16px; }
+.lt-plain .lp-check { position: absolute; right: 0; bottom: 0; }
