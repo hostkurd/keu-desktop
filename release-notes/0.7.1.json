@@ -1,0 +1,12 @@
+{
+  "ku": [
+    "ئەگەر KEU وەڵام نەداتەوە، پاش یەک خولەک پەیامێک دەپرسێت ئایا دابخرێت و دووبارە بکرێتەوە",
+    "کاتێک KEU دەکرێتەوە و KEUـیەکی تری وەستاو هێشتا لە پشتەوە کار دەکات، کۆنەکە دادەخرێت بۆ ئەوەی نوێیەکە نەوەستێت؛ ئەگەر KEU پێشتر کراوەتەوە، پەنجەرەکەی دێتە پێشەوە",
+    "پەنجەرەی یەدەگی فۆرمەکان چیتر لە کاتی کردنەوەی KEU دروست ناکرێت"
+  ],
+  "en": [
+    "If KEU stops responding, after a minute a message asks whether to close it and open it again",
+    "When KEU opens while a frozen KEU is still running in the background, the old one is ended so the new one does not freeze; if KEU is already open and working, its window comes to the front",
+    "The spare window for forms is no longer made while KEU opens"
+  ]
+}
