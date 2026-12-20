@@ -280,7 +280,7 @@ const WORDS = {
   ltFontSign: ['واژووکار', 'Signer'],
   ltFontAppDefault: ['Vazirmatn (بنەڕەت)', 'Vazirmatn (default)'],
   ltFontSameAsAll: ['وەک هەموو نووسراو', 'Same as whole letter'],
-  ltFontNoBold: ['ئەم فۆنتە قەڵەوی نییە؛ نووسینی قەڵەو لەلایەن ویندۆزەوە دروست دەکرێت', 'This font has no bold; bold text is made by Windows'],
+  ltFontNoBold: ['ئەم فۆنتە قەڵەوی نییە؛ نووسینی قەڵەو بە ئاسایی دەردەکەوێت', 'This font has no bold; bold text shows as regular'],
   ltFontSample: ['یەکێتی ئەندازیارانی کوردستان ١٢٣٤ — Kurdistan Engineers Union', 'یەکێتی ئەندازیارانی کوردستان ١٢٣٤ — Kurdistan Engineers Union'],
   ltStyleInUse: ['ئەم ستایلە بەکاردێت؛ دەتوانیت بیشاریتەوە بەڵام ناسڕدرێتەوە', 'This style is in use; you can hide it but not delete it'],
   ltStyleSaved: ['ستایلەکە پاشەکەوت کرا', 'Style saved'],
