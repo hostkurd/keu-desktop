@@ -1,6 +1,6 @@
 import qrcode from 'qrcode-generator';
 import { useMemo } from 'react';
-import { styleOf, STYLE_OPTIONS_DEFAULT, useNumbering, useStyles, type LetterStyle, type LetterHead, type LetterLayout, type NumberingSettings, type LetterLang, type LetterStatus, type Signer } from './letters';
+import { fontFamily, styleOf, STYLE_OPTIONS_DEFAULT, useNumbering, useStyles, type LetterStyle, type LetterHead, type LetterLayout, type NumberingSettings, type LetterLang, type LetterStatus, type Signer } from './letters';
 import { letterWord } from './text';
 import { footerLines, REPORT_SETTINGS_DEFAULT, useReportSettings } from '../../lib/reportSettings';
 
@@ -100,13 +100,22 @@ export function LetterSheet({ data, scale = 1, paper: override, pick, style: sty
       onClick: (e: React.MouseEvent) => { e.stopPropagation(); pick.onPick(part); },
     }
     : { className: cls });
+  // The style's fonts as CSS variables: the whole letter, then each part (empty = the whole letter's).
+  const fo = { ...STYLE_OPTIONS_DEFAULT, ...style?.options };
+  const all = fontFamily(fo.font_all);
+  const fonts: Record<string, string> = {};
+  if (all) fonts['--lt-f-all'] = all;
+  for (const [part, key] of [['head', fo.font_head], ['title', fo.font_title], ['body', fo.font_body], ['sign', fo.font_sign]] as const) {
+    const f = fontFamily(key) ?? all;
+    if (f) fonts[`--lt-f-${part}`] = f;
+  }
   if (style?.design === 'band') {
     const o = { ...STYLE_OPTIONS_DEFAULT, ...style.options };
     const corner = (en ? o.corner_en.trim() || o.corner.trim() : o.corner.trim()) || (en ? head?.line_en || head?.line_ku : head?.line_ku || head?.line_en) || '';
     const contactLine = o.footer.trim() || contact || foot.join('  -  ');
     return (
       <div className="lt-sheet-wrap" style={{ width: A4_W * scale, height: A4_H * scale }}>
-        <div className={`lt-sheet lt-band ${o.size} ${o.band ? 'with-band' : ''} ${pick ? 'picking' : ''}`} dir={dir} style={{ transform: `scale(${scale})`, ['--lt-s' as string]: scale, ['--lt-c' as string]: o.color, ['--lt-c2' as string]: o.color2 }}>
+        <div className={`lt-sheet lt-band ${o.size} ${o.band ? 'with-band' : ''} ${pick ? 'picking' : ''}`} dir={dir} style={{ ...fonts, transform: `scale(${scale})`, ['--lt-s' as string]: scale, ['--lt-c' as string]: o.color, ['--lt-c2' as string]: o.color2 }}>
           {o.watermark && <img className="lb-water" src={o.logo || '/logo.svg'} alt="" />}
           {o.band && (
             <div className="lb-band" aria-hidden>
@@ -190,7 +199,7 @@ export function LetterSheet({ data, scale = 1, paper: override, pick, style: sty
   }
   return (
     <div className="lt-sheet-wrap" style={{ width: A4_W * scale, height: A4_H * scale }}>
-      <div className={`lt-sheet ${preprinted ? 'preprinted' : ''} ${pick ? 'picking' : ''}`} dir={dir} style={{ transform: `scale(${scale})`, ['--lt-s' as string]: scale, paddingTop: preprinted ? Math.round((paper?.top_space_mm ?? 45) * MM) : undefined }}>
+      <div className={`lt-sheet ${preprinted ? 'preprinted' : ''} ${pick ? 'picking' : ''}`} dir={dir} style={{ ...fonts, transform: `scale(${scale})`, ['--lt-s' as string]: scale, paddingTop: preprinted ? Math.round((paper?.top_space_mm ?? 45) * MM) : undefined }}>
         {!preprinted && (
           <header {...pp('head', 'lt-head')}>
             <div className="lt-head-ku" dir="rtl"><b>یەکێتی ئەندازیارانی کوردستان</b><span>{head?.line_ku || 'بارەگای گشتی · سلێمانی'}</span></div>
