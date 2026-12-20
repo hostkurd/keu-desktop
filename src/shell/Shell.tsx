@@ -18,7 +18,6 @@ import { DocContext, DocsProvider, useDocs } from './docs';
 import { MODULES, moduleOf } from './modules';
 import { RibbonHost } from './ribbon';
 import { useSettings } from '../lib/settings';
-import { prewarmDialogWindow } from '../ui/popout';
 import { ScreenCrashGuard } from '../ui/CrashGuard';
 import { EngineerDialogProvider } from '../pages/engineers/EngineerDialog';
 import { BureauDialogProvider } from '../pages/bureaus/BureauDialog';
@@ -72,11 +71,11 @@ function Window({ routes }: { routes: RouteObject[] }) {
   const { docs, active, open, close, closeMany, pendingClose, cancelClose } = useDocs();
   const tabMenu = useMenu();
   const openSettings = useSettingsDialog();
-  const { ribbonCollapsed: collapsed, update, idleLock, separateWindows } = useSettings();
+  const { ribbonCollapsed: collapsed, update, idleLock } = useSettings();
   const { lock } = useAuth();
   useIdleLock(idleLock, lock);
-  // A dialog window made ahead of time, so the first dialog opens at once (ui/popout.ts).
-  useEffect(() => { if (separateWindows) prewarmDialogWindow(1500); }, [separateWindows]);
+  // No spare dialog window at start (ui/popout.ts): a window stuck while opening froze
+  // KEU (Khalat, 2026-12-20). The spare is made after the first dialog closes.
   const [palette, setPalette] = useState(false);
   // App updates (lib/updater.tsx): checks, What's new, Restart now.
   useUpdateChecks();

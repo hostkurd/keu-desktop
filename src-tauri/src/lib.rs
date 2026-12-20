@@ -3,6 +3,7 @@
 /// the server needs no CORS settings. The app holds no database or S3 keys.
 mod device;
 mod update;
+mod watchdog;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -640,6 +641,10 @@ fn setup_language() -> Option<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Another KEU still running: bring it forward, or end it if it is frozen (src/watchdog.rs).
+    if !watchdog::before_start() {
+        return;
+    }
     tauri::Builder::default()
         .manage(Saved::default())
         .manage(update::Pending::default())
@@ -650,7 +655,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![save_export,
             save_binary, show_in_folder, open_file, open_url, save_url, save_urls, list_scanners, scan_pages, dialog_window_do, app_ready,
             device::device_info, device::device_token, device::set_device_token,
-            update::update_supported, update::update_download, update::update_install, setup_language])
+            update::update_supported, update::update_download, update::update_install, setup_language, watchdog::alive])
         .setup(|app| {
             // The main window is built here (not from the config alone) so that it can open pop-out windows.
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("no main window in the config")?;
@@ -666,6 +671,7 @@ pub fn run() {
                 .decorations(false)
                 .resizable(false)
                 .build()?;
+            watchdog::start(app.handle());
             // Never stay on the splash: show the main window anyway if the app has not said it is ready.
             let late = app.handle().clone();
             std::thread::spawn(move || {

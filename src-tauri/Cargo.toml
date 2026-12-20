@@ -1,6 +1,6 @@
 [package]
 name = "keu-desktop"
-version = "0.7.0"
+version = "0.7.1"
 description = "KEU staff app"
 authors = ["HostKurd"]
 edition = "2021"
@@ -25,8 +25,9 @@ base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 # Owner and right-to-left title bar of dialog windows; the license reads
-# MachineGuid from the registry and keeps its token with DPAPI (src/device.rs).
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry", "Win32_Security_Cryptography"] }
+# MachineGuid from the registry and keeps its token with DPAPI (src/device.rs);
+# the watchdog finds and ends a frozen KEU (src/watchdog.rs).
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry", "Win32_Security_Cryptography", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_System_RemoteDesktop"] }
 
 [profile.release]
 codegen-units = 1
