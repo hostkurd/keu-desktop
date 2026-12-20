@@ -3,13 +3,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
-import { Button, Checkbox, Chip, Segmented, Spinner, TextField } from '../../ui/controls';
+import { Button, Checkbox, Chip, Segmented, SelectField, Spinner, TextField } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { useToast } from '../../ui/popups';
 import { useSaver } from '../settingsSave';
 import { LetterSheet, type SheetData } from './LetterSheet';
 import { Card, ImageTile, Prop, ReadOnlyBar } from './Offices';
-import { errorOf, STYLE_OPTIONS_DEFAULT, useOffices, useStyles, type LetterStyle, type StyleDesign, type StyleOptions } from './letters';
+import { errorOf, fontFamily, LETTER_FONTS, STYLE_OPTIONS_DEFAULT, type LetterFont, useOffices, useStyles, type LetterStyle, type StyleDesign, type StyleOptions } from './letters';
 import { useLetterText } from './text';
 
 type Form = { name: string; name_en: string; design: StyleDesign; options: StyleOptions };
@@ -119,6 +119,27 @@ export function StylesPage() {
             </div>
           </Prop>
           {!band && <div className="st-note"><Icon name="info" size={15} /><span>{l('ltStyleClassicNote')}</span></div>}
+        </Card>
+
+        <Card icon="letter" title={l('ltFonts')} hint={l('ltFontsHint')}>
+          {([['font_all', 'ltFontAll'], ['font_head', 'ltFontHead'], ['font_title', 'ltFontTitle'], ['font_body', 'ltFontBody'], ['font_sign', 'ltFontSign']] as const).map(([key, label]) => {
+            const v = o[key];
+            const shown = fontFamily(v) ?? (key === 'font_all' ? null : fontFamily(o.font_all)) ?? 'var(--font)';
+            const noBold = v !== '' && LETTER_FONTS.find((x) => x.key === v)?.bold === false;
+            return (
+              <Prop key={key} label={l(label)} top>
+                <SelectField value={v} onValue={(x) => opt({ [key]: x as LetterFont })} disabled={ro}
+                  options={[
+                    { value: '', label: key === 'font_all' ? l('ltFontAppDefault') : l('ltFontSameAsAll') },
+                    ...LETTER_FONTS.filter((x) => key !== 'font_all' || x.key !== 'vazirmatn').map((x) => ({ value: x.key, label: x.name })),
+                  ]} />
+                <div className="st-font-sample" style={{ fontFamily: shown }}>
+                  <span>{l('ltFontSample')}</span>
+                  {noBold && <span className="st-font-warn">{l('ltFontNoBold')}</span>}
+                </div>
+              </Prop>
+            );
+          })}
         </Card>
 
         {band && <>

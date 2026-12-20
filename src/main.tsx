@@ -8,6 +8,7 @@ import '@fontsource/vazirmatn/arabic-700.css';
 import '@fontsource/vazirmatn/latin-400.css';
 import '@fontsource/vazirmatn/latin-600.css';
 import '@fontsource/vazirmatn/latin-700.css';
+import './assets/fonts/fonts.css';
 import './styles.css';
 import { I18nProvider } from './lib/i18n';
 import { AuthProvider } from './lib/auth';

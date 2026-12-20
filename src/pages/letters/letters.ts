@@ -258,7 +258,19 @@ export type StyleOptions = {
   footer: string;
   /** Text size: normal or large. */
   size: 'normal' | 'large';
+  /** Fonts: the whole letter, then each part ('' = same as the whole letter; whole letter '' = the app font). */
+  font_all: LetterFont; font_head: LetterFont; font_title: LetterFont; font_body: LetterFont; font_sign: LetterFont;
 };
+
+/** Fonts a letter style can use ('' = the app font, Vazirmatn). Files in src/assets/fonts. */
+export type LetterFont = '' | 'vazirmatn' | 'hk-samik' | 'hk-sharif' | 'noto-naskh';
+export const LETTER_FONTS: { key: Exclude<LetterFont, ''>; name: string; family: string; bold: boolean }[] = [
+  { key: 'vazirmatn', name: 'Vazirmatn', family: "Vazirmatn, 'Segoe UI', Tahoma, sans-serif", bold: true },
+  { key: 'hk-samik', name: 'HK Samik', family: "'KEU HK Samik', Vazirmatn, sans-serif", bold: false },
+  { key: 'hk-sharif', name: 'HK Sharif', family: "'KEU HK Sharif', Vazirmatn, sans-serif", bold: true },
+  { key: 'noto-naskh', name: 'Noto Naskh Arabic', family: "'KEU Noto Naskh', Vazirmatn, serif", bold: true },
+];
+export const fontFamily = (key: LetterFont | undefined) => LETTER_FONTS.find((f) => f.key === key)?.family ?? null;
 
 export type LetterStyle = {
   id: number;
@@ -280,6 +292,7 @@ export const STYLE_OPTIONS_DEFAULT: StyleOptions = {
   color: '#d33f31', color2: '#497149', logo: null, watermark: true,
   org_ku: 'یەکێتی ئەندازیارانی کوردستان', org_ar: 'اتحاد مهندسي كوردستان', dept_ku: '', org_en: 'Kurdistan Engineers Union',
   corner: '', corner_en: '', band: true, band_text: 'Kurdistan Engineers Union', footer: '', size: 'large',
+  font_all: '', font_head: '', font_title: '', font_body: '', font_sign: '',
 };
 
 export function useStyles() {
