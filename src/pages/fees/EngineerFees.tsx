@@ -87,7 +87,8 @@ function PricesDialog({ onClose }: { onClose: () => void }) {
   const p = data.data;
   const startValue = start ?? String(p?.start_year ?? '');
   const feeOf = (r: Prices['ranks'][number]) => fees[r.id] ?? (r.yearly_fee ? formatAmount(String(Number(r.yearly_fee))) : '');
-  const years = p ? Array.from({ length: 15 }, (_, i) => p.this_year + 1 - i) : [];
+  // From next year back to 2000: the client also records older payments (Khalat, 2026-12-20).
+  const years = p ? Array.from({ length: p.this_year + 2 - 2000 }, (_, i) => p.this_year + 1 - i) : [];
 
   const save = async () => {
     if (!p) return;
