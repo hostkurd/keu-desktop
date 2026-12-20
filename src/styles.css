@@ -1684,6 +1684,6 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .lt-plain .lb-copies ul { list-style: none; padding-inline-start: 16px; }
 .lt-plain .lb-copies li::before { content: '❖'; font-size: 11px; margin-inline-end: 8px; }
 .lt-plain .lb-copies u { text-decoration: none; font-weight: 600; }
-.lt-plain .lp-foot { position: relative; border-top: 1.5px solid var(--lt-c); padding-top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.lt-plain .lp-foot { position: relative; border-top: 1.5px solid var(--lt-c); padding-top: 10px; display: flex; flex-direction: row; align-items: center; gap: 14px; }
 .lt-plain .lp-contact { display: flex; flex-direction: column; gap: 2px; font-family: 'Times New Roman', Georgia, serif; font-size: 16px; }
-.lt-plain .lp-check { position: absolute; right: 0; bottom: 0; }
+.lt-plain .lp-check { margin-left: auto; align-self: flex-end; }
