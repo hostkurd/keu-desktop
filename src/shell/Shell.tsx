@@ -16,6 +16,7 @@ import { ShortcutsDialog, showShortcuts } from './ShortcutsDialog';
 import { CommandPalette } from './CommandPalette';
 import { DocContext, DocsProvider, useDocs } from './docs';
 import { MODULES, moduleOf } from './modules';
+import { usePortalCounts } from '../pages/portal/PortalRequestsPage';
 import { RibbonHost } from './ribbon';
 import { useSettings } from '../lib/settings';
 import { ScreenCrashGuard } from '../ui/CrashGuard';
@@ -293,6 +294,8 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
   const [importing, setImporting] = useState(false);
   const canImport = can('documents.engineers.upload') || can('documents.bureaus.upload');
   const current = moduleOf(active);
+  // Portal requests waiting for staff: a red count on the Portal tab, wherever you are.
+  const waiting = usePortalCounts(can('portal.requests')).data?.pending ?? 0;
 
   const go = (path: string) => {
     // Back to the last tab of that part of the app, or its list.
@@ -326,6 +329,7 @@ function RibbonTabs({ collapsed, onToggle }: { collapsed: boolean; onToggle: () 
       {MODULES.filter((m) => m.permissions.length === 0 || m.permissions.some(can)).map((m) => (
         <button key={m.key} type="button" className={`rtab ${current.key === m.key ? 'on' : ''}`} onClick={() => go(m.path)} aria-current={current.key === m.key || undefined}>
           {t(m.label)}
+          {m.key === 'portal' && waiting > 0 && <b className="rtab-badge">{waiting > 99 ? '99+' : waiting}</b>}
         </button>
       ))}
       <span className="grow" />

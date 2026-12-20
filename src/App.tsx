@@ -11,6 +11,8 @@ import { EngineersPage } from './pages/engineers/EngineersPage';
 import { EngineerProfilePage } from './pages/engineers/EngineerProfile';
 import { RenewalCallsPage } from './pages/renewals/RenewalCallsPage';
 import { PortalRequestsPage } from './pages/portal/PortalRequestsPage';
+import { PortalAccountsPage } from './pages/portal/PortalAccountsPage';
+import { PortalSummaryPage } from './pages/portal/PortalSummaryPage';
 import { BureausPage } from './pages/bureaus/BureausPage';
 import { ProjectsPage } from './pages/projects/ProjectsPage';
 import { AdminPage } from './pages/admin/AdminPage';
@@ -21,7 +23,11 @@ import { Spinner } from './ui/controls';
 const routes: RouteObject[] = [
   { path: '/', element: <DashboardPage /> },
   { path: '/engineers', element: <EngineersPage /> },
-  { path: '/engineers/requests', element: <PortalRequestsPage /> },
+  // The Portal tab (requests from portal users, their accounts, a summary). The old address still works.
+  { path: '/engineers/requests', element: <Navigate to="/portal" replace /> },
+  { path: '/portal', element: <PortalRequestsPage /> },
+  { path: '/portal/accounts', element: <PortalAccountsPage /> },
+  { path: '/portal/summary', element: <PortalSummaryPage /> },
   { path: '/engineers/:id', element: <EngineerProfilePage /> },
   { path: '/bureaus', element: <BureausPage /> },
   { path: '/bureaus/calls', element: <RenewalCallsPage /> },

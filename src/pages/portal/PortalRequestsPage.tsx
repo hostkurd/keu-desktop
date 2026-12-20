@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, type Page, type Single } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -20,6 +20,7 @@ import { useEngineerDialog } from '../engineers/EngineerDialog';
 import { useEngineerFees } from '../fees/feesApi';
 import { useLetterDialog } from '../letters/LetterDialog';
 import { FIELD_KEY, LANG_KEY, LETTER_KEY, usePortalText, type PtKey } from './text';
+import { askView, onView, PORTAL_PATHS, takeView } from './nav';
 
 /**
  * Requests engineers send from the portal (portal.keu92.org): changes to
@@ -30,7 +31,16 @@ import { FIELD_KEY, LANG_KEY, LETTER_KEY, usePortalText, type PtKey } from './te
  */
 
 export type ReqStatus = 'pending' | 'ready' | 'done' | 'rejected' | 'cancelled';
+/** Who sent it: engineers now; bureaus and project owners join the portal later. */
+export type PortalUserKind = 'engineer' | 'bureau' | 'owner';
+export const FROM_KEY: Record<PortalUserKind, PtKey> = { engineer: 'pnEngineer', bureau: 'pnBureau', owner: 'pnOwner' };
+const FROM_ICON: Record<PortalUserKind, IconName> = { engineer: 'user', bureau: 'building', owner: 'project' };
+export function fromChip(k: PortalUserKind, w: ReturnType<typeof usePortalText>) {
+  return <span className={`pn-from ${k}`}><Icon name={FROM_ICON[k]} size={13} />{w(FROM_KEY[k])}</span>;
+}
+
 export type PortalRequest = {
+  from?: PortalUserKind;
   id: number; number: string; type: 'change' | 'letter'; status: ReqStatus;
   engineer: { id: number; keu_id: number; full_name: string; branch_id: number | null; phone: string | null };
   details: { field?: string; value?: string; note?: string | null; letter_type?: string; addressed_to?: string; purpose?: string | null; language?: string; branch_id?: number };
@@ -75,9 +85,17 @@ export function PortalRequestsPage() {
   const openLetter = useLetterDialog();
   const summary = useSummary();
   useDocument(w('prTab'), 'globe');
+  const kindOf = (x: PortalRequest): PortalUserKind => x.from ?? 'engineer';
 
   const [view, setView] = useState<View>('open');
   const [type, setType] = useState('');
+  const [from, setFrom] = useState<PortalUserKind | ''>('');
+  // Another screen (Engineers ribbon, Accounts) may ask for a view.
+  useEffect(() => {
+    const v = takeView('requests');
+    if (v) setView(v as View);
+    return onView('requests', (x) => setView(x as View));
+  }, []);
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<number | null>(null);
   const [acting, setActing] = useState<{ row: PortalRequest; action: Action } | null>(null);
@@ -91,22 +109,25 @@ export function PortalRequestsPage() {
   const inView = (x: PortalRequest, v: View) => (v === 'all' ? true : v === 'open' ? x.status === 'pending' || x.status === 'ready' : x.status === v);
   const rows = useMemo(() => {
     const words = plain(q).split(' ').filter(Boolean);
-    return all.filter((x) => inView(x, view) && (!type || x.type === type)
+    return all.filter((x) => inView(x, view) && (!type || x.type === type) && (!from || kindOf(x) === from)
       && words.every((wd) => plain(`${x.engineer.keu_id} ${x.engineer.full_name} ${x.number}`).includes(wd)));
-  }, [all, view, type, q]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [all, view, type, from, q]); // eslint-disable-line react-hooks/exhaustive-deps
   const chosen = rows.find((x) => x.id === selected) ?? rows[0] ?? null;
-  const count = (v: View) => all.filter((x) => inView(x, v) && (!type || x.type === type)).length;
+  const count = (v: View) => all.filter((x) => inView(x, v) && (!type || x.type === type) && (!from || kindOf(x) === from)).length;
+  // Only the kinds of portal user that exist are listed (engineers for now).
+  const kinds = (['engineer', 'bureau', 'owner'] as PortalUserKind[]).filter((k) => k === 'engineer' || all.some((x) => kindOf(x) === k));
 
   const typeChip = (x: PortalRequest) => (
     <span className={`pr-type ${x.type}`}><Icon name={x.type === 'letter' ? 'letter' : 'edit'} size={13} />{w(x.type === 'letter' ? 'prLetter' : 'prChange')}</span>
   );
   const columns: Column<PortalRequest>[] = [
-    { key: 'number', label: w('prNumber'), width: '8%', ltr: true, bold: true, text: (x) => x.number, render: (x) => x.number },
+    { key: 'number', label: w('prNumber'), width: '9%', ltr: true, bold: true, text: (x) => x.number, render: (x) => x.number },
     { key: 'date', label: w('prDate'), width: '11%', ltr: true, text: (x) => x.created_at, render: (x) => <span title={ymdhm(x.created_at)}>{x.created_at.slice(0, 10).replace(/-/g, '/')}</span> },
-    { key: 'engineer', label: w('prEngineer'), width: '20%', text: (x) => x.engineer.full_name, render: (x) => (
+    { key: 'from', label: w('pnFrom'), width: '9%', text: (x) => w(FROM_KEY[kindOf(x)]), render: (x) => fromChip(kindOf(x), w) },
+    { key: 'engineer', label: w('prEngineer'), width: '19%', text: (x) => x.engineer.full_name, render: (x) => (
       <span className="row" style={{ gap: 6 }}><span className="muted ltr">{x.engineer.keu_id}</span><Highlight text={x.engineer.full_name} q={q} /></span>) },
     { key: 'type', label: w('prType'), width: '10%', text: (x) => w(x.type === 'letter' ? 'prLetter' : 'prChange'), render: typeChip },
-    { key: 'what', label: w('prWhat'), width: '29%', text: summary, render: (x) => <span className="pr-what">{summary(x)}</span> },
+    { key: 'what', label: w('prWhat'), width: '20%', text: summary, render: (x) => <span className="pr-what">{summary(x)}</span> },
     { key: 'branch', label: w('prBranch'), width: '10%', hidden: true, text: (x) => lookups.label('branches', x.engineer.branch_id), render: (x) => lookups.label('branches', x.engineer.branch_id) },
     { key: 'status', label: w('prStatus'), width: '10%', text: (x) => w(STATUS_KEY[x.status]), render: (x) => statusChip(x.status, w) },
     { key: 'staff', label: w('prHandledBy'), width: '10%', text: (x) => x.handled_by?.name ?? '', render: (x) => x.handled_by?.name ?? <span className="muted">—</span> },
@@ -120,6 +141,7 @@ export function PortalRequestsPage() {
     && (a !== 'ready' || (x.type === 'letter' && x.status === 'pending'));
   const work = (x: PortalRequest) => (x.type === 'change' ? openEngineer(x.engineer.id) : openLetter({ new: true, engineer: { id: x.engineer.id, keu_id: x.engineer.keu_id, full_name: x.engineer.full_name } }));
   const profile = (x: PortalRequest) => docs.open(`/engineers/${x.engineer.id}`);
+  const openAccounts = (v: string) => { askView('accounts', v); docs.open(PORTAL_PATHS.accounts); };
 
   const rowMenu = (x: PortalRequest, mx: number, my: number) => menu.open({
     x: mx, y: my, head: <span><span className="ltr">{x.number}</span> · {x.engineer.full_name}</span>,
@@ -142,6 +164,12 @@ export function PortalRequestsPage() {
   return (
     <>
       <Ribbon>
+        <RibbonGroup label={w('pnRequestsGroup')} icon="list">
+          <RibbonButton icon="list" tone="blue" label={w('prOpen')} pressed={view === 'open'} badge={count('pending') || undefined} onClick={() => setView('open')} />
+          <RibbonButton icon="clock" tone="amber" label={w('prPending')} pressed={view === 'pending'} onClick={() => setView('pending')} />
+          <RibbonButton icon="bell" tone="violet" label={w('prReady')} pressed={view === 'ready'} onClick={() => setView('ready')} />
+          <RibbonButton icon="grid" tone="gray" label={w('prAll')} pressed={view === 'all'} onClick={() => setView('all')} />
+        </RibbonGroup>
         <RibbonGroup label={w('prRequest')}>
           <RibbonButton icon={chosen?.type === 'letter' ? 'letter' : 'edit'} tone="blue" label={w(chosen?.type === 'letter' ? 'prWriteLetter' : 'prEditEngineer')} onClick={() => chosen && work(chosen)} disabled={!chosen} shortcut="Enter" />
           <RibbonButton changes icon="clock" tone="blue" label={w('prMarkReady')} onClick={() => chosen && setActing({ row: chosen, action: 'ready' })} disabled={!can_(chosen, 'ready')} />
@@ -151,10 +179,20 @@ export function PortalRequestsPage() {
             <RibbonSmall icon="user" label={w('prOpenProfile')} onClick={() => chosen && profile(chosen)} disabled={!chosen} />
           </RibbonColumn>
         </RibbonGroup>
+        <RibbonGroup label={w('paAccounts')} icon="key">
+          <RibbonButton icon="key" tone="amber" label={w('paAccounts')} onClick={() => openAccounts('all')} disabled={!can('portal.accounts')} />
+          <RibbonColumn>
+            <RibbonSmall icon="clock" label={w('paWaiting')} onClick={() => openAccounts('waiting')} disabled={!can('portal.accounts')} />
+            <RibbonSmall icon="pause" label={w('paOff')} onClick={() => openAccounts('off')} disabled={!can('portal.accounts')} />
+          </RibbonColumn>
+        </RibbonGroup>
+        <RibbonGroup label={t('reports')} icon="chart">
+          <RibbonButton icon="chart" tone="violet" label={w('psSummary')} onClick={() => docs.open(PORTAL_PATHS.summary)} />
+        </RibbonGroup>
+        <ExportRibbonGroup exporter={exporter} source={source} total={rows.length} />
         <RibbonGroup label={t('data')}>
           <RibbonButton icon="refresh" label={t('rbRefresh')} onClick={() => void list.refetch()} shortcut="F5" />
         </RibbonGroup>
-        <ExportRibbonGroup exporter={exporter} source={source} total={rows.length} />
       </Ribbon>
       <StatusText>{number(rows.length)} {w('prWords')}{chosen ? ` · ${t('selected')}: ${chosen.number}` : ''}</StatusText>
 
@@ -162,6 +200,11 @@ export function PortalRequestsPage() {
         <PaneTitle>{w('prViews')}</PaneTitle>
         <div style={{ padding: '0 6px' }} className="col">
           {views.map(([v, icon]) => <NavItem key={v} icon={icon} label={viewLabel[v]} count={number(count(v))} active={view === v} onClick={() => setView(v)} />)}
+        </div>
+        <PaneTitle>{w('pnFrom')}</PaneTitle>
+        <div style={{ padding: '0 6px' }} className="col">
+          <NavItem icon="users" label={t('all')} count={number(all.filter((x) => inView(x, view)).length)} active={!from} onClick={() => setFrom('')} />
+          {kinds.map((k) => <NavItem key={k} icon={FROM_ICON[k]} label={w(FROM_KEY[k])} count={number(all.filter((x) => inView(x, view) && kindOf(x) === k).length)} active={from === k} onClick={() => setFrom(k)} />)}
         </div>
         <PaneTitle>{t('filters')}</PaneTitle>
         <div className="col" style={{ padding: '0 12px 12px', gap: 10 }}>

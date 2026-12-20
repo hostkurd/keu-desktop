@@ -92,7 +92,7 @@ function Slip({ e, code, until }: { e: Engineer; code: string | null; until: str
   );
 }
 
-function PortalDialog({ e, onClose }: { e: Engineer; onClose: () => void }) {
+export function PortalDialog({ e, onClose }: { e: Engineer; onClose: () => void }) {
   const w = usePortalText();
   const { t } = useI18n();
   const { can } = useAuth();
