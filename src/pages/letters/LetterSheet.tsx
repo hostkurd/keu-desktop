@@ -109,13 +109,36 @@ export function LetterSheet({ data, scale = 1, paper: override, pick, style: sty
     const f = fontFamily(key) ?? all;
     if (f) fonts[`--lt-f-${part}`] = f;
   }
-  if (style?.design === 'band') {
-    const o = { ...STYLE_OPTIONS_DEFAULT, ...style.options };
+  if (style?.design === 'band' || style?.design === 'plain') {
+    const plain = style.design === 'plain';
+    const o = { ...STYLE_OPTIONS_DEFAULT, ...style.options, ...(plain ? { band: false } : {}) };
     const corner = (en ? o.corner_en.trim() || o.corner.trim() : o.corner.trim()) || (en ? head?.line_en || head?.line_ku : head?.line_ku || head?.line_en) || '';
     const contactLine = o.footer.trim() || contact || foot.join('  -  ');
+    // Plain: contact lines under the QR ("a | b" = two lines; empty = the office e-mail and phone).
+    const plainLines = o.footer.trim()
+      ? o.footer.split('|').map((x) => x.trim()).filter(Boolean)
+      : [head?.email ? `E-mail : ${head.email}` : '', head?.phone ?? ''].filter(Boolean);
+    const sign = (
+      <div {...pp('sign', 'lt-sign lb-sign')}>
+        <div className={`lt-sign-img ${draft || !data.signer ? 'empty' : ''}`}>
+          {images && data.signer?.stamp_url && <img className="lt-stamp" src={data.signer.stamp_url} alt="" />}
+          {images && data.signer?.signature_url && <img className="lt-signature" src={data.signer.signature_url} alt="" />}
+          {draft && data.signer && <span className="lt-sign-hint">{w('ltSignAfterIssue')}</span>}
+          {draft && !data.signer && <span className="lt-sign-hint bad"><b>{w('ltNoSigner')}</b>{w('ltNoSignerHint')}</span>}
+        </div>
+        <b>{signerName}</b>
+        <b className="lb-sign-title">{signerTitle}</b>
+      </div>
+    );
+    const copies = data.copies_to.length > 0 ? (
+      <div {...pp('copies', 'lb-copies')}>
+        <u>{w('ltCopiesTo')}:{plain ? '-' : ''}</u>
+        <ul>{data.copies_to.map((c, i) => <li key={i}>{c}</li>)}</ul>
+      </div>
+    ) : <span />;
     return (
       <div className="lt-sheet-wrap" style={{ width: A4_W * scale, height: A4_H * scale }}>
-        <div className={`lt-sheet lt-band ${o.size} ${o.band ? 'with-band' : ''} ${pick ? 'picking' : ''}`} dir={dir} style={{ ...fonts, transform: `scale(${scale})`, ['--lt-s' as string]: scale, ['--lt-c' as string]: o.color, ['--lt-c2' as string]: o.color2 }}>
+        <div className={`lt-sheet lt-band ${plain ? 'lt-plain' : ''} ${o.size} ${o.band ? 'with-band' : ''} ${pick ? 'picking' : ''}`} dir={dir} style={{ ...fonts, transform: `scale(${scale})`, ['--lt-s' as string]: scale, ['--lt-c' as string]: o.color, ['--lt-c2' as string]: o.color2 }}>
           {o.watermark && <img className="lb-water" src={o.logo || '/logo.svg'} alt="" />}
           {o.band && (
             <div className="lb-band" aria-hidden>
@@ -162,34 +185,39 @@ export function LetterSheet({ data, scale = 1, paper: override, pick, style: sty
           <div {...pp('body', 'lt-body lb-body')} dangerouslySetInnerHTML={{ __html: data.body }} />
           {data.layout !== 'title' && <div className="lt-regards lb-regards">{w('ltRegards')} .</div>}
 
-          <div className="lb-bottom">
-            {data.copies_to.length > 0 ? (
-              <div {...pp('copies', 'lb-copies')}>
-                <u>{w('ltCopiesTo')}:</u>
-                <ul>{data.copies_to.map((c, i) => <li key={i}>{c}</li>)}</ul>
-              </div>
-            ) : <span />}
-            <div {...pp('sign', 'lt-sign lb-sign')}>
-              <div className={`lt-sign-img ${draft || !data.signer ? 'empty' : ''}`}>
-                {images && data.signer?.stamp_url && <img className="lt-stamp" src={data.signer.stamp_url} alt="" />}
-                {images && data.signer?.signature_url && <img className="lt-signature" src={data.signer.signature_url} alt="" />}
-                {draft && data.signer && <span className="lt-sign-hint">{w('ltSignAfterIssue')}</span>}
-                {draft && !data.signer && <span className="lt-sign-hint bad"><b>{w('ltNoSigner')}</b>{w('ltNoSignerHint')}</span>}
-              </div>
-              <b>{signerName}</b>
-              <b className="lb-sign-title">{signerTitle}</b>
+          {plain ? (
+            <>
+              {sign}
+              <div className="lp-bottom">{copies}</div>
+            </>
+          ) : (
+            <div className="lb-bottom">
+              {copies}
+              {sign}
             </div>
-          </div>
+          )}
 
-          <footer {...pp('foot', 'lb-foot')}>
-            <div className="lb-foot-top">
-              {showQr && !draft && data.verify_code ? <Qr text={verify} size={62} /> : <span className="lb-qr-gap" />}
+          {plain ? (
+            <footer {...pp('foot', 'lp-foot')} dir="ltr">
+              {showQr && !draft && data.verify_code ? <Qr text={verify} size={64} /> : <span className="lb-qr-gap" />}
+              <div className="lp-contact">
+                {plainLines.map((x, i) => <b key={i}>{x}</b>)}
+              </div>
               {!draft && data.verify_code && (
-                <span className="lb-check">{w('ltCheckOnline')} · {w('ltVerifyCode')}: <b className="ltr">{data.verify_code}</b>{data.valid_until && <> · {w('ltValidUntil')}: <b className="ltr">{ymd(data.valid_until)}</b></>}</span>
+                <span className="lb-check lp-check" dir={dir}>{w('ltVerifyCode')}: <b className="ltr">{data.verify_code}</b>{data.valid_until && <> · {w('ltValidUntil')}: <b className="ltr">{ymd(data.valid_until)}</b></>}</span>
               )}
-            </div>
-            <div className="lb-contact" dir="ltr">{contactLine}</div>
-          </footer>
+            </footer>
+          ) : (
+            <footer {...pp('foot', 'lb-foot')}>
+              <div className="lb-foot-top">
+                {showQr && !draft && data.verify_code ? <Qr text={verify} size={62} /> : <span className="lb-qr-gap" />}
+                {!draft && data.verify_code && (
+                  <span className="lb-check">{w('ltCheckOnline')} · {w('ltVerifyCode')}: <b className="ltr">{data.verify_code}</b>{data.valid_until && <> · {w('ltValidUntil')}: <b className="ltr">{ymd(data.valid_until)}</b></>}</span>
+                )}
+              </div>
+              <div className="lb-contact" dir="ltr">{contactLine}</div>
+            </footer>
+          )}
 
           {data.status === 'draft' && <div className="lt-watermark">{w('ltDraftStamp')}</div>}
           {data.status === 'cancelled' && <div className="lt-watermark red">{w('ltCancelledStamp')}</div>}
