@@ -1,5 +1,6 @@
 /* Letter fonts (Khalat 2026-12-20): chosen per letter style (Settings › Letters › Styles › Fonts). */
-@font-face { font-family: 'KEU HK Samik'; src: url('./HKSamik-Regular.woff2') format('woff2'); font-weight: 400; font-display: block; }
+/* HK Samik has no bold: its one face covers every weight, so bold text stays regular (no fake bold; Khalat 2026-12-20). */
+@font-face { font-family: 'KEU HK Samik'; src: url('./HKSamik-Regular.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
 @font-face { font-family: 'KEU HK Sharif'; src: url('./HKSharif-Regular.woff2') format('woff2'); font-weight: 400; font-display: block; }
 @font-face { font-family: 'KEU HK Sharif'; src: url('./HKSharif-Bold.woff2') format('woff2'); font-weight: 700; font-display: block; }
 @font-face { font-family: 'KEU Noto Naskh'; src: url('./NotoNaskhArabic-Regular.woff2') format('woff2'); font-weight: 400; font-display: block; }
