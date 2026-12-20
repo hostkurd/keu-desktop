@@ -1,0 +1,16 @@
+{
+  "ku": [
+    "ستایلەکانی نووسراو (دیزاینی پەڕە: سەرپەڕە، پەڕاوێز، لۆگۆ و پشتەوە) لە ڕێکخستنەکان › نووسراو › ستایلەکان؛ ستایلی بنەڕەت، ستایلی ڕەسمی یەکێتی بە هێڵی ڕەنگاوڕەنگی لای تەنیشت، و ستایلی سادە",
+    "هەر قاڵب و نووسراوێک ستایلی خۆی هەیە؛ نووسراوی دەرچوو ستایلەکەی وەک خۆی دەپارێزێت",
+    "فۆنتەکانی نووسراو بۆ هەر ستایلێک (HK Samik، HK Sharif، Noto Naskh Arabic) بۆ هەموو نووسراو، سەرپەڕە، ناونیشان، ناوەڕۆک و واژووکەر",
+    "پۆرتاڵی ئەندازیاران لە لای ستاف: پەنجەرەی هەژماری پۆرتاڵ لە پرۆفایلی ئەندازیار، دروستکردن و چاپکردنی کۆدی چالاککردن بە QR، ڕاگرتن و چالاککردنەوەی هەژمار",
+    "داواکارییەکانی پۆرتاڵ لە ریبۆنی ئەندازیاران بە ژمارەی داواکارییە کراوەکان: پێشبینینی بەهای ئێستا و بەهای داواکراو، ئامادەیە، تەواو، ڕەتکردنەوە بە هۆکار"
+  ],
+  "en": [
+    "Letter styles (page design: header, footer, logo and watermark) in Settings › Letters › Styles; Default, a KEU official style with a coloured side band, and a plain style",
+    "Each template and letter can use its own style; an issued letter keeps its style as it was",
+    "Letter fonts per style (HK Samik, HK Sharif, Noto Naskh Arabic) for the whole letter, header, title, content and signer",
+    "Engineers portal, staff side: portal account window on the engineer profile, make and print an activation code slip with a QR code, switch an account off and on",
+    "Portal requests in the Engineers ribbon with a count of open requests: current and asked values side by side, Ready, Done, and Reject with a reason"
+  ]
+}
