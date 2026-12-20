@@ -13,6 +13,7 @@ import { RenewalCallsPage } from './pages/renewals/RenewalCallsPage';
 import { PortalRequestsPage } from './pages/portal/PortalRequestsPage';
 import { PortalAccountsPage } from './pages/portal/PortalAccountsPage';
 import { PortalSummaryPage } from './pages/portal/PortalSummaryPage';
+import { PortalMessagesPage } from './pages/portal/PortalMessagesPage';
 import { BureausPage } from './pages/bureaus/BureausPage';
 import { ProjectsPage } from './pages/projects/ProjectsPage';
 import { AdminPage } from './pages/admin/AdminPage';
@@ -28,6 +29,7 @@ const routes: RouteObject[] = [
   { path: '/portal', element: <PortalRequestsPage /> },
   { path: '/portal/accounts', element: <PortalAccountsPage /> },
   { path: '/portal/summary', element: <PortalSummaryPage /> },
+  { path: '/portal/messages', element: <PortalMessagesPage /> },
   { path: '/engineers/:id', element: <EngineerProfilePage /> },
   { path: '/bureaus', element: <BureausPage /> },
   { path: '/bureaus/calls', element: <RenewalCallsPage /> },

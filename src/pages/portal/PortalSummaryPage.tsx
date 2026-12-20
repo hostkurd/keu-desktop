@@ -57,6 +57,7 @@ export function PortalSummaryPage() {
         </RibbonGroup>
         <RibbonGroup label={w('paAccounts')} icon="key">
           <RibbonButton icon="key" tone="amber" label={w('paAccounts')} onClick={() => go('accounts', 'all')} disabled={!can('portal.accounts')} />
+          <RibbonButton icon="mail" tone="violet" label={w('pmMessages')} onClick={() => docs.open(PORTAL_PATHS.messages)} />
         </RibbonGroup>
         <RibbonGroup label={t('reports')} icon="chart">
           <RibbonButton icon="chart" tone="violet" label={w('psSummary')} pressed />
