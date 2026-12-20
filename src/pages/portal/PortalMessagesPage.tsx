@@ -196,14 +196,17 @@ export function SendDialog({ kind, engineer, onClose }: { kind: 'announcement' |
   const reach = useQuery({
     queryKey: ['portal-messages', 'reach', audience.to, audience.branch_id, audience.rank_id, audience.engineer?.id],
     enabled: picked,
-    queryFn: () => api.get<Single<{ recipients: number }>>('/portal-messages/reach', { to: audience.to, branch_id: audience.branch_id ?? '', rank_id: audience.rank_id ?? '', engineer_id: audience.engineer?.id ?? '' }).then((r) => r.data.recipients),
+    queryFn: () => {
+      const id = audience.to === 'branch' ? { branch_id: audience.branch_id } : audience.to === 'rank' ? { rank_id: audience.rank_id } : audience.to === 'engineer' ? { engineer_id: audience.engineer?.id } : {};
+      return api.get<Single<{ recipients: number }>>('/portal-messages/reach', { to: audience.to, ...id }).then((r) => r.data.recipients);
+    },
   }).data;
   const ready = picked && title.trim() && body.trim() && (reach ?? 0) > 0;
 
   const send = async () => {
     setBusy(true); setAsking(false);
     try {
-      await api.post('/portal-messages', { kind, ...audience, engineer_id: audience.engineer?.id, title: title.trim(), body: body.trim() });
+      await api.post('/portal-messages', { kind, to: audience.to, branch_id: audience.branch_id ?? null, rank_id: audience.rank_id ?? null, engineer_id: audience.engineer?.id ?? null, title: title.trim(), body: body.trim() });
       void qc.invalidateQueries({ queryKey: ['portal-messages'] });
       toast(w('pmSent')); onClose();
     } catch (e) { toast(e instanceof ApiError ? e.message : t('error'), 'bad'); } finally { setBusy(false); }
