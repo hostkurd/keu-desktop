@@ -4,13 +4,15 @@
     "ژمارەی ئەندامێتی (KEU) ئەندازیارێکی تۆمارکراو چیتر ناگۆڕدرێت و ناسڕدرێتەوە؛ تەنها بۆ ئەندازیاری نوێ دەنووسرێت",
     "چاپکردنی نووسراو: ڕەنگەکانی شێوازی نووسراو (هێڵە سوورەکەی سەرەوە، باندی لای ڕاست و چوارگۆشە سەوزەکە) ئێستا وەک سەر شاشە چاپ دەکرێن؛ هەروەها کارتی ئەندامێتی، QR و پسوڵەکان",
     "کاتێک ژمارەیەکی زۆر فایل باردەکرێت، کۆمپیوتەرەکانی تر چیتر هەڵەی «داواکاری زۆر» (Too many requests) نابینن؛ سێرڤەر هەر کۆمپیوتەرێک بە جیا دەژمێرێت و بەرنامەکە چاوەڕێ دەکات و دووبارە هەوڵ دەداتەوە لە جیاتی هەڵە",
-    "پەنجەرەی کامێرا و سکانەر قەبارەی جێگیری هەیە و دوگمەکانی پاشەکەوتکردن و پاشگەزبوونەوە هەمیشە دیارن؛ تەنها وێنۆچکەی پەڕەکان سکڕۆڵ دەکەن و خانەکانی زانیاری جێگیرن. لە کامێرا، کلیک لە پەڕەیەک بکە بۆ بینینی بە گەورەیی، و «گەڕانەوە بۆ کامێرا» یان وێنەگرتنی نوێ دەتگەڕێنێتەوە"
+    "پەنجەرەی کامێرا و سکانەر قەبارەی جێگیری هەیە و دوگمەکانی پاشەکەوتکردن و پاشگەزبوونەوە هەمیشە دیارن؛ تەنها وێنۆچکەی پەڕەکان سکڕۆڵ دەکەن و خانەکانی زانیاری جێگیرن. لە کامێرا، کلیک لە پەڕەیەک بکە بۆ بینینی بە گەورەیی، و «گەڕانەوە بۆ کامێرا» یان وێنەگرتنی نوێ دەتگەڕێنێتەوە",
+    "لە پرۆفایلی ئەندازیار، خانەکانی ساڵانەی پارەدان چیتر درێژ نابنەوە؛ هەر ساڵێک بە پانی جێگیری بچووک پیشان دەدرێت"
   ],
   "en": [
     "Closing a form with the X button or Alt+F4: the \"Save changes?\" question now shows over the form and its buttons work; the form closes only after you answer",
     "The KEU number of a registered engineer can no longer be changed or cleared; it is typed only for a new engineer",
     "Printing letters: the letter style's colours (the red rule under the header, the side band and the green square) now print exactly as on screen; the same for membership cards, QR pages and receipts",
     "Uploading many files no longer gives other computers \"Too many requests\": the server counts each signed-in computer on its own, and the app waits and tries again instead of showing an error",
-    "Camera and scanner windows keep one size and Save and Cancel always stay visible; only the page thumbnails scroll and the info fields stay in place. In the camera, click a page to see it large; Back to camera or the next photo returns to the live picture"
+    "Camera and scanner windows keep one size and Save and Cancel always stay visible; only the page thumbnails scroll and the info fields stay in place. In the camera, click a page to see it large; Back to camera or the next photo returns to the live picture",
+    "In the engineer profile, the yearly fee boxes no longer stretch across the whole width; each year keeps a small fixed width"
   ]
 }
