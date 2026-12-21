@@ -378,6 +378,8 @@ export function CameraDialog({ owner, onClose }: { owner: OwnerRef; onClose: () 
   const [error, setError] = useState('');
   const [crop, setCrop] = useState(true);
   const [flash, setFlash] = useState(false);
+  // A clicked page shows large in place of the camera picture, until "Back to camera" or the next photo.
+  const [viewing, setViewing] = useState(false);
 
   useEffect(() => {
     let stream: MediaStream | null = null;
@@ -401,6 +403,7 @@ export function CameraDialog({ owner, onClose }: { owner: OwnerRef; onClose: () 
 
   const take = async () => {
     const v = video.current;
+    setViewing(false);
     if (!v || !v.videoWidth) return;
     // "Crop to the page": the green A4 frame in the middle of the picture.
     let sx = 0, sy = 0, sw = v.videoWidth, sh = v.videoHeight;
@@ -430,6 +433,13 @@ export function CameraDialog({ owner, onClose }: { owner: OwnerRef; onClose: () 
             {error ? <div className="fm-live-msg"><Icon name="camera" size={34} /><span>{error}</span></div> : <video ref={video} autoPlay playsInline muted />}
             {!error && <span className="fm-livetag"><span className="dot" /> {t('dmLive')}</span>}
             {!error && crop && <div className="fm-guide" />}
+            {viewing && shown && (
+              <div className="fm-pageview">
+                <span className="fm-livetag">{t('dmPage')} {cap.active + 1}</span>
+                <img src={shown.url} alt="" className={`rot${shown.rotation}`} />
+                <Button icon="camera" onClick={() => setViewing(false)}>{t('dmBackToCamera')}</Button>
+              </div>
+            )}
           </div>
           <div className="row" style={{ gap: 10, justifyContent: 'center' }}>
             <div style={{ width: 240 }}>
@@ -443,9 +453,8 @@ export function CameraDialog({ owner, onClose }: { owner: OwnerRef; onClose: () 
         <div className="col fm-side" style={{ gap: 12 }}>
           <div className="pane-title" style={{ padding: 0 }}>{t('dmPagesTitle')} ({cap.pages.length})</div>
           {cap.pages.length === 0 ? <div className="muted small">{t('dmNoPagesYet')}</div> : (
-            <PagesStrip pages={cap.pages} active={cap.active} onPick={cap.setActive} onRotate={cap.rotate} onRemove={cap.remove} addLabel={t('dmAddPage')} onAdd={() => void take()} />
+            <PagesStrip pages={cap.pages} active={cap.active} onPick={(i) => { cap.setActive(i); setViewing(true); }} onRotate={cap.rotate} onRemove={cap.remove} addLabel={t('dmAddPage')} onAdd={() => void take()} />
           )}
-          {shown && <div className="fm-shown"><img src={shown.url} alt="" className={`rot${shown.rotation}`} /></div>}
           <CapturedMeta owner={owner.owner} cap={cap} />
         </div>
       </div>

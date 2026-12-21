@@ -552,6 +552,11 @@ html[dir=rtl] .flip-rtl { transform: scaleX(-1); }
 .dialog.fm-cap-dialog .fm-side > * { flex-shrink: 0; }
 .dialog.fm-cap-dialog .fm-side > .fm-strip-scroll { flex: 1 1 auto; min-height: 112px; overflow: hidden auto; padding: 2px; }
 .dialog.fm-cap-dialog .fm-scanset { min-height: 0; overflow: auto; }
+/* Camera: a clicked page shown large over the live picture. */
+.fm-pageview { position: absolute; inset: 0; background: #e4e7ec; display: flex; align-items: center; justify-content: center; padding: 14px 14px 62px; }
+.fm-pageview img { max-width: 100%; max-height: 100%; object-fit: contain; box-shadow: 0 2px 10px rgba(16, 24, 40, .2); background: #fff; }
+.fm-pageview .rot90, .fm-pageview .rot270 { max-width: 70%; }
+.fm-pageview .btn { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); }
 .fm-scanset { width: 230px; flex-shrink: 0; }
 .fm-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .fm-page { position: relative; aspect-ratio: 3 / 4; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; cursor: pointer; padding: 0; font: inherit; }
