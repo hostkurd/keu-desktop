@@ -106,7 +106,11 @@ function withQuery(path: string, query?: Query): string {
   return qs ? `${path}${path.includes('?') ? '&' : '?'}${qs}` : path;
 }
 
-export async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown; headers?: Record<string, string>; quiet401?: boolean } = {}): Promise<T> {
+/** How often a request refused with 429 (too many requests) is sent again. */
+const RETRIES_429 = 4;
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+export async function request<T>(method: string, path: string, options: { query?: Query; body?: unknown; headers?: Record<string, string>; quiet401?: boolean } = {}, attempt = 0): Promise<T> {
   // X-KEU-App-Version: Admin > Computers shows which version each computer runs.
   const headers: Record<string, string> = { Accept: 'application/json', 'X-KEU-App-Version': APP_VERSION, ...deviceHeaders, ...options.headers };
   const token = getToken();
@@ -138,6 +142,17 @@ export async function request<T>(method: string, path: string, options: { query?
     throw new ApiError(connectionMessage(), 0);
   }
   reportOk();
+
+  // 429: the server's request limit for this computer is used up for the moment
+  // (a big batch of uploads). The server refuses before doing anything, so the
+  // same request is sent again once it says (Retry-After), instead of failing
+  // (Khalat, 2026-12-21).
+  if (response.status === 429 && attempt < RETRIES_429) {
+    const wait = Number(response.headers.get('Retry-After'));
+    const seconds = Number.isFinite(wait) && wait > 0 ? Math.min(wait, 30) : 2 ** attempt;
+    await sleep(seconds * 1000 + Math.random() * 500);
+    return request<T>(method, path, options, attempt + 1);
+  }
 
   if (response.status === 204) return undefined as T;
   let payload: any = null;
