@@ -423,6 +423,7 @@ html[dir=rtl] .flip-rtl { transform: scaleX(-1); }
 .print-root { display: none; }
 @media print {
   body.printing > *:not(.print-root) { display: none !important; }
+  body.printing .print-root, body.printing .print-root * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body.printing .print-root { display: block; }
   html:has(body.printing), body.printing { background: #fff; height: auto !important; min-height: 0 !important; overflow: visible !important; }
   .print-page { break-after: page; }
