@@ -231,6 +231,11 @@ export function UploadDialog({ owner, files, onClose }: { owner: OwnerRef; files
 
 export type CapturedPage = { key: number; data: Blob; url: string; rotation: number };
 
+/** Camera and scanner keep one size: many pages scroll inside the side panel
+ *  instead of making the window taller than the screen, which hid Save and
+ *  Cancel (Khalat, 2026-12-21). */
+const CAPTURE_HEIGHT = () => Math.max(560, Math.min(820, window.screen.availHeight - 80));
+
 function PagesStrip({ pages, active, onPick, onRotate, onRemove, addLabel, onAdd }: {
   pages: CapturedPage[]; active: number; onPick: (i: number) => void; onRotate: (i: number) => void; onRemove: (i: number) => void; addLabel: string; onAdd?: () => void;
 }) {
@@ -407,7 +412,7 @@ export function CameraDialog({ owner, onClose }: { owner: OwnerRef; onClose: () 
 
   const shown = cap.pages[cap.active];
   return (
-    <Dialog icon="camera" iconTone="violet" title={t('dmCameraTitle')} subtitle={owner.name} width={1080} onClose={() => !cap.saving && onClose()} closeOnOverlay={false}
+    <Dialog icon="camera" iconTone="violet" title={t('dmCameraTitle')} subtitle={owner.name} width={1080} height={CAPTURE_HEIGHT()} className="im-dialog fm-cap-dialog" onClose={() => !cap.saving && onClose()} closeOnOverlay={false}
       onKeyDown={(e) => { if (e.key === ' ' && !(e.target as HTMLElement).closest('input, textarea, select, button')) { e.preventDefault(); void take(); } }}
       footer={<><SaveHint onePdf={cap.onePdf} /><span className="grow" /><Button onClick={onClose} disabled={cap.saving}>{t('cancel')}</Button>
         <Button variant="primary" icon={cap.onePdf ? 'pdf' : 'save'} busy={cap.saving} disabled={cap.pages.length === 0} onClick={() => void cap.save()}>{cap.saveLabel}</Button></>}>
@@ -480,7 +485,7 @@ export function ScanDialog({ owner, onClose }: { owner: OwnerRef; onClose: () =>
 
   const shown = cap.pages[cap.active];
   return (
-    <Dialog icon="scanner" iconTone="green" title={t('dmScanTitle')} subtitle={owner.name} width={1080} onClose={() => !cap.saving && !scanning && onClose()} closeOnOverlay={false}
+    <Dialog icon="scanner" iconTone="green" title={t('dmScanTitle')} subtitle={owner.name} width={1080} height={CAPTURE_HEIGHT()} className="im-dialog fm-cap-dialog" onClose={() => !cap.saving && !scanning && onClose()} closeOnOverlay={false}
       footer={<><SaveHint onePdf={cap.onePdf} /><span className="grow" /><Button onClick={onClose} disabled={cap.saving || scanning}>{t('cancel')}</Button>
         <Button variant="primary" icon={cap.onePdf ? 'pdf' : 'save'} busy={cap.saving} disabled={cap.pages.length === 0 || scanning} onClick={() => void cap.save()}>{cap.saveLabel}</Button></>}>
       <div className="fm-capture">
