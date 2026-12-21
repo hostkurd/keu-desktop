@@ -20,7 +20,7 @@ type Summary = {
   open: number; older3: number; done_month: number; rejected_month: number; avg_days: number;
   active: number; signed_in_30: number; codes_unused: number; codes_expired: number;
   months: { month: string; received: number; done: number; rejected: number; cancelled: number; avg_days: number }[];
-  types: { type: 'change' | 'letter'; kind: string; count: number }[];
+  types: { type: 'change' | 'letter' | 'message'; kind: string; count: number }[];
   branches: { branch_id: number; active: number; waiting: number; off: number }[];
 };
 
@@ -57,6 +57,7 @@ export function PortalSummaryPage() {
         </RibbonGroup>
         <RibbonGroup label={w('paAccounts')} icon="key">
           <RibbonButton icon="key" tone="amber" label={w('paAccounts')} onClick={() => go('accounts', 'all')} disabled={!can('portal.accounts')} />
+          <RibbonButton icon="mail" tone="violet" label={w('pmMessages')} onClick={() => docs.open(PORTAL_PATHS.messages)} />
         </RibbonGroup>
         <RibbonGroup label={t('reports')} icon="chart">
           <RibbonButton icon="chart" tone="violet" label={w('psSummary')} pressed />
@@ -100,8 +101,8 @@ export function PortalSummaryPage() {
           <Card title={w('psByType')} icon="pie">
             <div className="col" style={{ gap: 12, padding: 16 }}>
               {s?.types.map((x) => (
-                <Bar key={`${x.type}-${x.kind}`} percent={(x.count / typeMax) * 100} value={number(x.count)} color={x.type === 'letter' ? '#7c5cc4' : '#2f6db5'}
-                  label={<span className="row" style={{ gap: 6 }}><span className={`pr-type ${x.type}`}>{w(x.type === 'letter' ? 'prLetter' : 'prChange')}</span>{w(x.type === 'letter' ? LETTER_KEY[x.kind] ?? 'lOther' : FIELD_KEY[x.kind] ?? 'fOther')}</span>} />
+                <Bar key={`${x.type}-${x.kind}`} percent={(x.count / typeMax) * 100} value={number(x.count)} color={x.type === 'letter' ? '#7c5cc4' : x.type === 'message' ? '#475467' : '#2f6db5'}
+                  label={<span className="row" style={{ gap: 6 }}><span className={`pr-type ${x.type}`}>{w(x.type === 'letter' ? 'prLetter' : x.type === 'message' ? 'prMessage' : 'prChange')}</span>{x.type === 'message' ? null : w(x.type === 'letter' ? LETTER_KEY[x.kind] ?? 'lOther' : FIELD_KEY[x.kind] ?? 'fOther')}</span>} />
               ))}
             </div>
           </Card>

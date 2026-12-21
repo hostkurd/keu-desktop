@@ -25,4 +25,4 @@ export function onView(screen: string, l: Listener) {
   return () => { listeners.get(screen)?.delete(l); };
 }
 
-export const PORTAL_PATHS = { requests: '/portal', accounts: '/portal/accounts', summary: '/portal/summary' } as const;
+export const PORTAL_PATHS = { requests: '/portal', accounts: '/portal/accounts', summary: '/portal/summary', messages: '/portal/messages' } as const;

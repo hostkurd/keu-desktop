@@ -11,6 +11,7 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { QrSvg } from '../engineers/PersonalQr';
 import { printPages } from '../reports/output';
 import { PORTAL_URL, usePortalText } from './text';
+import { SendDialog } from './PortalMessagesPage';
 
 /**
  * An engineer's portal account (portal.keu92.org), staff side: whether they
@@ -105,6 +106,7 @@ export function PortalDialog({ e, onClose }: { e: Engineer; onClose: () => void 
   const [issued, setIssued] = useState<Issued | null>(null);
   const [busy, setBusy] = useState<'code' | 'on' | 'off' | 'print' | null>(null);
   const [asking, setAsking] = useState<'code' | 'off' | null>(null);
+  const [writing, setWriting] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
   const canManage = can('portal.accounts') && st !== 'staff' && st !== 'deceased';
 
@@ -142,6 +144,7 @@ export function PortalDialog({ e, onClose }: { e: Engineer; onClose: () => void 
         {canManage && a?.activated && (a.active
           ? <Button icon="pause" busy={busy === 'off'} onClick={() => setAsking('off')}>{w('ptTurnOff')}</Button>
           : <Button icon="check" busy={busy === 'on'} onClick={() => void setActive(true)}>{w('ptTurnOn')}</Button>)}
+        {st === 'active' && can('portal.requests') && <Button icon="mail" onClick={() => setWriting(true)}>{w('pmSendMsg')}</Button>}
         <span className="grow" />
         {issued && <Button icon="copy" onClick={() => void copyText(issued.code).then(() => toast(w('ptCopied')))}>{w('ptCopyCode')}</Button>}
         {issued && <Button icon="print" busy={busy === 'print'} onClick={() => void print()}>{w('ptPrintSlip')}</Button>}
@@ -186,6 +189,7 @@ export function PortalDialog({ e, onClose }: { e: Engineer; onClose: () => void 
       </div>
       <div ref={holder} className="pq-print pt-print" aria-hidden><Slip e={e} code={issued?.code ?? null} until={issued?.expires_at ?? null} /></div>
 
+      {writing && <SendDialog kind="message" engineer={{ id: e.id, keu_id: e.keu_id, full_name: e.full_name }} onClose={() => setWriting(false)} />}
       {asking === 'off' && (
         <MessageBox kind="warning" title={w('ptOffTitle')} heading={w('ptOffHead')} width={480} onClose={() => setAsking(null)}
           buttons={[{ label: w('ptOffYes'), primary: true, busy: busy === 'off', onClick: () => void setActive(false) }, { label: w('ptCancel'), focus: true, onClick: () => setAsking(null) }]}>
@@ -226,3 +230,4 @@ export function usePortalTools(e: Engineer | undefined) {
     windows: open && e ? <PortalDialog e={e} onClose={() => setOpen(false)} /> : null,
   };
 }
+

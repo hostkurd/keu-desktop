@@ -41,13 +41,13 @@ export function fromChip(k: PortalUserKind, w: ReturnType<typeof usePortalText>)
 
 export type PortalRequest = {
   from?: PortalUserKind;
-  id: number; number: string; type: 'change' | 'letter'; status: ReqStatus;
+  id: number; number: string; type: 'change' | 'letter' | 'message'; status: ReqStatus;
   engineer: { id: number; keu_id: number; full_name: string; branch_id: number | null; phone: string | null };
-  details: { field?: string; value?: string; note?: string | null; letter_type?: string; addressed_to?: string; purpose?: string | null; language?: string; branch_id?: number };
+  details: { subject?: string; message?: string; field?: string; value?: string; note?: string | null; letter_type?: string; addressed_to?: string; purpose?: string | null; language?: string; branch_id?: number };
   staff_note: string | null; handled_by: { id: number; name: string | null } | null; handled_at: string | null; created_at: string;
 };
 type View = 'open' | ReqStatus | 'all';
-type Action = 'ready' | 'done' | 'rejected';
+type Action = 'ready' | 'done' | 'rejected' | 'reply';
 
 const STATUS_TONE: Record<ReqStatus, 'ok' | 'warn' | 'bad' | 'info' | 'mute'> = { pending: 'warn', ready: 'info', done: 'ok', rejected: 'bad', cancelled: 'mute' };
 const STATUS_KEY: Record<ReqStatus, PtKey> = { pending: 'prPending', ready: 'prReady', done: 'prDone', rejected: 'prRejected', cancelled: 'prCancelled' };
@@ -61,14 +61,20 @@ export function usePortalCounts(enabled = true) {
   });
 }
 
-export function statusChip(s: ReqStatus, w: ReturnType<typeof usePortalText>) {
-  return <Chip tone={STATUS_TONE[s]}>{w(STATUS_KEY[s])}</Chip>;
+export function statusChip(s: ReqStatus, w: ReturnType<typeof usePortalText>, type?: PortalRequest['type']) {
+  return <Chip tone={STATUS_TONE[s]}>{w(type === 'message' && s === 'done' ? 'prAnswered' : STATUS_KEY[s])}</Chip>;
+}
+
+const TYPE_ICON: Record<PortalRequest['type'], IconName> = { change: 'edit', letter: 'letter', message: 'mail' };
+const TYPE_KEY: Record<PortalRequest['type'], PtKey> = { change: 'prChange', letter: 'prLetter', message: 'prMessage' };
+function typeChip(x: PortalRequest, w: ReturnType<typeof usePortalText>) {
+  return <span className={`pr-type ${x.type}`}><Icon name={TYPE_ICON[x.type]} size={13} />{w(TYPE_KEY[x.type])}</span>;
 }
 
 /** One line saying what was asked: "Mobile number: 0750…" or "To whom it may concern → Bank". */
 function useSummary() {
   const w = usePortalText();
-  return (x: PortalRequest) => (x.type === 'change'
+  return (x: PortalRequest) => (x.type === 'message' ? `${x.details.subject ?? ''}` : x.type === 'change'
     ? `${w(FIELD_KEY[x.details.field ?? 'other'] ?? 'fOther')}: ${x.details.value ?? ''}`
     : `${w(LETTER_KEY[x.details.letter_type ?? 'other'] ?? 'lOther')} · ${x.details.addressed_to ?? ''}`);
 }
@@ -117,19 +123,16 @@ export function PortalRequestsPage() {
   // Only the kinds of portal user that exist are listed (engineers for now).
   const kinds = (['engineer', 'bureau', 'owner'] as PortalUserKind[]).filter((k) => k === 'engineer' || all.some((x) => kindOf(x) === k));
 
-  const typeChip = (x: PortalRequest) => (
-    <span className={`pr-type ${x.type}`}><Icon name={x.type === 'letter' ? 'letter' : 'edit'} size={13} />{w(x.type === 'letter' ? 'prLetter' : 'prChange')}</span>
-  );
   const columns: Column<PortalRequest>[] = [
     { key: 'number', label: w('prNumber'), width: '9%', ltr: true, bold: true, text: (x) => x.number, render: (x) => x.number },
     { key: 'date', label: w('prDate'), width: '11%', ltr: true, text: (x) => x.created_at, render: (x) => <span title={ymdhm(x.created_at)}>{x.created_at.slice(0, 10).replace(/-/g, '/')}</span> },
     { key: 'from', label: w('pnFrom'), width: '9%', text: (x) => w(FROM_KEY[kindOf(x)]), render: (x) => fromChip(kindOf(x), w) },
     { key: 'engineer', label: w('prEngineer'), width: '19%', text: (x) => x.engineer.full_name, render: (x) => (
       <span className="row" style={{ gap: 6 }}><span className="muted ltr">{x.engineer.keu_id}</span><Highlight text={x.engineer.full_name} q={q} /></span>) },
-    { key: 'type', label: w('prType'), width: '10%', text: (x) => w(x.type === 'letter' ? 'prLetter' : 'prChange'), render: typeChip },
+    { key: 'type', label: w('prType'), width: '10%', text: (x) => w(TYPE_KEY[x.type]), render: (x) => typeChip(x, w) },
     { key: 'what', label: w('prWhat'), width: '20%', text: summary, render: (x) => <span className="pr-what">{summary(x)}</span> },
     { key: 'branch', label: w('prBranch'), width: '10%', hidden: true, text: (x) => lookups.label('branches', x.engineer.branch_id), render: (x) => lookups.label('branches', x.engineer.branch_id) },
-    { key: 'status', label: w('prStatus'), width: '10%', text: (x) => w(STATUS_KEY[x.status]), render: (x) => statusChip(x.status, w) },
+    { key: 'status', label: w('prStatus'), width: '10%', text: (x) => w(STATUS_KEY[x.status]), render: (x) => statusChip(x.status, w, x.type) },
     { key: 'staff', label: w('prHandledBy'), width: '10%', text: (x) => x.handled_by?.name ?? '', render: (x) => x.handled_by?.name ?? <span className="muted">—</span> },
   ];
   const grid = useGrid('portal-requests', columns);
@@ -138,15 +141,15 @@ export function PortalRequestsPage() {
   const source = () => ({ title: w('prTab'), fileName: lang === 'en' ? 'portal-requests' : 'داواکارییەکانی-پۆرتاڵ', subtitle: [viewLabel[view], q].filter(Boolean).join(' · '), grid, total: rows.length, rows: async () => rows });
 
   const can_ = (x: PortalRequest | null, a: Action) => !!x && mayHandle && x.status !== 'cancelled' && x.status !== 'done' && x.status !== 'rejected'
-    && (a !== 'ready' || (x.type === 'letter' && x.status === 'pending'));
-  const work = (x: PortalRequest) => (x.type === 'change' ? openEngineer(x.engineer.id) : openLetter({ new: true, engineer: { id: x.engineer.id, keu_id: x.engineer.keu_id, full_name: x.engineer.full_name } }));
+    && (a !== 'ready' || (x.type === 'letter' && x.status === 'pending')) && (a === 'reply' ? x.type === 'message' : x.type !== 'message' || a === 'rejected');
+  const work = (x: PortalRequest) => (x.type === 'message' ? setActing({ row: x, action: 'reply' }) : x.type === 'change' ? openEngineer(x.engineer.id) : openLetter({ new: true, engineer: { id: x.engineer.id, keu_id: x.engineer.keu_id, full_name: x.engineer.full_name } }));
   const profile = (x: PortalRequest) => docs.open(`/engineers/${x.engineer.id}`);
   const openAccounts = (v: string) => { askView('accounts', v); docs.open(PORTAL_PATHS.accounts); };
 
   const rowMenu = (x: PortalRequest, mx: number, my: number) => menu.open({
     x: mx, y: my, head: <span><span className="ltr">{x.number}</span> · {x.engineer.full_name}</span>,
     items: [
-      { label: w(x.type === 'change' ? 'prEditEngineer' : 'prWriteLetter'), icon: x.type === 'change' ? 'edit' : 'letter', shortcut: 'Enter', onSelect: () => work(x) },
+      { label: w(x.type === 'message' ? 'prReply' : x.type === 'change' ? 'prEditEngineer' : 'prWriteLetter'), icon: TYPE_ICON[x.type], shortcut: 'Enter', onSelect: () => work(x) },
       { label: w('prOpenProfile'), icon: 'user', onSelect: () => profile(x) },
       { separator: true },
       { label: w('prMarkReady'), icon: 'clock', disabled: !can_(x, 'ready'), onSelect: () => setActing({ row: x, action: 'ready' }) },
@@ -171,7 +174,7 @@ export function PortalRequestsPage() {
           <RibbonButton icon="grid" tone="gray" label={w('prAll')} pressed={view === 'all'} onClick={() => setView('all')} />
         </RibbonGroup>
         <RibbonGroup label={w('prRequest')}>
-          <RibbonButton icon={chosen?.type === 'letter' ? 'letter' : 'edit'} tone="blue" label={w(chosen?.type === 'letter' ? 'prWriteLetter' : 'prEditEngineer')} onClick={() => chosen && work(chosen)} disabled={!chosen} shortcut="Enter" />
+          <RibbonButton icon={TYPE_ICON[chosen?.type ?? 'change']} tone="blue" label={w(chosen?.type === 'message' ? 'prReply' : chosen?.type === 'letter' ? 'prWriteLetter' : 'prEditEngineer')} onClick={() => chosen && work(chosen)} disabled={!chosen} shortcut="Enter" />
           <RibbonButton changes icon="clock" tone="blue" label={w('prMarkReady')} onClick={() => chosen && setActing({ row: chosen, action: 'ready' })} disabled={!can_(chosen, 'ready')} />
           <RibbonButton changes icon="check" tone="green" label={w('prMarkDone')} onClick={() => chosen && setActing({ row: chosen, action: 'done' })} disabled={!can_(chosen, 'done')} />
           <RibbonButton changes icon="void" tone="red" label={w('prRejectYes')} onClick={() => chosen && setActing({ row: chosen, action: 'rejected' })} disabled={!can_(chosen, 'rejected')} />
@@ -187,6 +190,7 @@ export function PortalRequestsPage() {
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('reports')} icon="chart">
+          <RibbonButton icon="mail" tone="violet" label={w('pmMessages')} onClick={() => docs.open(PORTAL_PATHS.messages)} />
           <RibbonButton icon="chart" tone="violet" label={w('psSummary')} onClick={() => docs.open(PORTAL_PATHS.summary)} />
         </RibbonGroup>
         <ExportRibbonGroup exporter={exporter} source={source} total={rows.length} />
@@ -208,7 +212,7 @@ export function PortalRequestsPage() {
         </div>
         <PaneTitle>{t('filters')}</PaneTitle>
         <div className="col" style={{ padding: '0 12px 12px', gap: 10 }}>
-          <SelectField label={w('prType')} value={type} onValue={setType} placeholder={t('all')} options={[{ value: 'change', label: w('prChange') }, { value: 'letter', label: w('prLetter') }]} />
+          <SelectField label={w('prType')} value={type} onValue={setType} placeholder={t('all')} options={[{ value: 'change', label: w('prChange') }, { value: 'letter', label: w('prLetter') }, { value: 'message', label: w('prMessage') }]} />
         </div>
       </Pane>
 
@@ -250,9 +254,9 @@ function Preview({ row, onWork, onAct, may, onProfile }: { row: PortalRequest; o
       <div className="pr-head">
         <div className="row" style={{ gap: 8 }}>
           <b className="ltr" style={{ fontSize: 15 }}>{row.number}</b>
-          <span className={`pr-type ${row.type}`}><Icon name={row.type === 'letter' ? 'letter' : 'edit'} size={13} />{w(row.type === 'letter' ? 'prLetter' : 'prChange')}</span>
+          {typeChip(row, w)}
           <span className="grow" />
-          {statusChip(row.status, w)}
+          {statusChip(row.status, w, row.type)}
         </div>
         <button type="button" className="pr-who" onClick={onProfile}>
           <Icon name="user" size={15} /><span className="muted ltr">{row.engineer.keu_id}</span><b>{row.engineer.full_name}</b>
@@ -260,7 +264,12 @@ function Preview({ row, onWork, onAct, may, onProfile }: { row: PortalRequest; o
         <span className="muted small">{w('prSent', { date: ymdhm(row.created_at) })}</span>
       </div>
 
-      {row.type === 'change' ? (
+      {row.type === 'message' ? (
+        <div className="pr-body">
+          <div className="pr-label">{d.subject}</div>
+          <div className="pm-body">{d.message}</div>
+        </div>
+      ) : row.type === 'change' ? (
         <div className="pr-body">
           <div className="pr-label">{w(FIELD_KEY[d.field ?? 'other'] ?? 'fOther')}</div>
           <div className="pr-diff">
@@ -285,10 +294,18 @@ function Preview({ row, onWork, onAct, may, onProfile }: { row: PortalRequest; o
         </div>
       )}
 
-      {row.staff_note && <div className="pr-answer"><span>{w('prStaffNote')}{row.handled_by?.name ? ` · ${row.handled_by.name}` : ''}</span>{row.staff_note}</div>}
+      {row.staff_note && <div className={'pr-answer' + (row.type === 'message' ? ' reply' : '')}><span>{w(row.type === 'message' ? 'prReplyTitle' : 'prStaffNote')}{row.handled_by?.name ? ` · ${row.handled_by.name}` : ''}</span>{row.staff_note}</div>}
       {row.status === 'cancelled' && <div className="pr-answer mute">{w('prCancelledByEng')}</div>}
 
-      {(row.status === 'pending' || row.status === 'ready') && (
+      {row.type === 'message' && row.status === 'pending' && (
+        <>
+          <div className="pr-hint"><Icon name="info" size={14} /><span>{w('prReplyHint')}</span></div>
+          <div className="pr-actions">
+            <Button variant="primary" icon="send" onClick={onWork} disabled={!may('reply')} style={{ gridColumn: 'span 2' }}>{w('prReply')}</Button>
+          </div>
+        </>
+      )}
+      {row.type !== 'message' && (row.status === 'pending' || row.status === 'ready') && (
         <>
           <div className="pr-hint"><Icon name="info" size={14} /><span>{w(row.type === 'change' ? 'prChangeHint' : 'prLetterHint')}</span></div>
           <div className="pr-actions">
@@ -314,24 +331,27 @@ function ActDialog({ row, action, onClose, onSaved }: { row: PortalRequest; acti
   const [note, setNote] = useState(row.staff_note ?? '');
   const [busy, setBusy] = useState(false);
   const reject = action === 'rejected';
+  const reply = action === 'reply';
   const save = async () => {
     setBusy(true);
     try {
-      await api.put(`/portal-requests/${row.id}`, { status: action, staff_note: note.trim() || null });
+      await api.put(`/portal-requests/${row.id}`, { status: reply ? 'done' : action, staff_note: note.trim() || null });
       onSaved(); onClose();
     } catch (e) { toast(e instanceof ApiError ? e.message : t('error'), 'bad'); } finally { setBusy(false); }
   };
-  const title: Record<Action, string> = { ready: w('prMarkReady'), done: w('prMarkDone'), rejected: w('prRejectTitle') };
+  const title: Record<Action, string> = { ready: w('prMarkReady'), done: w('prMarkDone'), rejected: w('prRejectTitle'), reply: w('prReplyTitle') };
   const body: ReactNode = (
     <div className="col" style={{ gap: 12 }}>
       <div className="pr-act-who"><span className="ltr muted">{row.number}</span><b>{row.engineer.full_name}</b><span className="muted">{summary(row)}</span></div>
-      <TextArea label={reject ? w('prRejectWhy') : w('prDoneNote')} required={reject} value={note} onValue={setNote} rows={3} maxLength={500} autoFocus />
+      {reply && <div className="pr-note"><span>{row.details.subject}</span>{row.details.message}</div>}
+      <TextArea label={reply ? w('prReplyText') : reject ? w('prRejectWhy') : w('prDoneNote')} required={reject || reply} value={note} onValue={setNote} rows={reply ? 5 : 3} maxLength={500} autoFocus />
+      {reply && <span className="muted small"><Icon name="info" size={13} /> {w('prReplyHint')}</span>}
     </div>
   );
   return (
-    <Dialog icon={reject ? 'void' : action === 'ready' ? 'clock' : 'check'} iconTone={reject ? 'red' : 'green'} title={title[action]} width={500} closeOnOverlay={false} onClose={onClose}
+    <Dialog icon={reply ? 'mail' : reject ? 'void' : action === 'ready' ? 'clock' : 'check'} iconTone={reject ? 'red' : reply ? 'blue' : 'green'} title={title[action]} width={reply ? 560 : 500} closeOnOverlay={false} onClose={onClose}
       footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button>
-        <Button variant="primary" icon={reject ? 'void' : 'check'} busy={busy} disabled={reject && !note.trim()} onClick={() => void save()}>{title[action]}</Button></>}>
+        <Button variant="primary" icon={reply ? 'send' : reject ? 'void' : 'check'} busy={busy} disabled={(reject || reply) && !note.trim()} onClick={() => void save()}>{reply ? w('prReply') : title[action]}</Button></>}>
       {body}
     </Dialog>
   );
