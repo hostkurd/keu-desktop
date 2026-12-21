@@ -289,7 +289,7 @@ function YearlyFees({ data }: { data: EngineerFeesData }) {
         <span className="fy2-v">{upTo ? <>{p('pfyUpTo')} <bdi className="ltr">{upTo}</bdi></> : p('pfyNothingPaid')}</span>
       </div>
       <div className="fy2-main">
-        <div className="fy2-strip" style={{ gridTemplateColumns: `repeat(${years.length}, minmax(0, 1fr))` }}>
+        <div className="fy2-strip" style={{ gridTemplateColumns: `repeat(${years.length}, minmax(0, 64px))` }}>
           {years.map((y) => (
             <div key={y.year} className={`fy2-cell ${tone(y.state)}`} title={tip(y)}>
               <i />
