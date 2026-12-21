@@ -13,6 +13,7 @@
  * managers such as Documents) are normal windows.
  */
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { inTauri } from '../lib/api';
 
 /** Copy the app's styles, language, direction and text size into a dialog window, and keep them in step. */
@@ -86,6 +87,24 @@ function stylesLoaded(doc: Document): Promise<void> {
     Promise.all(links.map((l) => new Promise<void>((ok) => { l.addEventListener('load', () => ok(), { once: true }); l.addEventListener('error', () => ok(), { once: true }); }))).then(() => {}),
     new Promise<void>((ok) => setTimeout(ok, 300)),
   ]);
+}
+
+/**
+ * The title bar's X (or Alt+F4) on a dialog window only asks to close, like
+ * FormClosing in Windows Forms: the Rust side keeps the window open and sends
+ * "dialog-close-requested". The dialog's own close runs (a form with unsaved
+ * changes asks "save changes?" first, in its still-open window) and the window
+ * goes only when the dialog ends. Closing first left that question with no
+ * form behind it and its buttons did nothing (Khalat, 2026-12-21).
+ */
+const closeAsks = new Map<string, () => void>();
+if (inTauri) {
+  void listen<string>('dialog-close-requested', (e) => {
+    const label = e.payload;
+    const ask = closeAsks.get(label);
+    if (!ask) { windowDo(label, 'close'); return; }
+    try { ask(); } catch { windowDo(label, 'close'); }
+  }).catch(() => {});
 }
 
 /** The empty same-site page a dialog window shows (public/popout.html). */
@@ -226,9 +245,10 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
     if (!(e.target as HTMLElement).closest?.('input, textarea, [contenteditable="true"]')) e.preventDefault();
   });
 
-  // Alt+F4, or the main window going away, ends the dialog.
+  // The window closing in any other way (the main window going away) ends the dialog.
   let closing = false;
-  const gone = () => { openWindows.delete(win); if (!closing) { closing = true; onGone(); } };
+  const gone = () => { openWindows.delete(win); closeAsks.delete(label); if (!closing) { closing = true; onGone(); } };
+  closeAsks.set(label, () => { if (!closing) onGone(); });
   win.addEventListener('pagehide', gone);
   const poll = window.setInterval(() => win.closed && gone(), 400);
   const mainGone = () => { if (!win.closed) win.close(); };
@@ -255,6 +275,7 @@ export async function openDialogWindow(o: WindowOptions, onGone: () => void): Pr
     dispose: () => {
       closing = true;
       openWindows.delete(win);
+      closeAsks.delete(label);
       window.clearInterval(poll);
       window.removeEventListener('pagehide', mainGone);
       stopLook();
