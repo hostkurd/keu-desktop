@@ -547,7 +547,11 @@ html[dir=rtl] .flip-rtl { transform: scaleX(-1); }
 .dialog.fm-cap-dialog .fm-capture { min-height: 0; }
 .dialog.fm-cap-dialog .fm-capture > .col { min-height: 0; }
 .dialog.fm-cap-dialog .fm-live { flex: 1 1 0; min-height: 260px; }
-.dialog.fm-cap-dialog .fm-side, .dialog.fm-cap-dialog .fm-scanset { min-height: 0; overflow: auto; }
+/* Only the page thumbnails scroll; the title, preview and the info fields stay in place (Khalat, 2026-12-21). */
+.dialog.fm-cap-dialog .fm-side { min-height: 0; overflow: hidden auto; }
+.dialog.fm-cap-dialog .fm-side > * { flex-shrink: 0; }
+.dialog.fm-cap-dialog .fm-side > .fm-strip-scroll { flex: 1 1 auto; min-height: 112px; overflow: hidden auto; padding: 2px; }
+.dialog.fm-cap-dialog .fm-scanset { min-height: 0; overflow: auto; }
 .fm-scanset { width: 230px; flex-shrink: 0; }
 .fm-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .fm-page { position: relative; aspect-ratio: 3 / 4; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: #fff; cursor: pointer; padding: 0; font: inherit; }
