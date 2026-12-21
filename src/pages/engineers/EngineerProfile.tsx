@@ -98,7 +98,7 @@ export function EngineerProfilePage() {
           <RibbonButton icon="letter" tone="blue" label={p('pfLetter')} onClick={() => openLetter({ new: true, engineer: { id, ...ref } })} disabled={!can('letters.create')} />
           <RibbonButton icon="idcard" tone="violet" label={p('pfCardShort')} onClick={() => openCard([id])} disabled={!can('engineers.cards')} />
           <RibbonButton icon="qr" tone="violet" label={qr.label} onClick={qr.open} disabled={!qr.ready} />
-          <RibbonButton icon="globe" tone="amber" label={portal.label} onClick={portal.open} disabled={!portal.ready || !!e.deceased} />
+          {portal.allowed && <RibbonButton icon="globe" tone="amber" label={portal.label} onClick={portal.open} disabled={!portal.ready || !!e.deceased} />}
           <RibbonColumn>
             <RibbonSmall icon="calendar" label={p('pfFees')} onClick={() => fees.engineer({ id, ref })} disabled={!can('payments.engineers.view')} />
             <RibbonSmall icon="folder" label={p('pfDocuments')} onClick={() => setFiles(true)} disabled={!can('documents.engineers.view')} />

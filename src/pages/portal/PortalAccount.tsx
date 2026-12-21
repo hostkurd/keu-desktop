@@ -12,6 +12,7 @@ import { QrSvg } from '../engineers/PersonalQr';
 import { printPages } from '../reports/output';
 import { PORTAL_URL, usePortalText } from './text';
 import { SendDialog } from './PortalMessagesPage';
+import { canUsePortal } from './nav';
 
 /**
  * An engineer's portal account (portal.keu92.org), staff side: whether they
@@ -211,11 +212,13 @@ export function usePortalTools(e: Engineer | undefined) {
   const w = usePortalText();
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
-  const query = usePortalAccount(e?.id ?? 0, !!e && can('engineers.view'));
+  // No portal permission at all: no Portal button, no portal box on the profile.
+  const allowed = canUsePortal(can);
+  const query = usePortalAccount(e?.id ?? 0, !!e && allowed && can('engineers.view'));
   const st = e ? stateOf(query.data, e) : 'none';
   const text = useStateText()(st, query.data);
 
-  const stat: ReactNode = e && !e.deceased ? (
+  const stat: ReactNode = e && allowed && !e.deceased ? (
     <button type="button" className={`pf-stat pt-stat ${LOOK[st].tone}`} onClick={() => setOpen(true)} title={w('ptTitle')}>
       <Icon name="globe" size={18} />
       <div className="col"><b>{w('ptPortal')}: {text.title}</b>{st === 'active' && query.data?.last_seen_at ? <span className="ltr">{ymdhm(query.data.last_seen_at)}</span> : st === 'waiting' ? <span>{w('ptValidUntil', { date: ymd(query.data?.code_valid_until) })}</span> : null}</div>
@@ -224,10 +227,11 @@ export function usePortalTools(e: Engineer | undefined) {
 
   return {
     label: w('ptPortal'),
+    allowed,
     ready: !!e,
     open: () => setOpen(true),
     stat,
-    windows: open && e ? <PortalDialog e={e} onClose={() => setOpen(false)} /> : null,
+    windows: open && e && allowed ? <PortalDialog e={e} onClose={() => setOpen(false)} /> : null,
   };
 }
 

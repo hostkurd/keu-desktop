@@ -25,4 +25,8 @@ export function onView(screen: string, l: Listener) {
   return () => { listeners.get(screen)?.delete(l); };
 }
 
+/** Any one of these shows the Portal tab and the portal buttons; with none of them, all of it is hidden. */
+export const PORTAL_PERMISSIONS = ['portal.requests', 'portal.accounts', 'portal.messages'];
+export const canUsePortal = (can: (p: string) => boolean) => PORTAL_PERMISSIONS.some(can);
+
 export const PORTAL_PATHS = { requests: '/portal', accounts: '/portal/accounts', summary: '/portal/summary', messages: '/portal/messages' } as const;
