@@ -1,2 +1,2 @@
 /** Shown in the status bar and About; keep in step with package.json and tauri.conf.json. */
-export const APP_VERSION = '0.7.7';
+export const APP_VERSION = '0.7.2';

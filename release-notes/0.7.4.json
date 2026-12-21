@@ -1,8 +1,0 @@
-{
-  "ku": [
-    "کاتێک ژمارەیەکی زۆر فایل باردەکرێت، کۆمپیوتەرەکانی تر چیتر هەڵەی «داواکاری زۆر» (Too many requests) نابینن؛ سێرڤەر هەر کۆمپیوتەرێک بە جیا دەژمێرێت و بەرنامەکە چاوەڕێ دەکات و دووبارە هەوڵ دەداتەوە لە جیاتی هەڵە"
-  ],
-  "en": [
-    "Uploading many files no longer gives other computers \"Too many requests\": the server counts each signed-in computer on its own, and the app waits and tries again instead of showing an error"
-  ]
-}
