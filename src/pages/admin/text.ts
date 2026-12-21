@@ -87,6 +87,7 @@ const WORDS = {
   pgEngineers: ['ئەندازیاران', 'Engineers'],
   pgBureaus: ['نووسینگەکان', 'Bureaus'],
   pgSupervision: ['پرۆژەکانی سەرپەرشتی', 'Supervision projects'],
+  pgPortal: ['پۆرتاڵی ئەندازیاران', 'Engineers portal'],
   pgPayments: ['پارەدان', 'Payments'],
   pgDocuments: ['بەڵگەنامەکان', 'Documents'],
   pgLetters: ['نووسراوەکان', 'Letters'],

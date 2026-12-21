@@ -12,7 +12,7 @@ export const MODULES: Module[] = [
   { key: 'projects', label: 'projects', icon: 'project', path: '/projects', permissions: ['supervision.view'] },
   { key: 'payments', label: 'payments', icon: 'money', path: '/payments', permissions: ['payments.engineers.view', 'payments.bureaus.view'] },
   { key: 'letters', label: 'letters', icon: 'letter', path: '/letters', permissions: ['letters.view'] },
-  { key: 'portal', label: 'portal', icon: 'globe', path: '/portal', permissions: ['portal.requests', 'portal.accounts'] },
+  { key: 'portal', label: 'portal', icon: 'globe', path: '/portal', permissions: ['portal.requests', 'portal.accounts', 'portal.messages'] },
   { key: 'reports', label: 'reports', icon: 'chart', path: '/reports', permissions: ['reports.view'] },
   { key: 'admin', label: 'admin', icon: 'shield', path: '/admin', permissions: ['users.manage', 'roles.manage', ...ALL_LIST_PERMISSIONS, 'activity.view', 'license.view'] },
 ];

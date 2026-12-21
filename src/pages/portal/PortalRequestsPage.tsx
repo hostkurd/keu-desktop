@@ -190,7 +190,7 @@ export function PortalRequestsPage() {
           </RibbonColumn>
         </RibbonGroup>
         <RibbonGroup label={t('reports')} icon="chart">
-          <RibbonButton icon="mail" tone="violet" label={w('pmMessages')} onClick={() => docs.open(PORTAL_PATHS.messages)} />
+          <RibbonButton icon="mail" tone="violet" label={w('pmMessages')} onClick={() => docs.open(PORTAL_PATHS.messages)} disabled={!can('portal.messages')} />
           <RibbonButton icon="chart" tone="violet" label={w('psSummary')} onClick={() => docs.open(PORTAL_PATHS.summary)} />
         </RibbonGroup>
         <ExportRibbonGroup exporter={exporter} source={source} total={rows.length} />
