@@ -35,6 +35,7 @@ import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { Highlight } from '../../ui/Highlight';
 import { FileManagerDialog } from '../documents/FileManager';
 import { SEARCH_SCOPES, type SearchScope } from '../../lib/search';
+import { canUsePortal } from '../portal/nav';
 
 type View = 'all' | 'living' | 'deceased' | 'blacklisted';
 type Filters = { branch: string; field: string; rank: string; gender: string };
@@ -235,9 +236,9 @@ export function EngineersPage() {
           <RibbonButton icon="grad" tone="violet" label={t('rbFields')} onClick={() => openFields()} />
           <RibbonButton icon="money" tone="green" label={t('rbPrices')} onClick={() => fees.prices()} />
         </RibbonGroup>
-        <RibbonGroup label={pw('ptPortal')}>
+        {canUsePortal(can) && <RibbonGroup label={pw('ptPortal')}>
           <RibbonButton icon="globe" tone="amber" label={pw('prRequests')} badge={portalCounts?.pending} onClick={() => open('/portal')} disabled={!can('portal.requests')} />
-        </RibbonGroup>
+        </RibbonGroup>}
         <RibbonGroup label={t('reports')}>
           <RibbonButton icon="chart" tone="amber" label={t('rbReport')} onClick={() => open('/reports')} disabled={!can('reports.view')} />
           <RibbonButton icon="users" tone="red" label={t('rbOwing')} onClick={() => fees.owing()} disabled={!can('payments.engineers.view')} />
