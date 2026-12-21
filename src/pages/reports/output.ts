@@ -15,6 +15,9 @@ function cssText(doc: Document): string {
 /**
  * Print the pages on A4 through a hidden frame in the window the report is in
  * (Windows shows its print dialog). Each page is one sheet of paper.
+ * Colours print exactly as on screen: by default the browser drops background
+ * colours when printing, which lost the letter style's side band and red rule
+ * (Khalat, 2026-12-21).
  */
 export async function printPages(pages: HTMLElement, setup: PageSetup, extraCss = ''): Promise<void> {
   const doc = pages.ownerDocument;
@@ -22,7 +25,8 @@ export async function printPages(pages: HTMLElement, setup: PageSetup, extraCss 
   frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0;visibility:hidden';
   doc.body.appendChild(frame);
   const html = `<!doctype html><html lang="${doc.documentElement.lang}" dir="${doc.documentElement.dir}"><head><meta charset="utf-8"><style>${cssText(doc)}</style>
-<style>@page { size: A4 ${setup.orientation}; margin: 0; } html, body { margin: 0 !important; background: #fff !important; overflow: visible !important; height: auto !important; }
+<style>@page { size: A4 ${setup.orientation}; margin: 0; }
+*, *::before, *::after { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; } html, body { margin: 0 !important; background: #fff !important; overflow: visible !important; height: auto !important; }
 .rp-pages { zoom: 1 !important; gap: 0 !important; padding: 0 !important; display: block !important; }
 .rp-page { box-shadow: none !important; margin: 0 !important; break-after: page; content-visibility: visible !important; }
 .rp-page:last-child { break-after: auto; } mark.rp-hit { background: none !important; color: inherit !important; }${extraCss}</style></head><body>${pages.outerHTML}</body></html>`;

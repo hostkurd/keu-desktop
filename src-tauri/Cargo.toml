@@ -1,6 +1,6 @@
 [package]
 name = "keu-desktop"
-version = "0.7.2"
+version = "0.7.3"
 description = "KEU staff app"
 authors = ["HostKurd"]
 edition = "2021"
