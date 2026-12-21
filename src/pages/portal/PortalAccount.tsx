@@ -144,7 +144,7 @@ export function PortalDialog({ e, onClose }: { e: Engineer; onClose: () => void 
         {canManage && a?.activated && (a.active
           ? <Button icon="pause" busy={busy === 'off'} onClick={() => setAsking('off')}>{w('ptTurnOff')}</Button>
           : <Button icon="check" busy={busy === 'on'} onClick={() => void setActive(true)}>{w('ptTurnOn')}</Button>)}
-        {st === 'active' && can('portal.requests') && <Button icon="mail" onClick={() => setWriting(true)}>{w('pmSendMsg')}</Button>}
+        {st === 'active' && can('portal.messages') && <Button icon="mail" onClick={() => setWriting(true)}>{w('pmSendMsg')}</Button>}
         <span className="grow" />
         {issued && <Button icon="copy" onClick={() => void copyText(issued.code).then(() => toast(w('ptCopied')))}>{w('ptCopyCode')}</Button>}
         {issued && <Button icon="print" busy={busy === 'print'} onClick={() => void print()}>{w('ptPrintSlip')}</Button>}

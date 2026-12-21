@@ -143,7 +143,7 @@ export function PortalAccountsPage() {
           {chosen?.state === 'off'
             ? <RibbonButton changes icon="check" tone="green" label={w('ptTurnOn')} onClick={() => chosen && void setActive(chosen, true)} disabled={!mayManage} />
             : <RibbonButton changes icon="pause" tone="red" label={w('ptOffYes')} onClick={() => chosen && setAsking(chosen)} disabled={!chosen || !mayManage || chosen.state !== 'active'} />}
-          <RibbonButton changes icon="mail" tone="blue" label={w('pmNewMsg')} onClick={() => chosen && setMessageTo(chosen)} disabled={!chosen || chosen.state !== 'active' || !can('portal.requests')} />
+          <RibbonButton changes icon="mail" tone="blue" label={w('pmNewMsg')} onClick={() => chosen && setMessageTo(chosen)} disabled={!chosen || chosen.state !== 'active' || !can('portal.messages')} />
           <RibbonColumn>
             <RibbonSmall icon="user" label={w('prOpenProfile')} onClick={() => chosen && profile(chosen)} disabled={!chosen} />
           </RibbonColumn>
@@ -155,7 +155,7 @@ export function PortalAccountsPage() {
           <RibbonButton icon="pause" tone="red" label={w('paOff')} pressed={view === 'off'} onClick={() => setView('off')} />
         </RibbonGroup>
         <RibbonGroup label={t('reports')} icon="chart">
-          <RibbonButton icon="mail" tone="violet" label={w('pmMessages')} onClick={() => docs.open(PORTAL_PATHS.messages)} />
+          <RibbonButton icon="mail" tone="violet" label={w('pmMessages')} onClick={() => docs.open(PORTAL_PATHS.messages)} disabled={!can('portal.messages')} />
           <RibbonButton icon="chart" tone="violet" label={w('psSummary')} onClick={() => docs.open(PORTAL_PATHS.summary)} />
         </RibbonGroup>
         <ExportRibbonGroup exporter={exporter} source={source} total={rows.length} />

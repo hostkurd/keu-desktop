@@ -77,7 +77,7 @@ export function PortalMessagesPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const [sending, setSending] = useState<'announcement' | 'message' | null>(null);
   const waiting = usePortalCounts(can('portal.requests')).data?.pending ?? 0;
-  const mayWrite = can('portal.requests');
+  const mayWrite = can('portal.messages');
 
   const list = useQuery({
     queryKey: ['portal-messages'],
