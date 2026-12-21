@@ -694,11 +694,20 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            // The title bar's X or Alt+F4 on a dialog: its owner is usable again before the
-            // window goes, so Windows hands the focus back to KEU (see release_owner).
-            if let tauri::WindowEvent::CloseRequested { .. } = event {
+            // The title bar's X or Alt+F4 on a dialog only asks, like FormClosing in Windows
+            // Forms: the app runs the dialog's own close (which may first ask "save changes?")
+            // and ends the window itself ("close" in dialog_window_do, which also makes the
+            // owner usable again). Closing at once left the save question with no form behind
+            // it, and its buttons did nothing (Khalat, 2026-12-21).
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if is_dialog_label(window.label()) {
-                    release_owner(tauri::Manager::app_handle(window), window.label());
+                    use tauri::Emitter;
+                    let app = tauri::Manager::app_handle(window);
+                    if app.emit_to("main", "dialog-close-requested", window.label()).is_ok() {
+                        api.prevent_close();
+                    } else {
+                        release_owner(app, window.label());
+                    }
                 }
             }
             // Closing the main window closes the whole app, pop-out windows included.

@@ -1,0 +1,10 @@
+{
+  "ku": [
+    "داخستنی فۆرم بە دوگمەی X یان Alt+F4: پرسیاری «گۆڕانکارییەکان پاشەکەوت بکرێن؟» ئێستا لە ناو فۆرمەکەدا دەردەکەوێت و دوگمەکانی کار دەکەن؛ فۆرمەکە تەنها دوای وەڵامدانەوە دادەخرێت",
+    "ژمارەی ئەندامێتی (KEU) ئەندازیارێکی تۆمارکراو چیتر ناگۆڕدرێت و ناسڕدرێتەوە؛ تەنها بۆ ئەندازیاری نوێ دەنووسرێت"
+  ],
+  "en": [
+    "Closing a form with the X button or Alt+F4: the \"Save changes?\" question now shows over the form and its buttons work; the form closes only after you answer",
+    "The KEU number of a registered engineer can no longer be changed or cleared; it is typed only for a new engineer"
+  ]
+}

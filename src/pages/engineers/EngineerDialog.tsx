@@ -383,7 +383,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
               <div className="eg">
                 <div className="eg-col">
                   <GroupBox title={p('egRegistration')} icon="idcard" columns={3}>
-                    <TextField label={t('keuId')} required value={values.keu_id} onValue={(v) => set('keu_id')(v.replace(/\D/g, ''))} error={err('keu_id')} ltr readOnly={ro} hint={isNew ? t('keuIdHint') : undefined} />
+                    <TextField label={t('keuId')} required value={values.keu_id} onValue={(v) => set('keu_id')(v.replace(/\D/g, ''))} error={err('keu_id')} ltr readOnly={ro || !isNew} hint={isNew ? t('keuIdHint') : t('keuIdLocked')} />
                     <LookupPicker label={t('branch')} type="branches" value={values.branch_id} onValue={set('branch_id')} error={err('branch_id')} disabled={ro} />
                     <div className="field">
                       <span>{t('gender')}</span>
