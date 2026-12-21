@@ -240,8 +240,16 @@ function PagesStrip({ pages, active, onPick, onRotate, onRemove, addLabel, onAdd
   pages: CapturedPage[]; active: number; onPick: (i: number) => void; onRotate: (i: number) => void; onRemove: (i: number) => void; addLabel: string; onAdd?: () => void;
 }) {
   const { t } = useI18n();
+  // A new page shows at once: the list scrolls to the end when pages are added.
+  const box = useRef<HTMLDivElement>(null);
+  const count = useRef(pages.length);
+  useEffect(() => {
+    if (pages.length > count.current && box.current) box.current.scrollTop = box.current.scrollHeight;
+    count.current = pages.length;
+  }, [pages.length]);
   return (
-    <div className="fm-strip">
+    // The scroller wraps the grid: a grid that scrolls itself squeezed its rows flat.
+    <div className="fm-strip-scroll" ref={box}><div className="fm-strip">
       {pages.map((p, i) => (
         <div key={p.key} className={`fm-page ${i === active ? 'on' : ''}`} onClick={() => onPick(i)}>
           <img src={p.url} alt="" className={`rot${p.rotation}`} />
@@ -253,7 +261,7 @@ function PagesStrip({ pages, active, onPick, onRotate, onRemove, addLabel, onAdd
         </div>
       ))}
       {onAdd && <button type="button" className="fm-page add" onClick={onAdd}><Icon name="plus" size={20} /><span className="small">{addLabel}</span></button>}
-    </div>
+    </div></div>
   );
 }
 
