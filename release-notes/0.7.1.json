@@ -1,10 +1,24 @@
 {
   "ku": [
+    "تابی نوێی «پۆرتاڵ»: داواکارییەکان لە یەک شوێن (کراوە، چاوەڕوان، ئامادە، هەموو) بە ستوونی «لە لایەن» و ژمارەی سووری داواکارییە چاوەڕوانەکان لەسەر تابەکە",
+    "هەژمارەکانی پۆرتاڵ و کۆدەکان: چالاک، هەرگیز نەچووەتە ژوورەوە، کۆد دراوە، کۆد بەسەرچووە، ڕاگیراو؛ فلتەری لق",
+    "پوختەی پۆرتاڵ: ژمارە سەرەکییەکان، بەپێی مانگ، جۆر و لق",
+    "نامەکانی پۆرتاڵ: ڕاگەیاندن بۆ هەموو ئەندازیاران، لقێک یان پلەیەک، و نامە بۆ یەک ئەندازیار؛ ڕێژەی خوێندنەوە",
+    "ڕێگەپێدانەکانی پۆرتاڵ لە پەڕەی ڕۆڵەکان؛ پۆرتاڵ بۆ ڕۆڵێک کە ڕێگەپێدانی نییە دەشاردرێتەوە",
+    "نرخی پارەی ساڵانە: ساڵی دەستپێک تا ساڵی 2000 دەگەڕێتەوە؛ هەر ئەندازیارێک لە ساڵی تۆمارکردنی دەژمێردرێت",
+    "دامەزراندنی بێدەنگ بۆ IT: دەتوانرێت ناونیشانی سێرڤەر و زمانی بەرنامە دابنرێت",
     "ئەگەر KEU وەڵام نەداتەوە، پاش یەک خولەک پەیامێک دەپرسێت ئایا دابخرێت و دووبارە بکرێتەوە",
     "کاتێک KEU دەکرێتەوە و KEUـیەکی تری وەستاو هێشتا لە پشتەوە کار دەکات، کۆنەکە دادەخرێت بۆ ئەوەی نوێیەکە نەوەستێت؛ ئەگەر KEU پێشتر کراوەتەوە، پەنجەرەکەی دێتە پێشەوە",
     "پەنجەرەی یەدەگی فۆرمەکان چیتر لە کاتی کردنەوەی KEU دروست ناکرێت"
   ],
   "en": [
+    "New Portal tab: one requests inbox (Open, Waiting, Ready, All) with a From column and a red count of waiting requests on the tab",
+    "Portal accounts and codes: Active, Never signed in, Code given, Code expired, Switched off; branch filter",
+    "Portal summary: key numbers, by month, by type and by branch",
+    "Portal messages: announcements to all engineers, a branch or a rank, and messages to one engineer; read percentage",
+    "Portal permissions on the Roles screen; the portal is hidden for roles without them",
+    "Fee prices: the start year goes back to 2000; each engineer is counted from the year they registered",
+    "Silent install for IT can set the server address and the app language",
     "If KEU stops responding, after a minute a message asks whether to close it and open it again",
     "When KEU opens while a frozen KEU is still running in the background, the old one is ended so the new one does not freeze; if KEU is already open and working, its window comes to the front",
     "The spare window for forms is no longer made while KEU opens"
