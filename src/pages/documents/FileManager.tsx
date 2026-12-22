@@ -6,7 +6,7 @@ import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import type { DocumentRow } from '../../lib/types';
-import { Button, Checkbox, Chip, Empty, Segmented, Spinner, TextArea, TextField } from '../../ui/controls';
+import { Button, DateField, Checkbox, Chip, Empty, Segmented, Spinner, TextArea, TextField } from '../../ui/controls';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Dialog, Menu, useMenu, useToast, type MenuItem, MessageBox } from '../../ui/popups';
 import { CameraDialog, ScanDialog, UploadDialog, TypePicker } from './Capture';
@@ -505,6 +505,7 @@ function PreviewPane({ d, typeName, actions }: { d: DocumentRow; typeName: strin
         <dl>
           <dt>{t('dmDocType')}</dt><dd>{typeName ? <span className="fm-cat">{typeName}</span> : '—'}</dd>
           <dt>{t('note')}</dt><dd>{d.note ?? '—'}</dd>
+          {(d.doc_no || d.doc_date) && <><dt>{t('dmDocNo')}</dt><dd><span className="ltr">{[d.doc_no, d.doc_date].filter(Boolean).join(' · ')}</span></dd></>}
           <dt>{t('dmFile')}</dt><dd className="small" dir="ltr" style={{ wordBreak: 'break-all', textAlign: 'start', unicodeBidi: 'plaintext' }}>{d.original_name}</dd>
           <dt>{t('dmUploaded')}</dt><dd><span className="ltr">{d.created_at.slice(0, 16)}</span> · {d.created_by_name ?? t('dmOldSystem')}</dd>
           {d.edited_at && <><dt>{t('ieEdited')}</dt><dd><span className="ltr">{d.edited_at.slice(0, 16)}</span> · {d.edited_by_name ?? ''}</dd></>}
@@ -556,11 +557,13 @@ function EditDialog({ owner, d, onClose }: { owner: OwnerRef; d: DocumentRow; on
   const [title, setTitle] = useState(d.title ?? '');
   const [type, setType] = useState(d.category_id ? String(d.category_id) : '');
   const [note, setNote] = useState(d.note ?? '');
+  const [docNo, setDocNo] = useState(d.doc_no ?? '');
+  const [docDate, setDocDate] = useState(d.doc_date ?? '');
   const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
     try {
-      await api.put(`/documents/${d.id}`, { title: title || null, category_id: type ? Number(type) : null, note: note || null });
+      await api.put(`/documents/${d.id}`, { title: title || null, category_id: type ? Number(type) : null, note: note || null, doc_no: docNo.trim() || null, doc_date: docDate || null });
       await refresh(owner);
       toast(t('saved'));
       onClose();
@@ -577,6 +580,10 @@ function EditDialog({ owner, d, onClose }: { owner: OwnerRef; d: DocumentRow; on
       <div className="form-grid cols-1" style={{ padding: 0 }}>
         <TextField label={t('dmTitle')} value={title} onValue={setTitle} autoFocus maxLength={200} />
         <TypePicker owner={owner.owner} value={type} onValue={setType} />
+        <div className="form-grid cols-2" style={{ padding: 0 }}>
+          <TextField label={t('dmDocNo')} ltr value={docNo} onValue={setDocNo} maxLength={50} />
+          <DateField label={t('dmDocDate')} value={docDate} onValue={setDocDate} />
+        </div>
         <TextArea label={t('note')} value={note} onValue={setNote} rows={3} />
       </div>
     </Dialog>

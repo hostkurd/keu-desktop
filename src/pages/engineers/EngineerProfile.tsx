@@ -25,6 +25,8 @@ import { useEngineerDialog } from './EngineerDialog';
 import { useCardDialog } from './MembershipCard';
 import { usePersonalQrTools } from './PersonalQr';
 import { usePortalTools } from '../portal/PortalAccount';
+import { PAPER_KEY } from '../registrations/FormFields';
+import { useRgText } from '../registrations/text';
 import { useProfileText } from './profileText';
 
 const ymd = (d: string | null | undefined) => (d ? d.slice(0, 10).replace(/-/g, '/') : '—');
@@ -46,6 +48,7 @@ function Facts({ rows }: { rows: [string, ReactNode][] }) {
 export function EngineerProfilePage() {
   const id = Number(useParams().id);
   const p = useProfileText();
+  const rw = useRgText();
   const l = useLetterText();
   const { t, number, lang } = useI18n();
   const { can } = useAuth();
@@ -167,6 +170,13 @@ export function EngineerProfilePage() {
               [t('workType'), L('work-types', e.work_type_id)],
               [t('organization'), L('organizations', e.organization_id)],
             ]} />
+            {!!e.degrees?.length && (
+              <ul className="pf-list pf-degrees">
+                {e.degrees.map((d, i) => (
+                  <li key={i}><Chip tone="info">{L('education-levels', d.education_level_id)}</Chip><span className="grow">{[d.department, d.university, d.country].filter(Boolean).join(' · ')}</span><span className="muted ltr">{d.graduation_year}</span></li>
+                ))}
+              </ul>
+            )}
           </Box>
           <Box icon="phone" title={p('pfContact')}>
             <Facts rows={[
@@ -174,6 +184,7 @@ export function EngineerProfilePage() {
               [lang === 'ku' ? 'ئیمەیڵ' : 'Email', e.email ? <span className="ltr">{e.email}</span> : ''],
               [t('city'), L('cities', e.city_id)],
               [t('address'), e.address ?? ''],
+              ...(e.work_address ? [[rw('work'), e.work_address] as [string, ReactNode]] : []),
               [t('languages'), e.languages.map((x) => L('languages', x)).join('، ')],
             ]} />
           </Box>
@@ -225,6 +236,23 @@ export function EngineerProfilePage() {
                       <span className="grow">{x.subject}<span className="muted"> · {x.recipient}</span></span>
                       {statusChip(x.status, l)}
                     </li>
+                  ))}
+                </ul>
+              )}
+            </Box>
+          )}
+
+          {e.registration && (
+            <Box icon="userplus" title={rw('formBox')}>
+              <Facts rows={[
+                [rw('no'), <b className="ltr">{e.registration.form_no}</b>],
+                [rw('apprDate'), <span className="ltr">{ymd(e.registration.approved_on)}</span>],
+                ...(e.registration.committee_note ? [[rw('committee'), e.registration.committee_note] as [string, ReactNode]] : []),
+              ]} />
+              {e.registration.papers.length > 0 && (
+                <ul className="pf-list pf-degrees">
+                  {e.registration.papers.map((x, i) => (
+                    <li key={i}><Icon name="doc" size={14} /><span className="grow">{rw(PAPER_KEY[x.kind])}{x.note && <span className="muted"> · {x.note}</span>}</span><b className="ltr">{x.doc_no}</b><span className="muted small ltr">{x.doc_date ? ymd(x.doc_date) : ''}</span></li>
                   ))}
                 </ul>
               )}

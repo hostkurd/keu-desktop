@@ -22,10 +22,11 @@ import { shortTime } from './UsersView';
 
 type Period = 'today' | 'week' | 'month' | 'all' | 'custom';
 const ACTIONS = ['create', 'update', 'delete', 'void', 'link', 'renew', 'login', 'logout'];
-const SUBJECTS = ['engineers', 'bureaus', 'bureau_members', 'bureau_subscriptions', 'projects', 'payments', 'documents', 'users', 'roles'];
+const SUBJECTS = ['engineers', 'registrations', 'bureaus', 'bureau_members', 'bureau_subscriptions', 'projects', 'payments', 'documents', 'users', 'roles'];
 const ACTION_ICON: Record<string, [IconName, string]> = {
   create: ['plus', 'c-green'], update: ['edit', 'c-blue'], delete: ['trash', 'c-red'], void: ['void', 'c-red'],
   login: ['key', 'c-gray'], logout: ['logout', 'c-gray'], link: ['link', 'c-violet'], renew: ['refresh', 'c-green'],
+  print: ['print', 'c-blue'], register: ['userplus', 'c-green'], reject: ['void', 'c-red'], reopen: ['refresh', 'c-blue'],
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');

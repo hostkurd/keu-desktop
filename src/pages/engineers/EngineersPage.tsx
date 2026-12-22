@@ -18,6 +18,7 @@ import { useEngineerDialog } from './EngineerDialog';
 import { useCardDialog } from './MembershipCard';
 import { useProfileText } from './profileText';
 import { usePortalText } from '../portal/text';
+import { useRegCounts } from '../registrations/api';
 import { usePortalCounts } from '../portal/PortalRequestsPage';
 import { useSettings } from '../../lib/settings';
 import { useDocs, useDocument, useShortcut, keys } from '../../shell/docs';
@@ -62,6 +63,7 @@ export function EngineersPage() {
   const p = useProfileText();
   const pw = usePortalText();
   const portalCounts = usePortalCounts(can('portal.requests')).data;
+  const regCounts = useRegCounts(can('registrations.view')).data;
   useDocument(t('engineers'), 'users');
 
   const scanQr = useQrScan();
@@ -207,6 +209,9 @@ export function EngineersPage() {
           <RibbonButton icon="edit" label={t('rbEdit')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
           <RibbonButton icon="trash" tone="red" label={t('rbDelete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('engineers.delete')} shortcut="Del" />
         </RibbonGroup>
+        {can('registrations.view') && <RibbonGroup label={t('registrations')}>
+          <RibbonButton icon="userplus" tone="amber" label={t('rbWaiting')} badge={regCounts?.waiting} onClick={() => open('/registrations')} />
+        </RibbonGroup>}
         <RibbonGroup label={t('selectedEngineer')}>
           <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => chosen && payments.newPayment({ engineer: { id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } } })} disabled={!chosen || !can('payments.engineers.create')} />
           <RibbonButton icon="calendar" tone="blue" label={t('rbFees')} onClick={() => chosen && fees.engineer({ id: chosen.id, ref: { keu_id: chosen.keu_id, full_name: chosen.full_name } })} disabled={!chosen || !can('payments.engineers.view')} />

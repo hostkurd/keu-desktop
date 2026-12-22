@@ -17,6 +17,9 @@ import { GroupBox, NavItem } from '../../ui/layout';
 import { ImageField } from '../../ui/ImageUpload';
 import { savePhoto, removePhoto } from './photo';
 import { useProfileText } from './profileText';
+import { degreePayload, degreeValues, type DegreeValues } from '../registrations/api';
+import { DegreesEditor } from '../registrations/FormFields';
+import { useRgText } from '../registrations/text';
 import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, SectionTitle, SideLayout, useToast, MessageBox } from '../../ui/popups';
 
@@ -49,7 +52,7 @@ const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 type Values = {
   keu_id: string; first_name: string; second_name: string; third_name: string; last_name: string; name_en: string; gender: string;
   birthdate: string; birthdate_estimated: boolean; blood_group: string; nationality_id: string; id_type_id: string;
-  national_id: string; asaish_code: string; phone: string; email: string; address: string; city_id: string; branch_id: string;
+  national_id: string; asaish_code: string; phone: string; email: string; address: string; work_address: string; city_id: string; branch_id: string;
   university_id: string; field_id: string; sub_field_id: string; graduation_year: string; rank_id: string; work_type_id: string;
   organization_id: string; join_date_suly: string; iraqi_id: string; join_date_iraq: string; languages: string[];
   languages_other: string; deceased: boolean; deceased_on: string; blacklisted: boolean; blacklist_reason: string;
@@ -58,7 +61,7 @@ type Values = {
 const EMPTY: Values = {
   keu_id: '', first_name: '', second_name: '', third_name: '', last_name: '', name_en: '', gender: '', birthdate: '',
   birthdate_estimated: false, blood_group: '', nationality_id: '', id_type_id: '', national_id: '', asaish_code: '',
-  phone: '', email: '', address: '', city_id: '', branch_id: '', university_id: '', field_id: '', sub_field_id: '',
+  phone: '', email: '', address: '', work_address: '', city_id: '', branch_id: '', university_id: '', field_id: '', sub_field_id: '',
   graduation_year: '', rank_id: '', work_type_id: '', organization_id: '', join_date_suly: '', iraqi_id: '',
   join_date_iraq: '', languages: [], languages_other: '', deceased: false, deceased_on: '', blacklisted: false,
   blacklist_reason: '',
@@ -98,11 +101,12 @@ const SECTIONS: { key: Section; label: Key; icon: IconName; hint: Key; fields: (
   { key: 'general', label: 'general', icon: 'idcard', hint: 'generalHint', fields: ['keu_id', 'first_name', 'second_name', 'third_name', 'last_name', 'name_en', 'gender', 'branch_id'] },
   { key: 'personal', label: 'personalDetails', icon: 'user', hint: 'personalHint', fields: ['birthdate', 'birthdate_estimated', 'blood_group', 'nationality_id', 'id_type_id', 'national_id', 'asaish_code'] },
   { key: 'education', label: 'education', icon: 'grad', hint: 'educationHint', fields: ['field_id', 'sub_field_id', 'university_id', 'graduation_year', 'rank_id', 'work_type_id', 'organization_id'] },
-  { key: 'contact', label: 'contactInfo', icon: 'phone', hint: 'contactHint', fields: ['phone', 'email', 'city_id', 'address', 'languages', 'languages_other'] },
+  { key: 'contact', label: 'contactInfo', icon: 'phone', hint: 'contactHint', fields: ['phone', 'email', 'city_id', 'address', 'work_address', 'languages', 'languages_other'] },
   { key: 'membership', label: 'membership', icon: 'shield', hint: 'membershipHint', fields: ['join_date_suly', 'iraqi_id', 'join_date_iraq', 'deceased', 'deceased_on', 'blacklisted', 'blacklist_reason'] },
 ];
 
 function sectionOf(field: string): Section {
+  if (field.startsWith('degrees')) return 'education';
   return SECTIONS.find((s) => (s.fields as string[]).includes(field))?.key ?? 'general';
 }
 
@@ -123,6 +127,9 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
 
   const [values, setValues] = useState<Values>(EMPTY);
   const [initial, setInitial] = useState<Values>(EMPTY);
+  // Every degree is its own list in the API, sent only when it changed.
+  const [degrees, setDegrees] = useState<DegreeValues[]>([]);
+  const [initialDegrees, setInitialDegrees] = useState('[]');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [section, setSection] = useState<Section>(firstSection ?? 'general');
@@ -145,6 +152,9 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
       const v = toValues(engineer.data);
       setValues(v);
       setInitial(v);
+      const d = (engineer.data.degrees ?? []).map(degreeValues);
+      setDegrees(d);
+      setInitialDegrees(JSON.stringify(d.map(degreePayload)));
       rememberEngineer(engineer.data);
     }
   }, [engineer.data]);
@@ -181,7 +191,8 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
     mainRef.current?.scrollTo({ top: 0 });
   }, [section]);
 
-  const dirty = useMemo(() => JSON.stringify(values) !== JSON.stringify(initial), [values, initial]);
+  const degreesChanged = useMemo(() => JSON.stringify(degrees.map(degreePayload)) !== initialDegrees, [degrees, initialDegrees]);
+  const dirty = useMemo(() => JSON.stringify(values) !== JSON.stringify(initial), [values, initial]) || degreesChanged;
   const fullName = [values.first_name, values.second_name, values.third_name, values.last_name].filter(Boolean).join(' ');
 
   const set = <K extends keyof Values>(key: K) => (value: Values[K]) => {
@@ -196,6 +207,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
 
   // The photo saves on its own (at once for a saved engineer, right after the first save for a new one).
   const p = useProfileText();
+  const rw = useRgText();
   const [photoBusy, setPhotoBusy] = useState(false);
   const [pendingPhoto, setPendingPhoto] = useState<{ blob: Blob; url: string } | null>(null);
   const [photoGone, setPhotoGone] = useState(false);
@@ -241,7 +253,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
     if (!editable || saving) return;
     setSaving(true);
     try {
-      const payload = toPayload(values);
+      const payload = { ...toPayload(values), ...(degreesChanged ? { degrees: degrees.map(degreePayload) } : {}) };
       const saved = isNew
         ? await api.post<Single<Engineer>>('/engineers', payload)
         : await api.put<Single<Engineer>>(`/engineers/${engineerId}`, payload);
@@ -434,6 +446,10 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
                   <LookupPicker label={t('rank')} type="engineer-ranks" value={values.rank_id} onValue={set('rank_id')} error={err('rank_id')} disabled={ro} />
                   <LookupPicker label={t('workType')} type="work-types" value={values.work_type_id} onValue={set('work_type_id')} disabled={ro} />
                   <LookupPicker label={t('organization')} type="organizations" value={values.organization_id} onValue={set('organization_id')} disabled={ro} fieldClass="span-2" />
+                  <div className="span-2">
+                    <DegreesEditor value={degrees} errors={errors} max={10} levelOnly disabled={ro}
+                      onValue={(d) => { setDegrees(d); setErrors((old) => Object.fromEntries(Object.entries(old).filter(([k]) => !k.startsWith('degrees')))); }} />
+                  </div>
                 </>
               )}
 
@@ -443,6 +459,7 @@ function EngineerDialog({ id, section: firstSection, onOpen, onClose }: { id: nu
                   <TextField label={t('emailAddress')} value={values.email} onValue={set('email')} error={err('email')} ltr readOnly={ro} />
                   <LookupPicker label={t('city')} type="cities" value={values.city_id} onValue={set('city_id')} error={err('city_id')} disabled={ro} />
                   <TextField label={t('address')} value={values.address} onValue={set('address')} error={err('address')} readOnly={ro} />
+                  <TextField label={rw('work')} value={values.work_address} onValue={set('work_address')} error={err('work_address')} readOnly={ro} fieldClass="span-2" />
                   <div className="field span-2">
                     <span>{t('languages')}</span>
                     <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>

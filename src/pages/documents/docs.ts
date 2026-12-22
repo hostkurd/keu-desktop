@@ -13,6 +13,8 @@ import type { IconName } from '../../ui/Icon';
  */
 
 export type Owner = 'bureau' | 'engineer' | 'project';
+/** What a file can be sent to: a record with a file manager, or a pre-registration form. */
+export type UploadOwner = { owner: Owner | 'registration'; id: number };
 export type OwnerRef = { owner: Owner; id: number; name: string; no: number };
 
 /** Document permissions are per owner: documents.engineers.view, documents.bureaus.delete, ... */
@@ -68,7 +70,7 @@ const httpFetch = (url: string, init: RequestInit) => (inTauri ? tauriFetch(url,
  * A signed PUT link from the API, then the file and its small thumbnail
  * straight to S3. Returns the upload token and whether the thumbnail arrived.
  */
-async function sendFile(o: { owner: Owner; id: number }, file: UploadFile): Promise<{ token: string; thumb: boolean }> {
+async function sendFile(o: UploadOwner, file: UploadFile): Promise<{ token: string; thumb: boolean }> {
   const type = file.type || guessType(file.name);
   const started = await api.post<Single<Started>>('/documents/uploads', {
     [`${o.owner}_id`]: o.id, file_name: file.name, mime_type: type, size_bytes: file.data.size,
@@ -90,7 +92,7 @@ async function sendFile(o: { owner: Owner; id: number }, file: UploadFile): Prom
 export type UploadMeta = { title: string | null; category_id: number | null; note: string | null; file_date?: string | null; guess_type?: boolean };
 
 /** Send one file and save it as a document. */
-export async function uploadOne(o: { owner: Owner; id: number }, file: UploadFile, meta: UploadMeta): Promise<DocumentRow> {
+export async function uploadOne(o: UploadOwner, file: UploadFile, meta: UploadMeta): Promise<DocumentRow> {
   const sent = await sendFile(o, file);
   const saved = await api.post<Single<DocumentRow>>('/documents', {
     upload_token: sent.token, thumb: sent.thumb, title: meta.title, category_id: meta.category_id, note: meta.note, page_count: file.pages ?? null,
@@ -282,7 +284,7 @@ export async function imagesToPdf(pages: PdfPage[], title: string | null): Promi
 }
 
 /** The bytes of a document (through its signed view link), e.g. to join it into a PDF. */
-export async function fetchDoc(d: DocumentRow): Promise<Blob> {
+export async function fetchDoc(d: Pick<DocumentRow, 'id' | 'view_url' | 'mime_type'>): Promise<Blob> {
   const url = d.view_url ?? (await downloadUrl(d));
   const r = await httpFetch(url, { method: 'GET' });
   if (!r.ok) throw new Error(`Server ${r.status}`);
@@ -331,7 +333,7 @@ export function blobFromBase64(b64: string, type: string): Blob {
 /* ---- Open, download, print ---------------------------------------------- */
 
 /** A signed download link (attachment); `expires` in seconds, up to a day. */
-export async function downloadUrl(d: DocumentRow, expires?: number): Promise<string> {
+export async function downloadUrl(d: Pick<DocumentRow, 'id'>, expires?: number): Promise<string> {
   const r = await api.get<Single<{ url: string }>>(`/documents/${d.id}/download`, expires ? { expires } : undefined);
   return r.data.url;
 }
@@ -358,7 +360,7 @@ export async function saveDocs(docs: DocumentRow[]): Promise<boolean> {
 }
 
 /** Open in the default viewer (browser): images and PDFs show, other files download. */
-export async function openDoc(d: DocumentRow): Promise<void> {
+export async function openDoc(d: Pick<DocumentRow, 'id' | 'view_url'>): Promise<void> {
   const url = d.view_url ?? (await downloadUrl(d));
   if (inTauri) {
     const { openUrl } = await import('../../lib/open');

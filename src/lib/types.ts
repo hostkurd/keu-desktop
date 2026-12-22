@@ -41,7 +41,7 @@ export type Lookups = Record<LookupType, LookupEntry[]>;
 
 export type LookupType =
   | 'branches' | 'cities' | 'nationalities' | 'universities' | 'fields' | 'engineer-ranks'
-  | 'work-types' | 'work-times' | 'id-types' | 'languages' | 'organizations' | 'bureau-types' | 'bureau-statuses'
+  | 'education-levels' | 'work-types' | 'work-times' | 'id-types' | 'languages' | 'organizations' | 'bureau-types' | 'bureau-statuses'
   | 'bureau-member-roles' | 'subscription-plans' | 'project-types' | 'project-statuses'
   | 'project-staff-roles' | 'payment-types' | 'document-categories';
 
@@ -63,6 +63,11 @@ export type EngineerRow = {
   photo_thumb_url?: string | null;
 };
 
+/** One degree of a person (their form can hold several). */
+export type Degree = { education_level_id: number | null; department: string | null; graduation_year: number | null; university: string | null; country: string | null };
+/** Papers of the pre-registration form. */
+export type PaperKind = 'cert' | 'receipt' | 'iraq' | 'id' | 'signed' | 'other';
+
 export type Engineer = EngineerRow & {
   first_name: string;
   second_name: string | null;
@@ -77,6 +82,7 @@ export type Engineer = EngineerRow & {
   asaish_code: string | null;
   email: string | null;
   address: string | null;
+  work_address: string | null;
   university_id: number | null;
   graduation_year: number | null;
   work_type_id: number | null;
@@ -95,6 +101,12 @@ export type Engineer = EngineerRow & {
   name_en?: string | null;
   /** The newest printed membership card. */
   last_card?: { valid_until: number; printed_at: string } | null;
+  degrees?: Degree[];
+  /** The pre-registration form this engineer came from. */
+  registration?: {
+    id: number; form_no: string; approved_on: string | null; registered_at: string | null; committee_note: string | null;
+    papers: { kind: PaperKind; note: string | null; doc_no: string | null; doc_date: string | null; document_id: number | null }[];
+  } | null;
   created_at: string;
   updated_at: string | null;
 };
@@ -310,6 +322,9 @@ export type DocumentRow = {
   project_id: number | null;
   category_id: number | null;
   title: string | null;
+  /** The number and date written on the paper itself (a certificate, a receipt). */
+  doc_no?: string | null;
+  doc_date?: string | null;
   original_name: string;
   s3_key: string;
   mime_type: string | null;

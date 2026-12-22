@@ -14,6 +14,7 @@ import { PortalRequestsPage } from './pages/portal/PortalRequestsPage';
 import { PortalAccountsPage } from './pages/portal/PortalAccountsPage';
 import { PortalSummaryPage } from './pages/portal/PortalSummaryPage';
 import { PortalMessagesPage } from './pages/portal/PortalMessagesPage';
+import { RegistrationsPage } from './pages/registrations/RegistrationsPage';
 import { BureausPage } from './pages/bureaus/BureausPage';
 import { ProjectsPage } from './pages/projects/ProjectsPage';
 import { AdminPage } from './pages/admin/AdminPage';
@@ -31,6 +32,7 @@ const routes: RouteObject[] = [
   { path: '/portal/summary', element: <PortalSummaryPage /> },
   { path: '/portal/messages', element: <PortalMessagesPage /> },
   { path: '/engineers/:id', element: <EngineerProfilePage /> },
+  { path: '/registrations', element: <RegistrationsPage /> },
   { path: '/bureaus', element: <BureausPage /> },
   { path: '/bureaus/calls', element: <RenewalCallsPage /> },
   { path: '/projects', element: <ProjectsPage /> },

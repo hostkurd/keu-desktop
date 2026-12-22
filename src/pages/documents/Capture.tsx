@@ -265,8 +265,14 @@ function PagesStrip({ pages, active, onPick, onRotate, onRemove, addLabel, onAdd
   );
 }
 
+/**
+ * Where the pages go: into a record's documents, or back as one file to a
+ * form that sends it when the form is saved (`onFile`).
+ */
+type CaptureTarget = { owner: OwnerRef; name?: undefined; onFile?: undefined } | { owner?: undefined; name: string; onFile: (file: UploadFile) => void };
+
 /** Pages taken with the camera or scanner, and saving them (one PDF, or an image each). */
-function useCaptured(owner: OwnerRef, onDone: () => void) {
+function useCaptured({ owner, name, onFile }: CaptureTarget, onDone: () => void) {
   const { t, number } = useI18n();
   const meta = useItemMeta();
   const s = useSettings();
@@ -291,12 +297,19 @@ function useCaptured(owner: OwnerRef, onDone: () => void) {
     setPages((p) => { URL.revokeObjectURL(p[i].url); const next = p.filter((_, j) => j !== i); setActive(Math.max(0, Math.min(active, next.length - 1))); return next; });
   };
   // Saved as separate images: each page can have its own details.
-  const perPage = !s.onePdf && pages.length > 1;
+  const perPage = !onFile && !s.onePdf && pages.length > 1;
 
   const save = async () => {
     setSaving(true);
     const main = meta.main();
     try {
+      if (onFile) {
+        // One image stays an image; several pages are one PDF.
+        onFile(pages.length === 1
+          ? { name: `${name}.jpg`, type: 'image/jpeg', data: await turned(pages[0]) }
+          : { name: `${name}.pdf`, type: 'application/pdf', data: await imagesToPdf(pages.map((p) => ({ data: p.data, rotation: p.rotation })), name), pages: pages.length });
+        return onDone();
+      }
       const safe = (title: string | null) => (title ?? 'document').replace(/[\\/:*?"<>|]+/g, '_');
       const base = safe(main.title);
       if (s.onePdf || pages.length === 1) {
@@ -325,10 +338,10 @@ function useCaptured(owner: OwnerRef, onDone: () => void) {
     }
   };
 
-  const saveLabel = s.onePdf || pages.length === 1
+  const saveLabel = onFile ? t('dmUseFile') : s.onePdf || pages.length === 1
     ? (s.onePdf ? `${t('dmSavePdf')} · ${number(pages.length)} ${t('dmPages')}` : t('save'))
     : `${t('dmSaveImages')} (${number(pages.length)})`;
-  return { pages, active, setActive, add, rotate, remove, save, saving, saveLabel, onePdf: s.onePdf, meta, perPage };
+  return { pages, active, setActive, add, rotate, remove, save, saving, saveLabel, onePdf: onFile ? pages.length > 1 : s.onePdf, meta, perPage };
 }
 
 /** Details of the pages: one set, or (separate images) the chosen page's own. */
@@ -368,10 +381,10 @@ function SaveHint({ onePdf }: { onePdf: boolean }) {
 
 /* ---- Camera -------------------------------------------------------------- */
 
-export function CameraDialog({ owner, onClose }: { owner: OwnerRef; onClose: () => void }) {
+export function CameraDialog({ onClose, ...target }: CaptureTarget & { onClose: () => void }) {
   const { t } = useI18n();
   const s = useSettings();
-  const cap = useCaptured(owner, onClose);
+  const cap = useCaptured(target, onClose);
   const video = useRef<HTMLVideoElement>(null);
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   const [camera, setCamera] = useState(s.cameraId);
@@ -423,9 +436,9 @@ export function CameraDialog({ owner, onClose }: { owner: OwnerRef; onClose: () 
 
   const shown = cap.pages[cap.active];
   return (
-    <Dialog icon="camera" iconTone="violet" title={t('dmCameraTitle')} subtitle={owner.name} width={1080} height={CAPTURE_HEIGHT()} className="im-dialog fm-cap-dialog" onClose={() => !cap.saving && onClose()} closeOnOverlay={false}
+    <Dialog icon="camera" iconTone="violet" title={t('dmCameraTitle')} subtitle={target.owner?.name ?? target.name} width={1080} height={CAPTURE_HEIGHT()} className="im-dialog fm-cap-dialog" onClose={() => !cap.saving && onClose()} closeOnOverlay={false}
       onKeyDown={(e) => { if (e.key === ' ' && !(e.target as HTMLElement).closest('input, textarea, select, button')) { e.preventDefault(); void take(); } }}
-      footer={<><SaveHint onePdf={cap.onePdf} /><span className="grow" /><Button onClick={onClose} disabled={cap.saving}>{t('cancel')}</Button>
+      footer={<>{target.owner && <SaveHint onePdf={cap.onePdf} />}<span className="grow" /><Button onClick={onClose} disabled={cap.saving}>{t('cancel')}</Button>
         <Button variant="primary" icon={cap.onePdf ? 'pdf' : 'save'} busy={cap.saving} disabled={cap.pages.length === 0} onClick={() => void cap.save()}>{cap.saveLabel}</Button></>}>
       <div className="fm-capture">
         <div className="col" style={{ gap: 10, flex: '1 1 auto', minWidth: 0 }}>
@@ -455,7 +468,7 @@ export function CameraDialog({ owner, onClose }: { owner: OwnerRef; onClose: () 
           {cap.pages.length === 0 ? <div className="muted small">{t('dmNoPagesYet')}</div> : (
             <PagesStrip pages={cap.pages} active={cap.active} onPick={(i) => { cap.setActive(i); setViewing(true); }} onRotate={cap.rotate} onRemove={cap.remove} addLabel={t('dmAddPage')} onAdd={() => void take()} />
           )}
-          <CapturedMeta owner={owner.owner} cap={cap} />
+          {target.owner && <CapturedMeta owner={target.owner.owner} cap={cap} />}
         </div>
       </div>
     </Dialog>
@@ -464,10 +477,10 @@ export function CameraDialog({ owner, onClose }: { owner: OwnerRef; onClose: () 
 
 /* ---- Scanner ------------------------------------------------------------- */
 
-export function ScanDialog({ owner, onClose }: { owner: OwnerRef; onClose: () => void }) {
+export function ScanDialog({ onClose, ...target }: CaptureTarget & { onClose: () => void }) {
   const { t } = useI18n();
   const s = useSettings();
-  const cap = useCaptured(owner, onClose);
+  const cap = useCaptured(target, onClose);
   const [scanners, setScanners] = useState<Scanner[] | null>(null);
   const [scanner, setScanner] = useState(s.scannerId);
   const [bothSides, setBothSides] = useState(false);
@@ -502,8 +515,8 @@ export function ScanDialog({ owner, onClose }: { owner: OwnerRef; onClose: () =>
 
   const shown = cap.pages[cap.active];
   return (
-    <Dialog icon="scanner" iconTone="green" title={t('dmScanTitle')} subtitle={owner.name} width={1080} height={CAPTURE_HEIGHT()} className="im-dialog fm-cap-dialog" onClose={() => !cap.saving && !scanning && onClose()} closeOnOverlay={false}
-      footer={<><SaveHint onePdf={cap.onePdf} /><span className="grow" /><Button onClick={onClose} disabled={cap.saving || scanning}>{t('cancel')}</Button>
+    <Dialog icon="scanner" iconTone="green" title={t('dmScanTitle')} subtitle={target.owner?.name ?? target.name} width={1080} height={CAPTURE_HEIGHT()} className="im-dialog fm-cap-dialog" onClose={() => !cap.saving && !scanning && onClose()} closeOnOverlay={false}
+      footer={<>{target.owner && <SaveHint onePdf={cap.onePdf} />}<span className="grow" /><Button onClick={onClose} disabled={cap.saving || scanning}>{t('cancel')}</Button>
         <Button variant="primary" icon={cap.onePdf ? 'pdf' : 'save'} busy={cap.saving} disabled={cap.pages.length === 0 || scanning} onClick={() => void cap.save()}>{cap.saveLabel}</Button></>}>
       <div className="fm-capture">
         <div className="col fm-scanset" style={{ gap: 12 }}>
@@ -532,7 +545,7 @@ export function ScanDialog({ owner, onClose }: { owner: OwnerRef; onClose: () =>
           {cap.pages.length === 0 ? <div className="muted small">{t('dmNoPagesYet')}</div> : (
             <PagesStrip pages={cap.pages} active={cap.active} onPick={cap.setActive} onRotate={cap.rotate} onRemove={cap.remove} addLabel={t('dmScanMore')} onAdd={canScan && scanner && !scanning ? () => void scan() : undefined} />
           )}
-          <CapturedMeta owner={owner.owner} cap={cap} />
+          {target.owner && <CapturedMeta owner={target.owner.owner} cap={cap} />}
         </div>
       </div>
     </Dialog>

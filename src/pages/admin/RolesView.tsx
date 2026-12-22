@@ -18,6 +18,7 @@ import { grants, type Permission, type Role } from './types';
 /** How the permission list is shown: each permission under its area (from the API; list permissions sit with the part of the app they belong to). */
 const AREAS: { key: string; label: AdKey; icon: IconName }[] = [
   { key: 'engineers', label: 'pgEngineers', icon: 'users' },
+  { key: 'registrations', label: 'pgRegistrations', icon: 'userplus' },
   { key: 'portal', label: 'pgPortal', icon: 'globe' },
   { key: 'bureaus', label: 'pgBureaus', icon: 'building' },
   { key: 'supervision', label: 'pgSupervision', icon: 'project' },

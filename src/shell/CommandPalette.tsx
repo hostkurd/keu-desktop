@@ -20,6 +20,7 @@ const COMMANDS: { label: Key; icon: IconName; path: string; permission?: string;
   { label: 'home', icon: 'home', path: '/' },
   { label: 'engineers', icon: 'users', path: '/engineers', permission: 'engineers.view' },
   { label: 'addEngineer', icon: 'userplus', path: '/engineers/new', permission: 'engineers.create' },
+  { label: 'registrations', icon: 'userplus', path: '/registrations', permission: 'registrations.view' },
   { label: 'bureaus', icon: 'building', path: '/bureaus', permission: 'bureaus.view' },
   { label: 'projects', icon: 'project', path: '/projects', permission: 'supervision.view' },
   { label: 'payments', icon: 'money', path: '/payments' },
