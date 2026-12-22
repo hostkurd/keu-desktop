@@ -1,15 +1,15 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import type { PaperKind } from '../../lib/types';
-import { guessType, openDoc, pdfPages, shrinkImage, type UploadFile } from '../documents/docs';
+import { guessType, openDoc, pdfPages, shrinkImage, sizeText, type UploadFile } from '../documents/docs';
 import { CameraDialog, ScanDialog } from '../documents/Capture';
 import { Button, Chip, DateField, SelectField, TextField } from '../../ui/controls';
 import { Icon, type IconName } from '../../ui/Icon';
 import { ImageField } from '../../ui/ImageUpload';
 import { GroupBox } from '../../ui/layout';
 import { LookupPicker } from '../../ui/LookupPicker';
-import { useToast } from '../../ui/popups';
+import { Dialog, useToast } from '../../ui/popups';
 import { useSettings } from '../../lib/settings';
 import { newDegree, newPaper, sentPapers, type DegreeValues, type FormValues, type PaperValues, type SamePerson } from './api';
 import { useRgText, type RgKey } from './text';
@@ -117,15 +117,85 @@ export function FileButtons({ name, onFile, compact }: { name: string; onFile: (
 
 const ext = (name: string) => (name.split('.').pop() ?? '').slice(0, 4).toUpperCase();
 
-/** The file of one paper: open it or take it away, or the buttons that add one. */
-export function PaperFile({ paper, name, onChange, compact }: { paper: Pick<PaperValues, 'document' | 'file'>; name: string; onChange: (p: Pick<PaperValues, 'document' | 'file'>) => void; compact?: boolean }) {
+type Paper = Pick<PaperValues, 'document' | 'file'>;
+
+const isPicture = ({ file, document }: Paper) => (file?.type ?? document?.mime_type ?? '').startsWith('image/');
+
+/** A link to show the file with: one just added is still only on this PC. */
+function useFileUrl({ file, document }: Paper, small = false): string | null {
+  const [url, setUrl] = useState<string | null>(null);
+  const saved = (small ? document?.thumb_url : null) ?? document?.view_url ?? null;
+  useEffect(() => {
+    if (!file) return setUrl(saved);
+    const u = URL.createObjectURL(new Blob([file.data], { type: file.type }));
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file, saved]);
+  return url;
+}
+
+/** A scan or PDF in its own window. A picture fits the window; a click makes it large enough to read. */
+function PaperPreview({ paper, title, onClose }: { paper: Paper; title: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const url = useFileUrl(paper);
+  const [large, setLarge] = useState(false);
+  const name = paper.file?.name ?? paper.document?.original_name ?? '';
+  const image = isPicture(paper);
+  const turn = paper.document?.rotation ? { transform: `rotate(${paper.document.rotation}deg)` } : undefined;
+  return (
+    <Dialog icon="eye" title={title} subtitle={<bdi>{name}</bdi>} width={820} height={900} bare onClose={onClose} footer={<>
+      {image && <Button icon={large ? 'zoomout' : 'zoomin'} onClick={() => setLarge(!large)}>{t(large ? 'ivFit' : 'dmZoomIn')}</Button>}
+      <span className="grow" /><Button onClick={onClose}>{t('close')}</Button>
+    </>}>
+      <div className="rg-view">
+        {url && (image ? <img src={url} alt={name} className={large ? 'large' : ''} style={turn} onClick={() => setLarge(!large)} /> : <iframe title={name} src={`${url}#view=FitH`} />)}
+      </div>
+    </Dialog>
+  );
+}
+
+/** The scan itself, small; a PDF shows its icon. */
+function PaperThumb({ paper }: { paper: Paper }) {
+  const url = useFileUrl(paper, true);
+  if (!isPicture(paper) || !url) return <Icon name={isPicture(paper) ? 'image' : 'pdf'} className={isPicture(paper) ? 'c-blue' : 'c-red'} size={26} />;
+  return <img src={url} alt="" />;
+}
+
+/** The file of one paper: look at it or take it away, or the buttons that add one. */
+export function PaperFile({ paper, name, onChange, compact }: { paper: Paper; name: string; onChange: (p: Paper) => void; compact?: boolean }) {
   const w = useRgText();
+  const { t } = useI18n();
+  const [view, setView] = useState(false);
   const shown = paper.file?.name ?? paper.document?.original_name;
-  if (!shown) return <FileButtons name={name} compact={compact} onFile={(file) => onChange({ file, document: null })} />;
+  if (!shown) {
+    const buttons = <FileButtons name={name} compact={compact} onFile={(file) => onChange({ file, document: null })} />;
+    return compact ? buttons : (
+      <div className="rg-file">
+        <div className="rg-file-name none"><Icon name="doc" size={26} /><span>{w('noFile')}</span></div>
+        <div className="row">{buttons}</div>
+      </div>
+    );
+  }
+  // A saved file with no link here (storage not set up) opens the old way, which says what is wrong.
+  const look = () => { if (paper.file || paper.document?.view_url) setView(true); else if (paper.document) void openDoc(paper.document); };
+  const remove = () => onChange({ file: null, document: null });
   return (
     <>
-      <Button size="sm" icon="eye" title={shown} disabled={!paper.document} onClick={() => paper.document && void openDoc(paper.document)}>{ext(shown)}</Button>
-      <button type="button" className="iconbtn" aria-label={w('removeFile')} title={w('removeFile')} onClick={() => onChange({ file: null, document: null })}><Icon name="x" size={14} /></button>
+      {compact ? (
+        <>
+          <Button size="sm" icon="eye" title={`${t('dmView')}: ${shown}`} onClick={look}>{ext(shown)}</Button>
+          <Button size="sm" icon="x" title={w('removeFile')} aria-label={w('removeFile')} onClick={remove} />
+        </>
+      ) : (
+        <div className="rg-file">
+          <button type="button" className="rg-file-name" title={shown} onClick={look}>
+            <PaperThumb paper={paper} />
+            <span className="col"><bdi className="ellipsis">{shown}</bdi><span className="muted small"><bdi>{sizeText(paper.file?.data.size ?? paper.document?.size_bytes ?? null)}</bdi>{paper.file && <> · <span className="c-amber" title={w('notSentHint')}>{w('notSent')}</span></>}</span></span>
+          </button>
+          <div className="row"><Button size="sm" icon="eye" onClick={look}>{t('dmView')}</Button><Button size="sm" icon="trash" title={w('removeFile')} onClick={remove}>{w('takeOff')}</Button></div>
+        </div>
+      )}
+      {view && <PaperPreview paper={paper} title={name} onClose={() => setView(false)} />}
     </>
   );
 }
@@ -194,7 +264,7 @@ export function FormFields({ sec, v, set, errors, same }: { sec: FormSec; v: For
   );
 }
 
-export function PhotoField({ v, set }: { v: FormValues; set: (p: Partial<FormValues>) => void }) {
+export function PhotoField({ v, set, height = 190 }: { v: FormValues; set: (p: Partial<FormValues>) => void; height?: number }) {
   const w = useRgText();
-  return <ImageField url={v.photo?.url ?? null} height={190} stacked hint={w('photoHint')} onPick={(blob) => set({ photo: { id: null, url: URL.createObjectURL(blob), blob } })} onRemove={() => set({ photo: null })} />;
+  return <ImageField url={v.photo?.url ?? null} height={height} stacked hint={w('photoHint')} onPick={(blob) => set({ photo: { id: null, url: URL.createObjectURL(blob), blob } })} onRemove={() => set({ photo: null })} />;
 }
