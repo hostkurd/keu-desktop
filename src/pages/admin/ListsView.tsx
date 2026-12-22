@@ -30,6 +30,7 @@ const LISTS: { group: AdKey; items: { type: LookupType; label: AdKey; icon: Icon
     { type: 'cities', label: 'ltCities', icon: 'globe' },
     { type: 'nationalities', label: 'ltNationalities', icon: 'idcard' },
     { type: 'universities', label: 'ltUniversities', icon: 'grad' },
+    { type: 'education-levels', label: 'ltLevels', icon: 'grad' },
     { type: 'fields', label: 'ltFields', icon: 'tag' },
     { type: 'engineer-ranks', label: 'ltRanks', icon: 'star' },
     { type: 'work-types', label: 'ltWorkTypes', icon: 'building' },

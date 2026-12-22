@@ -7,7 +7,7 @@ import type { LookupType } from './types';
 export const LIST_PERMISSIONS: Record<LookupType, string> = {
   branches: 'lists.places', cities: 'lists.places',
   nationalities: 'lists.nationalities', universities: 'lists.universities', fields: 'lists.fields',
-  'engineer-ranks': 'lists.ranks', 'work-types': 'lists.work-types', 'work-times': 'lists.work-times',
+  'engineer-ranks': 'lists.ranks', 'education-levels': 'lists.education-levels', 'work-types': 'lists.work-types', 'work-times': 'lists.work-times',
   'id-types': 'lists.id-types', languages: 'lists.languages', organizations: 'lists.organizations',
   'bureau-types': 'lists.bureau-types', 'bureau-statuses': 'lists.bureau-statuses',
   'bureau-member-roles': 'lists.member-roles', 'subscription-plans': 'lists.plans',

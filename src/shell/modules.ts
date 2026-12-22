@@ -9,6 +9,7 @@ export type Module = { key: string; label: Key; icon: IconName; path: string; pe
 export const MODULES: Module[] = [
   { key: 'home', label: 'home', icon: 'home', path: '/', permissions: [] },
   { key: 'engineers', label: 'engineers', icon: 'users', path: '/engineers', permissions: ['engineers.view'] },
+  { key: 'registrations', label: 'registrations', icon: 'userplus', path: '/registrations', permissions: ['registrations.view'] },
   { key: 'bureaus', label: 'bureaus', icon: 'building', path: '/bureaus', permissions: ['bureaus.view'] },
   { key: 'projects', label: 'projects', icon: 'project', path: '/projects', permissions: ['supervision.view'] },
   { key: 'payments', label: 'payments', icon: 'money', path: '/payments', permissions: ['payments.engineers.view', 'payments.bureaus.view'] },

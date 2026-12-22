@@ -7,12 +7,17 @@ const ACTIONS: Record<string, [string, string]> = {
   void: ['هەڵیوەشاندەوە', 'voided'],
   link: ['بەستییەوە', 'linked'],
   renew: ['نوێی کردەوە', 'renewed'],
+  print: ['چاپی کرد', 'printed'],
+  register: ['وەک ئەندام تۆماری کرد', 'registered as a member'],
+  reject: ['پەسەندی نەکرد', 'marked not approved'],
+  reopen: ['دووبارە کردییەوە', 'reopened'],
   login: ['چووە ژوورەوە', 'signed in'],
   logout: ['چووە دەرەوە', 'signed out'],
 };
 
 const SUBJECTS: Record<string, [string, string]> = {
   engineers: ['ئەندازیار', 'engineer'],
+  registrations: ['فۆرمی پێش-تۆمارکردن', 'pre-registration'],
   bureaus: ['نووسینگە', 'bureau'],
   bureau_members: ['ئەندامی نووسینگە', 'bureau member'],
   bureau_subscriptions: ['بەشداری نووسینگە', 'bureau subscription'],
