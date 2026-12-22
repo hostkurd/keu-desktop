@@ -42,16 +42,40 @@ export function ReadOnlyBar() {
   return <div className="ls-readonly"><Icon name="lock" size={15} /><span>{l('ltSetReadOnly')}</span></div>;
 }
 
-/** A titled group of settings (like a Windows group box). */
-export function Card({ icon, title, hint, extra, children }: { icon: IconName; title: ReactNode; hint?: ReactNode; extra?: ReactNode; children?: ReactNode }) {
+const FOLDED = 'keu.settings.cards';
+const foldedCards = (): string[] => {
+  try { const v: unknown = JSON.parse(localStorage.getItem(FOLDED) ?? '[]'); return Array.isArray(v) ? v as string[] : []; } catch { return []; }
+};
+
+/**
+ * A titled group of settings (like a Windows group box). With `fold` (its own
+ * key) the header folds it, and each PC remembers that. `summary` shows beside
+ * the title while it is folded; `keepOpen` shows it anyway (something in it has
+ * to be corrected).
+ */
+export function Card({ icon, title, hint, extra, fold, summary, keepOpen, children }: {
+  icon: IconName; title: ReactNode; hint?: ReactNode; extra?: ReactNode; fold?: string; summary?: ReactNode; keepOpen?: boolean; children?: ReactNode;
+}) {
+  const [folded, setFolded] = useState(() => !!fold && foldedCards().includes(fold));
+  const open = !fold || !folded || !!keepOpen;
+  const change = (v: boolean) => {
+    if (!fold || (v && keepOpen)) return;
+    setFolded(v);
+    const rest = foldedCards().filter((k) => k !== fold);
+    localStorage.setItem(FOLDED, JSON.stringify(v ? [...rest, fold] : rest));
+  };
+  const heading = <><Icon name={icon} size={16} /><span className="col grow" style={{ gap: 1 }}><b>{title}</b>{open && hint && <span className="muted small">{hint}</span>}</span></>;
   return (
-    <section className="ls-card">
+    <section className={`ls-card ${open ? '' : 'folded'}`}>
       <header>
-        <Icon name={icon} size={16} />
-        <div className="col grow" style={{ gap: 1 }}><b>{title}</b>{hint && <span className="muted small">{hint}</span>}</div>
-        {extra}
+        {fold
+          ? <button type="button" className="ls-fold" aria-expanded={open} onClick={() => change(open)}>{heading}{!open && summary && <span className="muted">{summary}</span>}</button>
+          : heading}
+        {/* Using a control of a folded card opens it, so its result is seen. */}
+        {extra && <div onClick={() => { if (!open) change(false); }}>{extra}</div>}
+        {fold && <button type="button" className="ls-fold-arrow" tabIndex={-1} aria-hidden="true" onClick={() => change(open)}><Icon name="chevd" size={14} /></button>}
       </header>
-      {children && <div className="ls-card-body">{children}</div>}
+      {open && children && <div className="ls-card-body">{children}</div>}
     </section>
   );
 }
@@ -229,16 +253,16 @@ function OfficeEditor({ office }: { office: Office }) {
     <div className="ls-page">
       <div className="ls-form">
         {ro && <ReadOnlyBar />}
-        <Card icon="stamp" title={head ? l('ltKeuManager') : l('ltBranchManager')} hint={l(head ? 'ltKeuManagerHint' : 'ltManagerHint')}>
+        <Card fold={head ? 'head' : 'branch-manager'} summary={f.manager.name} keepOpen={!managerOk} icon="stamp" title={head ? l('ltKeuManager') : l('ltBranchManager')} hint={l(head ? 'ltKeuManagerHint' : 'ltManagerHint')}>
           {personRows('manager')}
         </Card>
-        <Card icon="user" title={l('ltActingCard')} hint={l('ltActingHint')}
+        <Card fold={head ? 'head-acting' : 'branch-acting'} summary={f.hasActing && f.acting.name} keepOpen={!actingOk} icon="user" title={l('ltActingCard')} hint={l('ltActingHint')}
           extra={!ro && <Checkbox label={l('ltHasActing')} checked={f.hasActing} onValue={(v) => set({ hasActing: v })} />}>
           {f.hasActing ? personRows('acting') : <span className="muted small">{l('ltActingNone')}</span>}
         </Card>
         {head
-          ? <Card icon="user" title={l('ltSecretary')} hint={l('ltSecretaryHint')}>{personRows('secretary')}</Card>
-          : <Card icon="letter" title={l('ltLetterhead')}><LetterheadFields f={f} set={set} disabled={ro} /></Card>}
+          ? <Card fold="secretary" summary={f.secretary.name} keepOpen={!secretaryOk} icon="user" title={l('ltSecretary')} hint={l('ltSecretaryHint')}>{personRows('secretary')}</Card>
+          : <Card fold="branch-letterhead" icon="letter" title={l('ltLetterhead')}><LetterheadFields f={f} set={set} disabled={ro} /></Card>}
       </div>
       <PreviewPane data={sample} lang={preview} onLang={setPreview} />
     </div>
@@ -339,17 +363,17 @@ export function PaperPage() {
     <div className="ls-page">
       <div className="ls-form">
         {ro && <ReadOnlyBar />}
-        <Card icon="list" title={l('ltFooter')} hint={l('ltFooterHint')}>
+        <Card fold="paper-footer" icon="list" title={l('ltFooter')} hint={l('ltFooterHint')}>
           <Prop label={l('ltInKurdish')} top><TextArea rows={2} style={{ resize: 'none' }} value={f.footer_ku} onValue={(v) => set({ footer_ku: v })} disabled={ro} fieldClass="ls-one" /></Prop>
           <Prop label={l('ltInEnglish')} top><TextArea rows={2} style={{ resize: 'none' }} dir="ltr" value={f.footer_en} onValue={(v) => set({ footer_en: v })} disabled={ro} fieldClass="ls-one" /></Prop>
         </Card>
-        <Card icon="print" title={l('ltPrintingCard')}>
+        <Card fold="paper-printing" icon="print" title={l('ltPrintingCard')}>
           <div className="ls-checks">
             <Checkbox label={l('ltPrintSignature')} checked={f.print_images} onValue={(v) => set({ print_images: v })} disabled={ro} />
             <Checkbox label={l('ltShowQr')} checked={f.show_qr} onValue={(v) => set({ show_qr: v })} disabled={ro} />
           </div>
         </Card>
-        <Card icon="letter" title={l('ltLetterheadPaper')} hint={l('ltPreprintedHint')}>
+        <Card fold="paper-preprinted" icon="letter" title={l('ltLetterheadPaper')} hint={l('ltPreprintedHint')}>
           <div className="ls-checks">
             <Checkbox label={l('ltPreprinted')} checked={f.preprinted} onValue={(v) => set({ preprinted: v })} disabled={ro} />
           </div>

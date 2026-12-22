@@ -165,7 +165,7 @@ export function NumberingPage() {
   return (
     <div className="ls-form ls-wide">
       {!mayEdit && <ReadOnlyBar />}
-      <Card icon="tag" title={l('ltNumbering')} hint={l('ltNumberingHint')}>
+      <Card fold="numbering" icon="tag" title={l('ltNumbering')} hint={l('ltNumberingHint')}>
         <div className="lt-numbox">
           <span className="muted small">{l('ltExample')}</span>
           <b className="ltr">{example}</b>
@@ -175,7 +175,7 @@ export function NumberingPage() {
         <Prop label={l('ltStartAt')}><TextField ltr value={startAt} onValue={(v) => setStartAt(v.replace(/\D/g, ''))} hint={l('ltStartAtHint')} disabled={!mayEdit} fieldClass="ls-short" /></Prop>
         <div className="ls-checks"><Checkbox label={l('ltRestartYearly')} checked={restart} onValue={setRestart} disabled={!mayEdit} /></div>
       </Card>
-      <Card icon="shield" title={l('ltRules')}>
+      <Card fold="rules" icon="shield" title={l('ltRules')}>
         <div className="ls-checks">
           <Checkbox label={l('ltRequireApproval')} checked={approval} onValue={setApproval} disabled={!mayEdit} />
           <div className="col" style={{ gap: 2 }}>
