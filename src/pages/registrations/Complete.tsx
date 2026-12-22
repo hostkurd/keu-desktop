@@ -147,7 +147,7 @@ export function CompleteDialog({ r, onClose, onDone, onReject }: { r: Registrati
                 </GroupBox>
               </div>
               <div className="eg-col rg-side">
-                <GroupBox title={w('gPhoto')} icon="image" columns={0} className="eg-photo"><PhotoField v={v} set={f.set} height={160} /></GroupBox>
+                <GroupBox title={w('gPhoto')} icon="image" columns={0} className="eg-photo"><PhotoField v={v} set={f.set} height={140} /></GroupBox>
                 <GroupBox title={w('signed')} icon="scanner" columns={0} className="eg-photo">
                   <div className="row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'center', width: '100%' }}><PaperFile paper={signed ?? { document: null, file: null }} name={w('signed')} onChange={setSigned} /></div>
                 </GroupBox>

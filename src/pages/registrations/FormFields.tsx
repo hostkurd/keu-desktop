@@ -119,25 +119,46 @@ const ext = (name: string) => (name.split('.').pop() ?? '').slice(0, 4).toUpperC
 
 type Paper = Pick<PaperValues, 'document' | 'file'>;
 
-/** A PDF or picture inside the app: one just added (still only on this PC) or one already saved. */
-function PaperPreview({ paper: { file, document }, title, onClose }: { paper: Paper; title: string; onClose: () => void }) {
-  const { t } = useI18n();
+const isPicture = ({ file, document }: Paper) => (file?.type ?? document?.mime_type ?? '').startsWith('image/');
+
+/** A link to show the file with: one just added is still only on this PC. */
+function useFileUrl({ file, document }: Paper, small = false): string | null {
   const [url, setUrl] = useState<string | null>(null);
+  const saved = (small ? document?.thumb_url : null) ?? document?.view_url ?? null;
   useEffect(() => {
-    if (!file) return setUrl(document?.view_url ?? null);
+    if (!file) return setUrl(saved);
     const u = URL.createObjectURL(new Blob([file.data], { type: file.type }));
     setUrl(u);
     return () => URL.revokeObjectURL(u);
-  }, [file, document]);
-  const name = file?.name ?? document?.original_name ?? '';
-  const image = (file?.type ?? document?.mime_type ?? '').startsWith('image/');
+  }, [file, saved]);
+  return url;
+}
+
+/** A scan or PDF in its own window. A picture fits the window; a click makes it large enough to read. */
+function PaperPreview({ paper, title, onClose }: { paper: Paper; title: string; onClose: () => void }) {
+  const { t } = useI18n();
+  const url = useFileUrl(paper);
+  const [large, setLarge] = useState(false);
+  const name = paper.file?.name ?? paper.document?.original_name ?? '';
+  const image = isPicture(paper);
+  const turn = paper.document?.rotation ? { transform: `rotate(${paper.document.rotation}deg)` } : undefined;
   return (
-    <Dialog icon="eye" title={title} subtitle={<bdi>{name}</bdi>} width={820} height={900} bare onClose={onClose} footer={<><span className="grow" /><Button onClick={onClose}>{t('close')}</Button></>}>
+    <Dialog icon="eye" title={title} subtitle={<bdi>{name}</bdi>} width={820} height={900} bare onClose={onClose} footer={<>
+      {image && <Button icon={large ? 'zoomout' : 'zoomin'} onClick={() => setLarge(!large)}>{t(large ? 'ivFit' : 'dmZoomIn')}</Button>}
+      <span className="grow" /><Button onClick={onClose}>{t('close')}</Button>
+    </>}>
       <div className="rg-view">
-        {url && (image ? <img src={url} alt={name} style={{ transform: `rotate(${document?.rotation ?? 0}deg)` }} /> : <iframe title={name} src={`${url}#view=FitH`} />)}
+        {url && (image ? <img src={url} alt={name} className={large ? 'large' : ''} style={turn} onClick={() => setLarge(!large)} /> : <iframe title={name} src={`${url}#view=FitH`} />)}
       </div>
     </Dialog>
   );
+}
+
+/** The scan itself, small; a PDF shows its icon. */
+function PaperThumb({ paper }: { paper: Paper }) {
+  const url = useFileUrl(paper, true);
+  if (!isPicture(paper) || !url) return <Icon name={isPicture(paper) ? 'image' : 'pdf'} className={isPicture(paper) ? 'c-blue' : 'c-red'} size={26} />;
+  return <img src={url} alt="" />;
 }
 
 /** The file of one paper: look at it or take it away, or the buttons that add one. */
@@ -158,7 +179,6 @@ export function PaperFile({ paper, name, onChange, compact }: { paper: Paper; na
   // A saved file with no link here (storage not set up) opens the old way, which says what is wrong.
   const look = () => { if (paper.file || paper.document?.view_url) setView(true); else if (paper.document) void openDoc(paper.document); };
   const remove = () => onChange({ file: null, document: null });
-  const pdf = ext(shown) === 'PDF';
   return (
     <>
       {compact ? (
@@ -169,7 +189,7 @@ export function PaperFile({ paper, name, onChange, compact }: { paper: Paper; na
       ) : (
         <div className="rg-file">
           <button type="button" className="rg-file-name" title={shown} onClick={look}>
-            <Icon name={pdf ? 'pdf' : 'image'} className={pdf ? 'c-red' : 'c-blue'} size={26} />
+            <PaperThumb paper={paper} />
             <span className="col"><bdi className="ellipsis">{shown}</bdi><span className="muted small"><bdi>{sizeText(paper.file?.data.size ?? paper.document?.size_bytes ?? null)}</bdi>{paper.file && <> · <span className="c-amber" title={w('notSentHint')}>{w('notSent')}</span></>}</span></span>
           </button>
           <div className="row"><Button size="sm" icon="eye" onClick={look}>{t('dmView')}</Button><Button size="sm" icon="trash" title={w('removeFile')} onClick={remove}>{w('takeOff')}</Button></div>

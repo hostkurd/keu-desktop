@@ -1773,8 +1773,9 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .rg-file-name.none { border-style: dashed; color: var(--muted); font-size: 12px; cursor: default; }
 .rg-file-name:not(.none):hover { border-color: var(--accent); background: var(--accent-soft); }
 .rg-file-name > .col { min-width: 0; flex: 1; align-items: flex-start; } .rg-file-name .ellipsis { max-width: 100%; }
-.rg-view { flex: 1; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: auto; background: #dfe4ea; }
-.rg-view img { max-width: 100%; max-height: 100%; } .rg-view iframe { width: 100%; height: 100%; border: 0; }
+.rg-file-name img { width: 44px; height: 58px; flex: none; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.rg-view { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: auto; background: #dfe4ea; }
+.rg-view img { max-width: 100%; max-height: 100%; margin: auto; cursor: zoom-in; } .rg-view img.large { max-width: none; max-height: none; width: 150%; flex: none; cursor: zoom-out; } .rg-view iframe { width: 100%; height: 100%; border: 0; }
 .rg-fee { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1.25fr; gap: 12px; align-items: start; }
 .rg-fee > * { min-width: 0; }
 .rg-note textarea { min-height: 38px; }
