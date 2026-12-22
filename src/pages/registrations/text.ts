@@ -49,7 +49,7 @@ const WORDS = {
   keuDiffer: ['هەردوو ژمارەکە وەک یەک نین', 'The two numbers are not the same'], keuCheck: ['پشکنین…', 'Checking…'],
   names: ['ناوەکانی سەر فۆرم', 'Names on the form'], namesHint: ['لە خوارەوەی فۆرمە چاپکراوەکە، لەسەر شوێنی واژوو چاپ دەکرێن. بەتاڵ واتە هێڵی خاڵدار.', 'Printed at the bottom of the form, by the signatures. Empty leaves a dotted line.'], secretary: ['سکرتێر', 'Secretary'], president: ['سەرۆکی یەکێتی', 'President'],
   scanTitle: ['سکانی فۆرم', 'Scan a form'], scanHint: ['کۆدی QR ی خوارەوەی فۆرمەکە سکان بکە، یان ژمارەی فۆرمەکە بنووسە و Enter دابگرە.', 'Scan the QR code at the bottom of the form, or type the form number and press Enter.'], scanNone: ['هیچ فۆرمێک بەم ژمارەیە نییە', 'There is no form with this number'],
-  file: ['فایل', 'File'], removeFile: ['لابردنی فایل', 'Remove file'], cam: ['کامێرا', 'Camera'], photoFailed: ['وێنەکە نەهێنرا؛ فۆرمەکە بێ وێنە چاپ دەبێت', 'The photo did not load; the form would print without it'], pdf: ['PDF', 'PDF'],
+  file: ['فایل', 'File'], takeOff: ['لابردن', 'Remove'], removeFile: ['لابردنی فایل', 'Remove file'], cam: ['کامێرا', 'Camera'], photoFailed: ['وێنەکە نەهێنرا؛ فۆرمەکە بێ وێنە چاپ دەبێت', 'The photo did not load; the form would print without it'], pdf: ['PDF', 'PDF'],
   partSaved: ['فۆرمەکە پاشەکەوت کرا بەڵام فایلێک نەنێردرا. دووبارە «پاشەکەوتکردن» دابگرە.', 'The form is saved, but a file was not sent. Press Save again.'],
   formBox: ['فۆرمی پێش-تۆمارکردن', 'Pre-registration form'], degrees: ['بڕوانامەکان', 'Degrees'],
 } as const;
