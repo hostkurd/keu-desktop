@@ -146,7 +146,15 @@ export function PaperFile({ paper, name, onChange, compact }: { paper: Paper; na
   const { t } = useI18n();
   const [view, setView] = useState(false);
   const shown = paper.file?.name ?? paper.document?.original_name;
-  if (!shown) return <FileButtons name={name} compact={compact} onFile={(file) => onChange({ file, document: null })} />;
+  if (!shown) {
+    const buttons = <FileButtons name={name} compact={compact} onFile={(file) => onChange({ file, document: null })} />;
+    return compact ? buttons : (
+      <div className="rg-file">
+        <div className="rg-file-name none"><Icon name="doc" size={26} /><span>{w('noFile')}</span></div>
+        <div className="row">{buttons}</div>
+      </div>
+    );
+  }
   // A saved file with no link here (storage not set up) opens the old way, which says what is wrong.
   const look = () => { if (paper.file || paper.document?.view_url) setView(true); else if (paper.document) void openDoc(paper.document); };
   const remove = () => onChange({ file: null, document: null });
@@ -162,7 +170,7 @@ export function PaperFile({ paper, name, onChange, compact }: { paper: Paper; na
         <div className="rg-file">
           <button type="button" className="rg-file-name" title={shown} onClick={look}>
             <Icon name={pdf ? 'pdf' : 'image'} className={pdf ? 'c-red' : 'c-blue'} size={26} />
-            <span className="col"><bdi className="ellipsis">{shown}</bdi><span className="muted small ltr">{sizeText(paper.file?.data.size ?? paper.document?.size_bytes ?? null)}</span></span>
+            <span className="col"><bdi className="ellipsis">{shown}</bdi><span className="muted small"><bdi>{sizeText(paper.file?.data.size ?? paper.document?.size_bytes ?? null)}</bdi>{paper.file && <> · <span className="c-amber" title={w('notSentHint')}>{w('notSent')}</span></>}</span></span>
           </button>
           <div className="row"><Button size="sm" icon="eye" onClick={look}>{t('dmView')}</Button><Button size="sm" icon="trash" title={w('removeFile')} onClick={remove}>{w('takeOff')}</Button></div>
         </div>
