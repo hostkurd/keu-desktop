@@ -124,32 +124,29 @@ export function CompleteDialog({ r, onClose, onDone, onReject }: { r: Registrati
           {sec === 'approval' && (
             <div className="eg">
               <div className="eg-col">
-                <GroupBox title={w('keu')} icon="idcard" columns={2}>
+                <GroupBox title={w('cApproval')} icon="stamp" columns={2}>
                   <TextField label={w('keu')} required ltr autoFocus className="rg-keu" value={a.keu} onValue={(x) => setApproval({ keu: digits(x).slice(0, 9) }, 'keu_id')}
                     error={errors.keu_id ?? (taken ? w('keuTaken', { n: taken.full_name }) : undefined)}
                     hint={free ? `✓ ${w('keuFree')}` : a.keu && !number.answer ? w('keuCheck') : number.next ? w('nextNo', { n: number.next }) : undefined} />
                   <TextField label={w('keuAgain')} required ltr className="rg-keu" value={a.again} onValue={(x) => setApproval({ again: digits(x).slice(0, 9) })}
-                    onPaste={(e) => e.preventDefault()} error={differ ? w('keuDiffer') : undefined} />
-                  <div className="note-box" style={{ gridColumn: '1 / -1' }}><Icon name="lock" size={15} /><span>{w('keuLock')}</span></div>
-                </GroupBox>
-                <GroupBox title={w('cApproval')} icon="stamp" columns={2}>
+                    onPaste={(e) => e.preventDefault()} error={differ ? w('keuDiffer') : undefined} hint={w('keuLock')} />
                   <DateField label={w('apprDate')} required value={a.approved_on} onValue={(x) => setApproval({ approved_on: x }, 'approved_on')} error={errors.approved_on} />
                   <DateField label={w('joinDate')} required value={a.join_date} onValue={(x) => setApproval({ join_date: x }, 'join_date')} error={errors.join_date} />
-                  <TextArea label={w('committee')} rows={2} value={a.note} onValue={(x) => setApproval({ note: x }, 'committee_note')} error={errors.committee_note} fieldClass="rg-span" />
+                  <TextArea label={w('committee')} rows={1} value={a.note} onValue={(x) => setApproval({ note: x }, 'committee_note')} error={errors.committee_note} fieldClass="rg-span rg-note" />
                 </GroupBox>
-                <GroupBox title={w('fee')} icon="money" columns={mayPay && fee.on ? 2 : 0}
+                <GroupBox title={w('fee')} icon="money" columns={0}
                   extra={mayPay && <Checkbox label={w('feeRecord')} checked={fee.on} onValue={(on) => setPay({ on }, 'amount', 'paid_on', 'receipt_no')} />}>
                   {!mayPay ? <span className="muted small">{w('feeNo')}</span> : !fee.on ? <span className="muted small">—</span> : (
-                    <>
+                    <div className="rg-fee">
                       <TextField label={w('feeAmount')} required ltr inputMode="decimal" value={fee.amount} onValue={(x) => setPay({ amount: formatAmount(x) }, 'amount')} error={errors['payment.amount']} hint={w('feeAmountHint')} />
                       <div className="field"><span>{w('feeCur')}</span><Segmented label={w('feeCur')} value={fee.currency} onValue={(currency) => setPay({ currency })} options={[{ value: 'IQD', label: 'IQD' }, { value: 'USD', label: 'USD' }]} /></div>
                       <TextField label={w('receiptNo')} required ltr value={fee.receipt_no} onValue={(x) => setPay({ receipt_no: x }, 'receipt_no')} error={errors['payment.receipt_no']} maxLength={50} />
                       <DateField label={w('receiptDate')} required value={fee.paid_on} onValue={(x) => setPay({ paid_on: x }, 'paid_on')} error={errors['payment.paid_on']} />
-                    </>
+                    </div>
                   )}
                 </GroupBox>
               </div>
-              <div className="eg-col">
+              <div className="eg-col rg-side">
                 <GroupBox title={w('gPhoto')} icon="image" columns={0} className="eg-photo"><PhotoField v={v} set={f.set} /></GroupBox>
                 <GroupBox title={w('signed')} icon="scanner" columns={0} className="eg-photo">
                   <div className="row" style={{ gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}><PaperFile paper={signed ?? { document: null, file: null }} name={w('signed')} onChange={setSigned} /></div>

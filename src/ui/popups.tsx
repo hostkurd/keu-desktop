@@ -60,6 +60,14 @@ export function useEscapeLayer(onEscape: () => void, enabled = true, inWindow?: 
   }, [enabled, window]);
 }
 
+/** The text for the window's title bar: the title, then the parts of the subtitle (a number, chips) kept apart. */
+function windowTitle(el: Element) {
+  const sub = el.querySelector('.dialog-subtitle');
+  const row = sub?.querySelector(':scope > .row');
+  const parts = row ? [...row.children].map((x) => x.textContent).filter(Boolean).join(' · ') : sub?.textContent;
+  return [el.querySelector('.dialog-title')?.textContent, parts].filter(Boolean).join(' — ');
+}
+
 export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, height, large, bare, modeless = large, closeOnOverlay = true, className, onKeyDown, onClose, footer, children }: {
   title: ReactNode; subtitle?: ReactNode; icon?: IconName; iconTone?: 'blue' | 'green' | 'red' | 'violet' | 'amber';
   width?: number;
@@ -116,7 +124,7 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
     const el = box.current;
     if (!el) { setMode('inline'); return; }
     const r = el.getBoundingClientRect();
-    const text = [el.querySelector('.dialog-title')?.textContent, el.querySelector('.dialog-subtitle')?.textContent].filter(Boolean).join(' — ');
+    const text = windowTitle(el);
     // Never bigger than the screen (a large text size makes a 1240 px form 1550 px wide).
     const scr = host.win.screen;
     const w = Math.min(large ? Math.min(1480, host.win.innerWidth - 24) : r.width, (scr?.availWidth || 9999) - 32);
@@ -154,7 +162,7 @@ export function Dialog({ title, subtitle, icon, iconTone = 'blue', width = 520, 
   // The window title follows the dialog's title.
   useEffect(() => {
     if (!dw || !box.current) return;
-    const text = [box.current.querySelector('.dialog-title')?.textContent, box.current.querySelector('.dialog-subtitle')?.textContent].filter(Boolean).join(' — ');
+    const text = windowTitle(box.current);
     if (text && dw.win.document.title !== text) dw.win.document.title = text;
   });
 

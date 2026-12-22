@@ -44,6 +44,12 @@ a:hover { color: var(--accent-dark); }
 html.keu-keys :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 ::selection { background: var(--accent-ring); }
 
+/* Slim, rounded scrollbars without arrows, in every window. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: #c5cdd8; background-clip: padding-box; border: 2px solid transparent; border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background-color: #98a2b3; }
+
 .ltr { direction: ltr; unicode-bidi: isolate; }
 .muted { color: var(--muted); }
 .small { font-size: 12px; }
@@ -1759,6 +1765,11 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .rg-steps b { font-weight: 500; } .rg-steps .done { color: var(--text); } .rg-steps .done > i { background: var(--ok-bg); color: var(--ok); }
 .rg-steps .now { color: var(--text); } .rg-steps .now b { font-weight: 700; } .rg-steps .now > i { background: var(--accent); color: #fff; }
 .input.rg-keu { height: 44px; font-size: 20px; font-weight: 700; letter-spacing: 1px; }
+.eg-col.rg-side > .group-box:last-child { flex: none; }
+.rg-fee { display: grid; grid-template-columns: 1.1fr 1fr 1fr 1.25fr; gap: 12px; align-items: start; }
+.rg-fee > * { min-width: 0; }
+.rg-note textarea { min-height: 38px; }
+.rg-fee .hint { white-space: nowrap; }
 .rg-paper { flex: 1; overflow: auto; background: #dfe4ea; padding: 18px; display: flex; justify-content: center; align-items: flex-start; }
 .rg-paper .rf { box-shadow: 0 2px 10px rgba(16,24,40,.2); }
 .rf { width: 794px; height: 1123px; box-sizing: border-box; background: #fff; color: #111; padding: 56px 70px 40px; font-size: 15.5px; line-height: 1.6; position: relative; }
