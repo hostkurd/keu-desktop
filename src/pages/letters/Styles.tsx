@@ -8,8 +8,8 @@ import { Icon } from '../../ui/Icon';
 import { useToast } from '../../ui/popups';
 import { useSaver } from '../settingsSave';
 import { LetterSheet, type SheetData } from './LetterSheet';
-import { Card, ImageTile, Prop, ReadOnlyBar } from './Offices';
-import { errorOf, fontFamily, LETTER_FONTS, STYLE_OPTIONS_DEFAULT, type LetterFont, useOffices, useStyles, type LetterStyle, type StyleDesign, type StyleOptions } from './letters';
+import { Card, headOf, ImageTile, LetterheadFields, Prop, ReadOnlyBar } from './Offices';
+import { errorOf, fontFamily, LETTER_FONTS, STYLE_OPTIONS_DEFAULT, type LetterFont, type LetterHead, useOffices, useStyles, type LetterStyle, type StyleDesign, type StyleOptions } from './letters';
 import { useLetterText } from './text';
 
 type Form = { name: string; name_en: string; design: StyleDesign; options: StyleOptions };
@@ -47,12 +47,22 @@ export function StylesPage() {
   const [f, setF] = useState<Form | null>(null);
   useEffect(() => { if (cur) setF(formOf(cur)); }, [cur?.id, cur]);
   const dirty = !!f && !!cur && !same(f, formOf(cur));
+  // The head office letterhead: one for every style.
+  const [h, setH] = useState<LetterHead | null>(null);
+  useEffect(() => { if (head) setH(headOf(head)); }, [head]);
+  const headDirty = !!h && !!head && JSON.stringify(h) !== JSON.stringify(headOf(head));
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['letter-styles'] });
   useSaver(ro || !f || !cur ? null : {
-    dirty,
+    dirty: dirty || headDirty,
     valid: f.name.trim() !== '',
-    undo: () => setF(formOf(cur)),
-    save: async () => { await api.put(`/letter-styles/${cur.id}`, f); await refresh(); },
+    undo: () => { setF(formOf(cur)); if (head) setH(headOf(head)); },
+    save: async () => {
+      if (headDirty) {
+        await api.put('/letter-offices/head', h);
+        await Promise.all([queryClient.invalidateQueries({ queryKey: ['letter-offices'] }), queryClient.invalidateQueries({ queryKey: ['letter-numbering'] })]);
+      }
+      if (dirty) { await api.put(`/letter-styles/${cur.id}`, f); await refresh(); }
+    },
   });
   if (!styles || !cur || !f) return <Spinner />;
   const set = (c: Partial<Form>) => setF({ ...f, ...c });
@@ -70,7 +80,7 @@ export function StylesPage() {
     number: `${new Date().getFullYear()}/0154`, date: new Date().toISOString().slice(0, 10),
     recipient: lang === 'en' ? 'All engineering bureaus' : 'سەرجەم نووسینگە ئەندازیارییەکان', subject: lang === 'en' ? 'Design and plan checking contracts' : 'گرێبەستی دیزاین و چێک کردنەوە',
     body: `<p>${l('ltStyleSampleBody')}</p>`, copies_to: [lang === 'en' ? 'General file' : 'دۆسیەی گشتی'], signer: head?.manager ?? null, language: lang === 'en' ? 'en' : 'ku',
-    status: 'issued', verify_code: 'K7Q4-M2XP', verify_url: null, valid_until: null, images: true,
+    status: 'issued', verify_code: 'K7Q4-M2XP', verify_url: null, valid_until: null, images: true, head: h,
   };
   const preview: LetterStyle = { ...cur, name: f.name, design: f.design, options: o };
   return (
@@ -122,6 +132,12 @@ export function StylesPage() {
           </Prop>
           {!band && <div className="st-note"><Icon name="info" size={15} /><span>{l('ltStyleClassicNote')}</span></div>}
         </Card>
+
+        {h && (
+          <Card icon="building" title={l('ltHeadLetterhead')} hint={l('ltHeadLetterheadHint')}>
+            <LetterheadFields f={h} set={(c) => setH({ ...h, ...c })} website disabled={ro} />
+          </Card>
+        )}
 
         <Card icon="letter" title={l('ltFonts')} hint={l('ltFontsHint')}>
           {([['font_all', 'ltFontAll'], ['font_head', 'ltFontHead'], ['font_title', 'ltFontTitle'], ['font_body', 'ltFontBody'], ['font_sign', 'ltFontSign']] as const).map(([key, label]) => {

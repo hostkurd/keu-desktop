@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { ApiError, api, type Single } from '../../lib/api';
+import { useState } from 'react';
+import { ApiError, api } from '../../lib/api';
 import { useI18n } from '../../lib/i18n';
 import { Button, TextArea, TextField } from '../../ui/controls';
 import { Dialog, MessageBox, useToast } from '../../ui/popups';
-import { getRegistration, useFormNames, useRefreshRegistrations, type FormNames, type Registration, type RegistrationRow } from './api';
+import { getRegistration, useRefreshRegistrations, type Registration, type RegistrationRow } from './api';
 import { digits } from './FormFields';
 import { useRgText } from './text';
 
@@ -58,27 +58,6 @@ export function DeleteBox({ r, onClose }: { r: RegistrationRow; onClose: () => v
       <p><b><bdi dir="ltr">{r.form_no}</bdi> · {r.full_name}</b></p>
       <p className="muted small">{w('delHint')}</p>
     </MessageBox>
-  );
-}
-
-/** Who signs: printed under "Secretary" and "President" on every form. */
-export function NamesDialog({ onClose }: { onClose: () => void }) {
-  const w = useRgText();
-  const saved = useFormNames().data;
-  const [v, setV] = useState({ secretary: '', president: '' });
-  useEffect(() => { if (saved) setV({ secretary: saved.secretary ?? '', president: saved.president ?? '' }); }, [saved]);
-  const { busy, act } = useAct(onClose);
-  return (
-    <Dialog icon="edit" title={w('names')} width={480} onClose={onClose} closeOnOverlay={false}
-      footer={<><span className="grow" /><Button onClick={onClose}>{w('cancel')}</Button>
-        <Button variant="primary" icon="check" busy={busy} disabled={!saved}
-          onClick={() => void act(() => api.put<Single<FormNames>>('/registrations/settings', { secretary: v.secretary.trim() || null, president: v.president.trim() || null }), w('saved'))}>{w('save')}</Button></>}>
-      <div className="col" style={{ gap: 12 }}>
-        <TextField label={w('secretary')} dir="rtl" maxLength={100} value={v.secretary} onValue={(secretary) => setV({ ...v, secretary })} />
-        <TextField label={w('president')} dir="rtl" maxLength={100} value={v.president} onValue={(president) => setV({ ...v, president })} />
-        <span className="muted small">{w('namesHint')}</span>
-      </div>
-    </Dialog>
   );
 }
 

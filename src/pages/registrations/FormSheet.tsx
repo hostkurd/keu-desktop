@@ -22,7 +22,8 @@ export function FormSheet({ r, photo, names }: { r: Registration; photo: string 
     const list = r.papers.filter((x) => x.kind === kind && x.doc_no);
     return list.map((x, i) => <span key={i}>{i > 0 && ' ، '}{list.length > 1 && x.note && `${x.note} `}<b>{x.doc_no}</b> {x.doc_date && <bdi dir="ltr">( {d(x.doc_date)} )</bdi>}</span>);
   };
-  const signer = (name?: string | null) => <b>ئەندازیار / {name || '……………………'}</b>;
+  // The settings may hold the name with its title; the form prints the title itself.
+  const signer = (name?: string | null) => <b>ئەندازیار / {name?.replace(/^ئەندازیار\s*[/:.]?\s+/, '') || '……………………'}</b>;
   return (
     <div className="rf" dir="rtl" lang="ku">
       <div className="rf-top">

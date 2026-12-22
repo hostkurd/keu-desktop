@@ -17,12 +17,13 @@ export type SetupSection = 'templates' | 'recipients' | 'signers' | 'numbering';
 
 /**
  * The letter setup lives in Settings › Letters (0.6.0: one place); templates
- * have their own tab (Khalat 2026-12-18). Signers are the office managers.
+ * have their own tab (Khalat 2026-12-18). Signers are the office managers,
+ * in Settings › General settings.
  */
 export const useLetterSetup = () => {
   const open = useSettingsDialog();
   const docs = useDocs();
-  return (s: SetupSection) => (s === 'templates' ? docs.open('/letters/templates') : open(s === 'recipients' ? 'lt-recipients' : s === 'numbering' ? 'lt-numbering' : 'lt-head'));
+  return (s: SetupSection) => (s === 'templates' ? docs.open('/letters/templates') : open(s === 'recipients' ? 'lt-recipients' : s === 'numbering' ? 'lt-numbering' : 'keu-head'));
 };
 
 /* ---- Recipients --------------------------------------------------------- */

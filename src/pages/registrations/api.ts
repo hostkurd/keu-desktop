@@ -24,6 +24,7 @@ export type RegFile = { id: number; original_name: string; mime_type: string | n
 export type RegPaper = { kind: PaperKind; note: string | null; doc_no: string | null; doc_date: string | null; document_id: number | null; document: RegFile | null };
 export type Registration = RegistrationRow & { degrees: Degree[]; papers: RegPaper[] };
 export type RegCounts = Record<RegView, number>;
+/** The union's secretary and head, from Settings › General settings. */
 export type FormNames = { secretary: string | null; president: string | null };
 export type SamePerson = { kind: 'engineer' | 'registration'; id: number; keu_id: number | null; form_no: string | null; full_name: string; phone: string | null };
 

@@ -370,7 +370,7 @@ function LetterEditor({ start, seed, draftId, onClose, onOpen }: {
       if (ed) { ed.focus(); const sel = host.win.getSelection(); sel?.selectAllChildren(ed); sel?.collapseToEnd(); }
     } else if (p === 'head' || p === 'foot') {
       // The letterhead and footer belong to the office, not to this letter.
-      openSettings(f.office === 'head' ? 'lt-head' : 'lt-branches');
+      openSettings(f.office === 'head' ? 'lt-styles' : 'keu-branches');
     }
   };
   const partLabel = (p: LetterPart) => l(({ head: 'ltPartHead', meta: 'ltPartMeta', to: 'ltRecipient', ref: 'ltRefNo', subject: titleOnly ? 'ltTitle' : 'ltSubject', body: 'ltBody', sign: 'ltSecSigning', copies: 'ltCopiesTo', foot: 'ltPartFoot' } as const)[p]);
