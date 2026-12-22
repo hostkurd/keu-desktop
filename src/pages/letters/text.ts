@@ -343,7 +343,7 @@ const WORDS = {
   ltValidShort: ['دەرچوون تا {date}', 'Valid to {date}'],
   ltAttachShort: ['{n} پاشکۆ', '{n} attachments'],
   // 0.6.0: one tidy Letters area in Settings.
-  ltPgHead: ['سەرۆک و سکرتێری یەکێتی', 'Head and Secretary of KEU'],
+  ltPgHead: ['سەرۆک و سکرتێر', 'Head and Secretary of KEU'],
   ltPgHeadHint: ['ناو، پلە، واژوو و مۆر. لە نووسراوەکان و فۆرمی پێش-تۆمارکردندا بەکاردێن', 'Name, title, signature and stamp, used on letters and the pre-registration form'],
   ltHeadLetterhead: ['سەرپەڕەی بارەگای گشتی', 'Head office letterhead'],
   ltHeadLetterheadHint: ['بۆ هەموو ستایلەکان یەکە. سەرپەڕەی لقەکان لە پەڕەی «لقەکان» دادەنرێت.', 'The same for every style. Each branch sets its own on the Branches page.'],
