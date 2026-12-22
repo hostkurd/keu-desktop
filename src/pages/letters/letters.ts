@@ -87,6 +87,8 @@ export type Office = LetterHead & {
   name_en: string | null;
   manager: Signer | null;
   acting: Signer | null;
+  /** The union's secretary (head office only). */
+  secretary?: Signer | null;
   /** Letters it issued. */
   letters: number;
 };
@@ -128,8 +130,8 @@ export type Signer = {
   name_en: string | null;
   title_en: string | null;
   branch_id: number | null;
-  /** manager / acting of the office (branch_id; none = head office), or other. */
-  role?: 'manager' | 'acting' | 'other';
+  /** manager / acting of the office (branch_id; none = head office), the union's secretary, or other. */
+  role?: 'manager' | 'acting' | 'secretary' | 'other';
   is_default: boolean;
   signature_url: string | null;
   stamp_url: string | null;

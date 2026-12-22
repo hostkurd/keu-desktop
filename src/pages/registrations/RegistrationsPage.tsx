@@ -20,7 +20,8 @@ import { Avatar, NavItem, Pane, PaneTitle } from '../../ui/layout';
 import { LookupPicker } from '../../ui/LookupPicker';
 import { Menu, MessageBox, useMenu, useToast } from '../../ui/popups';
 import { getRegistration, useRefreshRegistrations, useRegCounts, type Registration, type RegistrationRow, type RegStatus, type RegView } from './api';
-import { DeleteBox, NamesDialog, RejectBox, ScanBox } from './boxes';
+import { useSettingsDialog } from '../SettingsDialog';
+import { DeleteBox, RejectBox, ScanBox } from './boxes';
 import { CompleteDialog, type Registered } from './Complete';
 import { DeskForm } from './DeskForm';
 import { PrintForm } from './PrintForm';
@@ -39,7 +40,6 @@ type Shown =
   | { kind: 'reject'; r: RegistrationRow }
   | { kind: 'delete'; r: RegistrationRow }
   | { kind: 'scan' }
-  | { kind: 'names' }
   | { kind: 'done'; x: Registered };
 
 /** New engineers before they have a KEU number: the desk's forms and what each is waiting for. */
@@ -55,6 +55,7 @@ export function RegistrationsPage() {
   const toast = useToast();
   const menu = useMenu();
   const { open } = useDocs();
+  const openSettings = useSettingsDialog();
   const openCard = useCardDialog();
   const refresh = useRefreshRegistrations();
   useDocument(w('tab'), 'userplus');
@@ -171,7 +172,7 @@ export function RegistrationsPage() {
         <RibbonGroup label={t('data')}>
           <RibbonColumn>
             <RibbonSmall icon="refresh" tone="blue" label={t('rbRefresh')} onClick={() => void refresh()} />
-            <RibbonSmall icon="edit" tone="violet" label={w('names')} onClick={() => setShown({ kind: 'names' })} disabled={!mayDo} />
+            <RibbonSmall icon="edit" tone="violet" label={w('names')} onClick={() => openSettings('keu-head')} disabled={!can('letters.view')} />
           </RibbonColumn>
         </RibbonGroup>
       </Ribbon>
@@ -203,7 +204,6 @@ export function RegistrationsPage() {
       {shown?.kind === 'complete' && shown.rejecting && <RejectBox r={shown.r} onClose={() => setShown({ kind: 'complete', r: shown.r })} onDone={close} />}
       {shown?.kind === 'reject' && <RejectBox r={shown.r} onClose={close} onDone={close} />}
       {shown?.kind === 'delete' && <DeleteBox r={shown.r} onClose={close} />}
-      {shown?.kind === 'names' && <NamesDialog onClose={close} />}
       {shown?.kind === 'scan' && <ScanBox onClose={close} onFound={(r) => {
         if (r.status === 'waiting' && mayDo) return setShown({ kind: 'complete', r });
         close();

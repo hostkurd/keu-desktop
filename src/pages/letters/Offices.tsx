@@ -9,23 +9,21 @@ import { Dialog, useToast } from '../../ui/popups';
 import { SaveButtons, useSaver, useSaverHost } from '../settingsSave';
 import { imageData } from './LetterSetup';
 import { LetterSheet, type SheetData } from './LetterSheet';
-import { errorOf, useNumbering, useOffices, type NumberingSettings, type Office, type Signer } from './letters';
+import { errorOf, useNumbering, useOffices, type LetterHead, type NumberingSettings, type Office, type Signer } from './letters';
 import { useLetterText } from './text';
 
 type Person = { name: string; title: string; name_en: string; title_en: string; signature: string | null; stamp: string | null };
-type OfficeForm = {
-  line_ku: string; line_en: string; address_ku: string; address_en: string; phone: string; email: string; website: string;
-  manager: Person; acting: Person; hasActing: boolean;
-};
+type Role = 'manager' | 'acting' | 'secretary';
+type OfficeForm = LetterHead & { manager: Person; acting: Person; hasActing: boolean; secretary: Person };
 
 const person = (s: Signer | null): Person => ({
   name: s?.name ?? '', title: s?.title ?? '', name_en: s?.name_en ?? '', title_en: s?.title_en ?? '',
   signature: s?.signature_url ?? null, stamp: s?.stamp_url ?? null,
 });
-const formOf = (o: Office): OfficeForm => ({
-  line_ku: o.line_ku, line_en: o.line_en, address_ku: o.address_ku, address_en: o.address_en, phone: o.phone, email: o.email, website: o.website,
-  manager: person(o.manager), acting: person(o.acting), hasActing: !!o.acting,
-});
+export const headOf = (o: LetterHead): LetterHead => ({ line_ku: o.line_ku, line_en: o.line_en, address_ku: o.address_ku, address_en: o.address_en, phone: o.phone, email: o.email, website: o.website });
+/** There is one secretary, so only the name has to be typed. */
+const SECRETARY: Person = { ...person(null), title: 'سکرتێری یەکێتی ئەندازیارانی کوردستان', title_en: 'Secretary of the Kurdistan Engineers Union' };
+const formOf = (o: Office): OfficeForm => ({ ...headOf(o), manager: person(o.manager), acting: person(o.acting), hasActing: !!o.acting, secretary: o.secretary ? person(o.secretary) : SECRETARY });
 const filled = (p: Person) => p.name.trim() !== '' && p.title.trim() !== '';
 const empty = (p: Person) => p.name.trim() === '' && p.title.trim() === '';
 
@@ -44,16 +42,40 @@ export function ReadOnlyBar() {
   return <div className="ls-readonly"><Icon name="lock" size={15} /><span>{l('ltSetReadOnly')}</span></div>;
 }
 
-/** A titled group of settings (like a Windows group box). */
-export function Card({ icon, title, hint, extra, children }: { icon: IconName; title: ReactNode; hint?: ReactNode; extra?: ReactNode; children?: ReactNode }) {
+const FOLDED = 'keu.settings.cards';
+const foldedCards = (): string[] => {
+  try { const v: unknown = JSON.parse(localStorage.getItem(FOLDED) ?? '[]'); return Array.isArray(v) ? v as string[] : []; } catch { return []; }
+};
+
+/**
+ * A titled group of settings (like a Windows group box). With `fold` (its own
+ * key) the header folds it, and each PC remembers that. `summary` shows beside
+ * the title while it is folded; `keepOpen` shows it anyway (something in it has
+ * to be corrected).
+ */
+export function Card({ icon, title, hint, extra, fold, summary, keepOpen, children }: {
+  icon: IconName; title: ReactNode; hint?: ReactNode; extra?: ReactNode; fold?: string; summary?: ReactNode; keepOpen?: boolean; children?: ReactNode;
+}) {
+  const [folded, setFolded] = useState(() => !!fold && foldedCards().includes(fold));
+  const open = !fold || !folded || !!keepOpen;
+  const change = (v: boolean) => {
+    if (!fold || (v && keepOpen)) return;
+    setFolded(v);
+    const rest = foldedCards().filter((k) => k !== fold);
+    localStorage.setItem(FOLDED, JSON.stringify(v ? [...rest, fold] : rest));
+  };
+  const heading = <><Icon name={icon} size={16} /><span className="col grow" style={{ gap: 1 }}><b>{title}</b>{open && hint && <span className="muted small">{hint}</span>}</span></>;
   return (
-    <section className="ls-card">
+    <section className={`ls-card ${open ? '' : 'folded'}`}>
       <header>
-        <Icon name={icon} size={16} />
-        <div className="col grow" style={{ gap: 1 }}><b>{title}</b>{hint && <span className="muted small">{hint}</span>}</div>
-        {extra}
+        {fold
+          ? <button type="button" className="ls-fold" aria-expanded={open} onClick={() => change(open)}>{heading}{!open && summary && <span className="muted">{summary}</span>}</button>
+          : heading}
+        {/* Using a control of a folded card opens it, so its result is seen. */}
+        {extra && <div onClick={() => { if (!open) change(false); }}>{extra}</div>}
+        {fold && <button type="button" className="ls-fold-arrow" tabIndex={-1} aria-hidden="true" onClick={() => change(open)}><Icon name="chevd" size={14} /></button>}
       </header>
-      {children && <div className="ls-card-body">{children}</div>}
+      {open && children && <div className="ls-card-body">{children}</div>}
     </section>
   );
 }
@@ -110,12 +132,35 @@ function PreviewPane({ data, paper, lang, onLang }: { data: SheetData; paper?: P
   );
 }
 
-/* ---- One office: manager, acting manager, letterhead ---------------------- */
+/** The lines, address and contact an office prints on its letters. */
+export function LetterheadFields({ f, set, website, disabled: ro }: { f: LetterHead; set: (c: Partial<LetterHead>) => void; website?: boolean; disabled?: boolean }) {
+  const l = useLetterText();
+  return (
+    <>
+      <LangHeads />
+      <Prop label={l('ltLineUnder')}>
+        <TextField value={f.line_ku} onValue={(v) => set({ line_ku: v })} disabled={ro} />
+        <TextField ltr value={f.line_en} onValue={(v) => set({ line_en: v })} disabled={ro} />
+      </Prop>
+      <Prop label={l('ltAddress')}>
+        <TextField value={f.address_ku} onValue={(v) => set({ address_ku: v })} disabled={ro} />
+        <TextField ltr value={f.address_en} onValue={(v) => set({ address_en: v })} disabled={ro} />
+      </Prop>
+      <Prop label={l('ltPhone')}><TextField ltr value={f.phone} onValue={(v) => set({ phone: v })} disabled={ro} fieldClass="ls-one" /></Prop>
+      <Prop label={l('ltEmail')}><TextField ltr value={f.email} onValue={(v) => set({ email: v })} disabled={ro} fieldClass="ls-one" /></Prop>
+      {website && <Prop label={l('ltWebsite')}><TextField ltr value={f.website} onValue={(v) => set({ website: v })} disabled={ro} fieldClass="ls-one" /></Prop>}
+    </>
+  );
+}
+
+/* ---- One office: its people, and a branch's letterhead -------------------- */
 
 /**
- * One office's manager and letterhead with a live letter beside it. The head
- * office (Settings › Letters) and every branch (Branches page, Admin › Lists)
- * use it. It saves with its window's Save button.
+ * The people of one office with a live letter beside it. The head office
+ * (Settings › General settings) has the head and the secretary of the union;
+ * its letterhead is on the Styles page. A branch (Branches page, Admin ›
+ * Lists) has its manager and its own letterhead. It saves with its window's
+ * Save button.
  */
 function OfficeEditor({ office }: { office: Office }) {
   const l = useLetterText();
@@ -128,29 +173,31 @@ function OfficeEditor({ office }: { office: Office }) {
   const head = office.key === 'head';
   const ro = !can('letters.templates');
   const set = (c: Partial<OfficeForm>) => setF((o) => ({ ...o, ...c }));
-  const setPerson = (role: 'manager' | 'acting', c: Partial<Person>) => setF((o) => ({ ...o, [role]: { ...o[role], ...c } }));
+  const setPerson = (role: Role, c: Partial<Person>) => setF((o) => ({ ...o, [role]: { ...o[role], ...c } }));
 
   const saved = formOf(office);
   const dirty = JSON.stringify(f) !== JSON.stringify(saved);
   const managerOk = empty(f.manager) || filled(f.manager);
   const actingOk = !f.hasActing || filled(f.acting);
+  const secretaryOk = f.secretary.name.trim() === '' || filled(f.secretary);
 
-  const payloadOf = (role: 'manager' | 'acting', now: Person, before: Person, on: boolean) => {
+  const payloadOf = (role: Role, now: Person, before: Person, on: boolean) => {
     if (!on || !filled(now)) return null;
     const p: Record<string, unknown> = { name: now.name, title: now.title, name_en: now.name_en || null, title_en: now.title_en || null };
     // Images go only when they changed (they are large).
-    if (now.signature !== before.signature || !(role === 'manager' ? office.manager : office.acting)) p.signature = now.signature;
-    if (now.stamp !== before.stamp || !(role === 'manager' ? office.manager : office.acting)) p.stamp = now.stamp;
+    if (now.signature !== before.signature || !office[role]) p.signature = now.signature;
+    if (now.stamp !== before.stamp || !office[role]) p.stamp = now.stamp;
     return p;
   };
   useSaver(ro ? null : {
     dirty,
-    valid: managerOk && actingOk,
+    valid: managerOk && actingOk && (!head || secretaryOk),
     undo: () => setF(saved),
     save: async () => {
       await api.put(`/letter-offices/${office.key}`, {
-        line_ku: f.line_ku, line_en: f.line_en, address_ku: f.address_ku, address_en: f.address_en, phone: f.phone, email: f.email,
-        ...(head ? { website: f.website } : {}),
+        ...(head
+          ? { secretary: payloadOf('secretary', f.secretary, saved.secretary, true) }
+          : { line_ku: f.line_ku, line_en: f.line_en, address_ku: f.address_ku, address_en: f.address_en, phone: f.phone, email: f.email }),
         manager: payloadOf('manager', f.manager, saved.manager, true),
         acting: payloadOf('acting', f.acting, saved.acting, f.hasActing),
       });
@@ -158,6 +205,8 @@ function OfficeEditor({ office }: { office: Office }) {
         queryClient.invalidateQueries({ queryKey: ['letter-offices'] }),
         queryClient.invalidateQueries({ queryKey: ['letter-signers'] }),
         queryClient.invalidateQueries({ queryKey: ['letter-numbering'] }),
+        // The pre-registration form prints the head and the secretary.
+        queryClient.invalidateQueries({ queryKey: ['registrations', 'settings'] }),
       ]);
     },
   });
@@ -174,10 +223,10 @@ function OfficeEditor({ office }: { office: Office }) {
     head: f,
   };
 
-  const personRows = (role: 'manager' | 'acting') => {
+  const personRows = (role: Role) => {
     const p = f[role];
-    const bad = !filled(p) && !empty(p);
-    const ph = role === 'acting' ? (head ? 'بەڕێوەبەری یەکێتی بە وەکالەت' : 'بەڕێوەبەری لق بە وەکالەت') : head ? 'بەڕێوەبەری یەکێتی ئەندازیارانی کوردستان' : 'بەڕێوەبەری لق';
+    const bad = role === 'secretary' ? !secretaryOk : !filled(p) && !empty(p);
+    const ph = role === 'secretary' ? SECRETARY.title : role === 'acting' ? (head ? 'بەڕێوەبەری یەکێتی بە وەکالەت' : 'بەڕێوەبەری لق بە وەکالەت') : head ? 'بەڕێوەبەری یەکێتی ئەندازیارانی کوردستان' : 'بەڕێوەبەری لق';
     return (
       <>
         <LangHeads />
@@ -204,40 +253,29 @@ function OfficeEditor({ office }: { office: Office }) {
     <div className="ls-page">
       <div className="ls-form">
         {ro && <ReadOnlyBar />}
-        <Card icon="stamp" title={head ? l('ltKeuManager') : l('ltBranchManager')} hint={l('ltManagerHint')}>
+        <Card fold={head ? 'head' : 'branch-manager'} summary={f.manager.name} keepOpen={!managerOk} icon="stamp" title={head ? l('ltKeuManager') : l('ltBranchManager')} hint={l(head ? 'ltKeuManagerHint' : 'ltManagerHint')}>
           {personRows('manager')}
         </Card>
-        <Card icon="user" title={l('ltActingCard')} hint={l('ltActingHint')}
+        <Card fold={head ? 'head-acting' : 'branch-acting'} summary={f.hasActing && f.acting.name} keepOpen={!actingOk} icon="user" title={l('ltActingCard')} hint={l('ltActingHint')}
           extra={!ro && <Checkbox label={l('ltHasActing')} checked={f.hasActing} onValue={(v) => set({ hasActing: v })} />}>
           {f.hasActing ? personRows('acting') : <span className="muted small">{l('ltActingNone')}</span>}
         </Card>
-        <Card icon="letter" title={l('ltLetterhead')}>
-          <LangHeads />
-          <Prop label={l('ltLineUnder')}>
-            <TextField value={f.line_ku} onValue={(v) => set({ line_ku: v })} disabled={ro} />
-            <TextField ltr value={f.line_en} onValue={(v) => set({ line_en: v })} disabled={ro} />
-          </Prop>
-          <Prop label={l('ltAddress')}>
-            <TextField value={f.address_ku} onValue={(v) => set({ address_ku: v })} disabled={ro} />
-            <TextField ltr value={f.address_en} onValue={(v) => set({ address_en: v })} disabled={ro} />
-          </Prop>
-          <Prop label={l('ltPhone')}><TextField ltr value={f.phone} onValue={(v) => set({ phone: v })} disabled={ro} fieldClass="ls-one" /></Prop>
-          <Prop label={l('ltEmail')}><TextField ltr value={f.email} onValue={(v) => set({ email: v })} disabled={ro} fieldClass="ls-one" /></Prop>
-          {head && <Prop label={l('ltWebsite')}><TextField ltr value={f.website} onValue={(v) => set({ website: v })} disabled={ro} fieldClass="ls-one" /></Prop>}
-        </Card>
+        {head
+          ? <Card fold="secretary" summary={f.secretary.name} keepOpen={!secretaryOk} icon="user" title={l('ltSecretary')} hint={l('ltSecretaryHint')}>{personRows('secretary')}</Card>
+          : <Card fold="branch-letterhead" icon="letter" title={l('ltLetterhead')}><LetterheadFields f={f} set={set} disabled={ro} /></Card>}
       </div>
       <PreviewPane data={sample} lang={preview} onLang={setPreview} />
     </div>
   );
 }
 
-/** Settings › Letters › Letterhead and manager (the head office). */
+/** Settings › General settings › Head and secretary of KEU. */
 export function HeadOfficePage() {
   const head = useOffices().data?.find((o) => o.key === 'head');
   return head ? <OfficeEditor office={head} /> : <Spinner />;
 }
 
-/** A branch's manager and letterhead (Admin › Lists › Branches, Settings › Letters › Branches). */
+/** A branch's manager and letterhead (Admin › Lists › Branches, Settings › General settings › Branches). */
 export function OfficeDialog({ officeKey, onClose }: { officeKey: string; onClose: () => void }) {
   const l = useLetterText();
   const { t } = useI18n();
@@ -256,7 +294,7 @@ export function OfficeDialog({ officeKey, onClose }: { officeKey: string; onClos
 
 /* ---- Branches ------------------------------------------------------------- */
 
-/** Settings › Letters › Branches: every branch's manager, opened in its own window. */
+/** Settings › General settings › Branches: every branch's manager, opened in its own window. */
 export function BranchesPage() {
   const l = useLetterText();
   const { number } = useI18n();
@@ -325,17 +363,17 @@ export function PaperPage() {
     <div className="ls-page">
       <div className="ls-form">
         {ro && <ReadOnlyBar />}
-        <Card icon="list" title={l('ltFooter')} hint={l('ltFooterHint')}>
+        <Card fold="paper-footer" icon="list" title={l('ltFooter')} hint={l('ltFooterHint')}>
           <Prop label={l('ltInKurdish')} top><TextArea rows={2} style={{ resize: 'none' }} value={f.footer_ku} onValue={(v) => set({ footer_ku: v })} disabled={ro} fieldClass="ls-one" /></Prop>
           <Prop label={l('ltInEnglish')} top><TextArea rows={2} style={{ resize: 'none' }} dir="ltr" value={f.footer_en} onValue={(v) => set({ footer_en: v })} disabled={ro} fieldClass="ls-one" /></Prop>
         </Card>
-        <Card icon="print" title={l('ltPrintingCard')}>
+        <Card fold="paper-printing" icon="print" title={l('ltPrintingCard')}>
           <div className="ls-checks">
             <Checkbox label={l('ltPrintSignature')} checked={f.print_images} onValue={(v) => set({ print_images: v })} disabled={ro} />
             <Checkbox label={l('ltShowQr')} checked={f.show_qr} onValue={(v) => set({ show_qr: v })} disabled={ro} />
           </div>
         </Card>
-        <Card icon="letter" title={l('ltLetterheadPaper')} hint={l('ltPreprintedHint')}>
+        <Card fold="paper-preprinted" icon="letter" title={l('ltLetterheadPaper')} hint={l('ltPreprintedHint')}>
           <div className="ls-checks">
             <Checkbox label={l('ltPreprinted')} checked={f.preprinted} onValue={(v) => set({ preprinted: v })} disabled={ro} />
           </div>

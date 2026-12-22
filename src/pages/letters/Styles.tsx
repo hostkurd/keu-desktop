@@ -8,8 +8,8 @@ import { Icon } from '../../ui/Icon';
 import { useToast } from '../../ui/popups';
 import { useSaver } from '../settingsSave';
 import { LetterSheet, type SheetData } from './LetterSheet';
-import { Card, ImageTile, Prop, ReadOnlyBar } from './Offices';
-import { errorOf, fontFamily, LETTER_FONTS, STYLE_OPTIONS_DEFAULT, type LetterFont, useOffices, useStyles, type LetterStyle, type StyleDesign, type StyleOptions } from './letters';
+import { Card, headOf, ImageTile, LetterheadFields, Prop, ReadOnlyBar } from './Offices';
+import { errorOf, fontFamily, LETTER_FONTS, STYLE_OPTIONS_DEFAULT, type LetterFont, type LetterHead, useOffices, useStyles, type LetterStyle, type StyleDesign, type StyleOptions } from './letters';
 import { useLetterText } from './text';
 
 type Form = { name: string; name_en: string; design: StyleDesign; options: StyleOptions };
@@ -47,12 +47,22 @@ export function StylesPage() {
   const [f, setF] = useState<Form | null>(null);
   useEffect(() => { if (cur) setF(formOf(cur)); }, [cur?.id, cur]);
   const dirty = !!f && !!cur && !same(f, formOf(cur));
+  // The head office letterhead: one for every style.
+  const [h, setH] = useState<LetterHead | null>(null);
+  useEffect(() => { if (head) setH(headOf(head)); }, [head]);
+  const headDirty = !!h && !!head && JSON.stringify(h) !== JSON.stringify(headOf(head));
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['letter-styles'] });
   useSaver(ro || !f || !cur ? null : {
-    dirty,
+    dirty: dirty || headDirty,
     valid: f.name.trim() !== '',
-    undo: () => setF(formOf(cur)),
-    save: async () => { await api.put(`/letter-styles/${cur.id}`, f); await refresh(); },
+    undo: () => { setF(formOf(cur)); if (head) setH(headOf(head)); },
+    save: async () => {
+      if (headDirty) {
+        await api.put('/letter-offices/head', h);
+        await Promise.all([queryClient.invalidateQueries({ queryKey: ['letter-offices'] }), queryClient.invalidateQueries({ queryKey: ['letter-numbering'] })]);
+      }
+      if (dirty) { await api.put(`/letter-styles/${cur.id}`, f); await refresh(); }
+    },
   });
   if (!styles || !cur || !f) return <Spinner />;
   const set = (c: Partial<Form>) => setF({ ...f, ...c });
@@ -70,14 +80,14 @@ export function StylesPage() {
     number: `${new Date().getFullYear()}/0154`, date: new Date().toISOString().slice(0, 10),
     recipient: lang === 'en' ? 'All engineering bureaus' : 'سەرجەم نووسینگە ئەندازیارییەکان', subject: lang === 'en' ? 'Design and plan checking contracts' : 'گرێبەستی دیزاین و چێک کردنەوە',
     body: `<p>${l('ltStyleSampleBody')}</p>`, copies_to: [lang === 'en' ? 'General file' : 'دۆسیەی گشتی'], signer: head?.manager ?? null, language: lang === 'en' ? 'en' : 'ku',
-    status: 'issued', verify_code: 'K7Q4-M2XP', verify_url: null, valid_until: null, images: true,
+    status: 'issued', verify_code: 'K7Q4-M2XP', verify_url: null, valid_until: null, images: true, head: h,
   };
   const preview: LetterStyle = { ...cur, name: f.name, design: f.design, options: o };
   return (
     <div className="ls-page">
       <div className="ls-form">
         {ro && <ReadOnlyBar />}
-        <Card icon="image" title={l('ltStyleList')} hint={l('ltStyleListHint')}
+        <Card fold="style-list" icon="image" title={l('ltStyleList')} hint={l('ltStyleListHint')}
           extra={!ro && <Button size="sm" icon="plus" onClick={() => void add(cur)} disabled={dirty}>{l('ltStyleNew')}</Button>}>
           <div className="of-list st-list">
             {styles.map((s) => (
@@ -106,7 +116,7 @@ export function StylesPage() {
           )}
         </Card>
 
-        <Card icon="edit" title={l('ltStyleGeneral')}>
+        <Card fold="style-general" icon="edit" title={l('ltStyleGeneral')}>
           <Prop label={l('ltStyleName')}>
             <TextField value={f.name} onValue={(v) => set({ name: v })} disabled={ro || cur.system} placeholder="کوردی" />
             <TextField ltr value={f.name_en} onValue={(v) => set({ name_en: v })} disabled={ro || cur.system} placeholder="English" />
@@ -123,7 +133,13 @@ export function StylesPage() {
           {!band && <div className="st-note"><Icon name="info" size={15} /><span>{l('ltStyleClassicNote')}</span></div>}
         </Card>
 
-        <Card icon="letter" title={l('ltFonts')} hint={l('ltFontsHint')}>
+        {h && (
+          <Card fold="style-letterhead" icon="building" title={l('ltHeadLetterhead')} hint={l('ltHeadLetterheadHint')}>
+            <LetterheadFields f={h} set={(c) => setH({ ...h, ...c })} website disabled={ro} />
+          </Card>
+        )}
+
+        <Card fold="style-fonts" icon="letter" title={l('ltFonts')} hint={l('ltFontsHint')}>
           {([['font_all', 'ltFontAll'], ['font_head', 'ltFontHead'], ['font_title', 'ltFontTitle'], ['font_body', 'ltFontBody'], ['font_sign', 'ltFontSign']] as const).map(([key, label]) => {
             const v = o[key];
             const shown = fontFamily(v) ?? (key === 'font_all' ? null : fontFamily(o.font_all)) ?? 'var(--font)';
@@ -145,7 +161,7 @@ export function StylesPage() {
         </Card>
 
         {band && <>
-          <Card icon="image" title={l('ltStyleColours')}>
+          <Card fold="style-colours" icon="image" title={l('ltStyleColours')}>
             <Prop label={l('ltStyleColour')}><ColourField value={o.color} onValue={(v) => opt({ color: v })} disabled={ro} /></Prop>
             {isBand && <Prop label={l('ltStyleColour2')}><ColourField value={o.color2} onValue={(v) => opt({ color2: v })} disabled={ro} /></Prop>}
             <Prop label={l('ltStyleLogo')} top>
@@ -158,7 +174,7 @@ export function StylesPage() {
             </Prop>
           </Card>
 
-          <Card icon="doc" title={l('ltStyleHeader')} hint={l('ltStyleHeaderHint')}>
+          <Card fold="style-header" icon="doc" title={l('ltStyleHeader')} hint={l('ltStyleHeaderHint')}>
             <Prop label={l('ltStyleOrgKu')}><TextField value={o.org_ku} onValue={(v) => opt({ org_ku: v })} disabled={ro} fieldClass="ls-one" /></Prop>
             <Prop label={l('ltStyleOrgAr')}><TextField value={o.org_ar} onValue={(v) => opt({ org_ar: v })} disabled={ro} fieldClass="ls-one" /></Prop>
             <Prop label={l('ltStyleDept')}><TextField value={o.dept_ku} onValue={(v) => opt({ dept_ku: v })} disabled={ro} fieldClass="ls-one" /></Prop>
@@ -169,16 +185,16 @@ export function StylesPage() {
             </Prop>
           </Card>
 
-          {isBand && <Card icon="sidebar" title={l('ltStyleBand')}
+          {isBand && <Card fold="style-band" icon="sidebar" title={l('ltStyleBand')}
             extra={<Checkbox label={l('ltStyleBandShow')} checked={o.band} onValue={(v) => opt({ band: v })} disabled={ro} />}>
             {o.band && <Prop label={l('ltStyleBandText')}><TextField ltr value={o.band_text} onValue={(v) => opt({ band_text: v })} disabled={ro} fieldClass="ls-one" /></Prop>}
           </Card>}
 
-          <Card icon="list" title={l('ltStyleFooter')}>
+          <Card fold="style-footer" icon="list" title={l('ltStyleFooter')}>
             <Prop label={l('ltStyleFooterLine')}><TextField ltr value={o.footer} onValue={(v) => opt({ footer: v })} disabled={ro} fieldClass="ls-one" hint={l(isBand ? 'ltStyleFooterHint' : 'ltStyleFooterHintPlain')} /></Prop>
           </Card>
 
-          <Card icon="letter" title={l('ltStyleText')}>
+          <Card fold="style-text" icon="letter" title={l('ltStyleText')}>
             <Prop label={l('ltStyleSize')}>
               <div className="ls-short"><Segmented value={o.size} onValue={(v) => opt({ size: v })} options={[{ value: 'normal', label: l('ltSizeNormal') }, { value: 'large', label: l('ltSizeLarge') }]} /></div>
             </Prop>

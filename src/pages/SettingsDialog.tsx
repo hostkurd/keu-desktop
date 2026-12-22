@@ -18,11 +18,12 @@ import { useLetterText, type LtKey } from './letters/text';
 import { errorOf } from './letters/letters';
 import { SaveButtons, useSaverHost } from './settingsSave';
 
-type LetterPage = 'lt-head' | 'lt-branches' | 'lt-styles' | 'lt-paper' | 'lt-recipients' | 'lt-numbering';
+type OfficePage = 'keu-head' | 'keu-branches';
+type LetterPage = 'lt-styles' | 'lt-paper' | 'lt-recipients' | 'lt-numbering';
 /** 'letters' opens the first Letters page. */
-export type Section = 'general' | 'files' | 'reports' | 'letters' | LetterPage | 'connection' | 'account';
+export type Section = 'general' | 'files' | 'reports' | 'letters' | OfficePage | LetterPage | 'connection' | 'account';
 /** `permission`: the section shows only to users who have it ("*" = Super Admin only). */
-const SECTIONS: { key: Exclude<Section, 'letters' | LetterPage>; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
+const SECTIONS: { key: Exclude<Section, 'letters' | OfficePage | LetterPage>; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
   { key: 'general', label: 'general', icon: 'gear', hint: 'settingsGeneralHint' },
   { key: 'files', label: 'dmFilesSettings', icon: 'scanner', hint: 'dmFilesSettingsHint' },
   { key: 'reports', label: 'reportSettings', icon: 'print', hint: 'reportSettingsHint', permission: 'reports.settings' },
@@ -30,13 +31,20 @@ const SECTIONS: { key: Exclude<Section, 'letters' | LetterPage>; label: Key; ico
   { key: 'connection', label: 'connection', icon: 'link', hint: 'settingsConnectionHint', permission: '*' },
   { key: 'account', label: 'myAccount', icon: 'user', hint: 'settingsAccountHint' },
 ];
+type Page<K> = { key: K; label: LtKey; icon: IconName; hint: LtKey };
+/**
+ * General settings: the people of the union, shared by letters and printed
+ * forms (Khalat 2026-12-22). Same permissions as the letter settings.
+ */
+const OFFICE_PAGES: Page<OfficePage>[] = [
+  { key: 'keu-head', label: 'ltPgHead', icon: 'stamp', hint: 'ltPgHeadHint' },
+  { key: 'keu-branches', label: 'ltBranches', icon: 'building', hint: 'ltPgBranchesHint' },
+];
 /**
  * Letters: every letter setting in one group (0.6.0). Anyone who can see
  * letters can open them; only "Letters setup" (letters.templates) can change them.
  */
-const LETTER_PAGES: { key: LetterPage; label: LtKey; icon: IconName; hint: LtKey }[] = [
-  { key: 'lt-head', label: 'ltPgHead', icon: 'stamp', hint: 'ltPgHeadHint' },
-  { key: 'lt-branches', label: 'ltBranches', icon: 'building', hint: 'ltPgBranchesHint' },
+const LETTER_PAGES: Page<LetterPage>[] = [
   { key: 'lt-styles', label: 'ltStyles', icon: 'image', hint: 'ltPgStylesHint' },
   { key: 'lt-paper', label: 'ltPaper', icon: 'print', hint: 'ltPgPaperHint' },
   { key: 'lt-recipients', label: 'ltRecipients', icon: 'building', hint: 'ltRecipientsHint' },
@@ -69,13 +77,15 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
   const { can } = useAuth();
   const sections = SECTIONS.filter((s) => !s.permission || can(s.permission));
   const letters = can('letters.view') ? LETTER_PAGES : [];
-  const known = (s: Section) => sections.some((x) => x.key === s) || letters.some((x) => x.key === s);
-  const first: Section = initial === 'letters' ? 'lt-head' : initial;
+  const offices = can('letters.view') ? OFFICE_PAGES : [];
+  const pages: Page<OfficePage | LetterPage>[] = [...offices, ...letters];
+  const known = (s: Section) => sections.some((x) => x.key === s) || pages.some((x) => x.key === s);
+  const first: Section = initial === 'letters' ? 'lt-styles' : initial;
   const [section, setSection] = useState<Section>(known(first) ? first : 'general');
   const host = useSaverHost(l('ltOfficeSaved'), (e) => errorOf(e, t('error')));
   const Provider = host.Provider;
   const go = (s: Section) => { host.clear(); setSection(s); };
-  const page = letters.find((x) => x.key === section);
+  const page = pages.find((x) => x.key === section);
   const cur = sections.find((s) => s.key === section) ?? (page ? null : sections[0]);
   // Groups that fold (Khalat 2026-12-18); each PC remembers which are folded. The open page's group always shows.
   const [folded, setFolded] = useState<Record<string, boolean>>(() => {
@@ -84,9 +94,11 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
   const fold = (k: string) => setFolded((f) => { const n = { ...f, [k]: !(f[k] ?? false) }; if (!n[k]) delete n[k]; localStorage.setItem('keu.settings.nav', JSON.stringify(n)); return n; });
   type Item = { key: Section; label: string; icon: IconName };
   const pick = (keys: Section[]): Item[] => sections.filter((s) => keys.includes(s.key)).map((s) => ({ key: s.key, label: t(s.label), icon: s.icon }));
+  const items = (list: Page<OfficePage | LetterPage>[]): Item[] => list.map((s) => ({ key: s.key, label: l(s.label), icon: s.icon }));
   const groups: { key: string; label: string; icon: IconName; items: Item[]; always?: boolean }[] = [
     { key: 'pc', label: t('setGrThisPc'), icon: 'monitor', items: pick(['general', 'files']) },
-    { key: 'letters', label: l('ltLetters'), icon: 'letter', items: letters.map((s) => ({ key: s.key, label: l(s.label), icon: s.icon })), always: true },
+    { key: 'keu', label: t('setGrGeneral'), icon: 'building', items: items(offices) },
+    { key: 'letters', label: l('ltLetters'), icon: 'letter', items: items(letters), always: true },
     { key: 'system', label: t('setGrOffice'), icon: 'gear', items: pick(['reports', 'connection']) },
     { key: 'account', label: t('myAccount'), icon: 'user', items: pick(['account']) },
   ];
@@ -126,8 +138,8 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
           {section === 'reports' && cur?.key === 'reports' && <ReportsSettings />}
           {section === 'connection' && cur?.key === 'connection' && <Connection />}
           {section === 'account' && <Account />}
-          {section === 'lt-head' && <HeadOfficePage />}
-          {section === 'lt-branches' && <BranchesPage />}
+          {section === 'keu-head' && <HeadOfficePage />}
+          {section === 'keu-branches' && <BranchesPage />}
           {section === 'lt-styles' && <StylesPage />}
           {section === 'lt-paper' && <PaperPage />}
           {section === 'lt-recipients' && <RecipientsPage />}

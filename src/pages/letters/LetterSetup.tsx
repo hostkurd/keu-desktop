@@ -17,12 +17,13 @@ export type SetupSection = 'templates' | 'recipients' | 'signers' | 'numbering';
 
 /**
  * The letter setup lives in Settings › Letters (0.6.0: one place); templates
- * have their own tab (Khalat 2026-12-18). Signers are the office managers.
+ * have their own tab (Khalat 2026-12-18). Signers are the office managers,
+ * in Settings › General settings.
  */
 export const useLetterSetup = () => {
   const open = useSettingsDialog();
   const docs = useDocs();
-  return (s: SetupSection) => (s === 'templates' ? docs.open('/letters/templates') : open(s === 'recipients' ? 'lt-recipients' : s === 'numbering' ? 'lt-numbering' : 'lt-head'));
+  return (s: SetupSection) => (s === 'templates' ? docs.open('/letters/templates') : open(s === 'recipients' ? 'lt-recipients' : s === 'numbering' ? 'lt-numbering' : 'keu-head'));
 };
 
 /* ---- Recipients --------------------------------------------------------- */
@@ -164,7 +165,7 @@ export function NumberingPage() {
   return (
     <div className="ls-form ls-wide">
       {!mayEdit && <ReadOnlyBar />}
-      <Card icon="tag" title={l('ltNumbering')} hint={l('ltNumberingHint')}>
+      <Card fold="numbering" icon="tag" title={l('ltNumbering')} hint={l('ltNumberingHint')}>
         <div className="lt-numbox">
           <span className="muted small">{l('ltExample')}</span>
           <b className="ltr">{example}</b>
@@ -174,7 +175,7 @@ export function NumberingPage() {
         <Prop label={l('ltStartAt')}><TextField ltr value={startAt} onValue={(v) => setStartAt(v.replace(/\D/g, ''))} hint={l('ltStartAtHint')} disabled={!mayEdit} fieldClass="ls-short" /></Prop>
         <div className="ls-checks"><Checkbox label={l('ltRestartYearly')} checked={restart} onValue={setRestart} disabled={!mayEdit} /></div>
       </Card>
-      <Card icon="shield" title={l('ltRules')}>
+      <Card fold="rules" icon="shield" title={l('ltRules')}>
         <div className="ls-checks">
           <Checkbox label={l('ltRequireApproval')} checked={approval} onValue={setApproval} disabled={!mayEdit} />
           <div className="col" style={{ gap: 2 }}>

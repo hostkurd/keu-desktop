@@ -1299,6 +1299,13 @@ html[dir=rtl] .datefield .input { padding-right: 10px; padding-left: 34px; text-
 .ls-card > header b { font-size: 13px; }
 .ls-card > header .muted { color: var(--muted); }
 .ls-card > header .check { color: var(--text); white-space: nowrap; }
+.ls-card.folded > header { border-bottom: none; border-radius: 8px; }
+.ls-fold { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; margin: -10px 0; margin-inline-start: -14px; padding: 10px 0; padding-inline-start: 14px; border: none; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.ls-fold-arrow { display: flex; padding: 4px; border: none; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.ls-fold-arrow:hover, .ls-fold:hover ~ .ls-fold-arrow { background: var(--row-hover); color: var(--title); }
+.ls-fold-arrow > .ico { transition: transform .15s; }
+.ls-card.folded .ls-fold-arrow > .ico { transform: rotate(-90deg); }
+[dir="rtl"] .ls-card.folded .ls-fold-arrow > .ico { transform: rotate(90deg); }
 .ls-card-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; }
 .ls-prop { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: 12px; }
 .ls-prop.top { align-items: start; }
