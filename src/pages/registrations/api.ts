@@ -11,7 +11,7 @@ export type RegView = 'open' | RegStatus | 'all';
 
 export type RegistrationRow = {
   id: number; form_no: string; status: RegStatus;
-  first_name: string; second_name: string | null; third_name: string | null; last_name: string | null; full_name: string;
+  first_name: string; second_name: string | null; third_name: string | null; last_name: string | null; full_name: string; name_en: string | null;
   field_id: number; rank_id: number | null; birth_year: number | null; blood_group: string | null; phone: string;
   branch_id: number | null; address: string | null; work_address: string | null;
   photo_document_id: number | null; photo_url: string | null; photo_thumb_url: string | null;
@@ -51,7 +51,7 @@ export function useRefreshRegistrations() {
 export type PaperValues = { key: number; kind: PaperKind; note: string; doc_no: string; doc_date: string; document: RegFile | null; file: UploadFile | null };
 export type DegreeValues = { key: number; education_level_id: string; department: string; graduation_year: string; university: string; country: string };
 export type FormValues = {
-  first_name: string; second_name: string; third_name: string; last_name: string; field_id: string; rank_id: string; birth_year: string; blood_group: string;
+  first_name: string; second_name: string; third_name: string; last_name: string; name_en: string; field_id: string; rank_id: string; birth_year: string; blood_group: string;
   phone: string; branch_id: string; address: string; work_address: string;
   photo: { id: number | null; url: string; blob: Blob | null } | null;
   degrees: DegreeValues[]; papers: PaperValues[];
@@ -73,7 +73,7 @@ export const degreePayload = (d: DegreeValues) => ({
 
 export function toForm(r: Registration): FormValues {
   return {
-    first_name: r.first_name, second_name: str(r.second_name), third_name: str(r.third_name), last_name: str(r.last_name), field_id: str(r.field_id), rank_id: str(r.rank_id),
+    first_name: r.first_name, second_name: str(r.second_name), third_name: str(r.third_name), last_name: str(r.last_name), name_en: str(r.name_en), field_id: str(r.field_id), rank_id: str(r.rank_id),
     birth_year: str(r.birth_year), blood_group: str(r.blood_group), phone: r.phone, branch_id: str(r.branch_id), address: str(r.address), work_address: str(r.work_address),
     photo: r.photo_document_id ? { id: r.photo_document_id, url: r.photo_url ?? r.photo_thumb_url ?? '', blob: null } : null,
     degrees: r.degrees.map(degreeValues),
@@ -88,7 +88,7 @@ export function formPayload(v: FormValues): Record<string, unknown> {
   const text = (s: string) => s.trim() || null;
   const id = (s: string) => (s ? Number(s) : null);
   return {
-    first_name: text(v.first_name), second_name: text(v.second_name), third_name: text(v.third_name), last_name: text(v.last_name),
+    first_name: text(v.first_name), second_name: text(v.second_name), third_name: text(v.third_name), last_name: text(v.last_name), name_en: text(v.name_en),
     field_id: id(v.field_id), rank_id: id(v.rank_id), birth_year: id(v.birth_year), blood_group: text(v.blood_group), phone: text(v.phone), branch_id: id(v.branch_id),
     address: text(v.address), work_address: text(v.work_address), photo_document_id: v.photo?.id ?? null,
     degrees: v.degrees.map(degreePayload),

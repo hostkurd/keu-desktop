@@ -14,7 +14,7 @@ import { useRgText } from './text';
 
 function blank(level: string, branch: string): FormValues {
   return {
-    first_name: '', second_name: '', third_name: '', last_name: '', field_id: '', rank_id: '', birth_year: '', blood_group: '', phone: '', branch_id: branch, address: '', work_address: '',
+    first_name: '', second_name: '', third_name: '', last_name: '', name_en: '', field_id: '', rank_id: '', birth_year: '', blood_group: '', phone: '', branch_id: branch, address: '', work_address: '',
     photo: null, degrees: [newDegree(level)], papers: [newPaper('cert'), newPaper('receipt', today())],
   };
 }
@@ -41,7 +41,7 @@ export function DeskForm({ r, onClose, onSaved }: { r: Registration | null; onCl
   const name = [f.v.first_name, f.v.second_name, f.v.third_name, f.v.last_name].filter(Boolean).join(' ');
 
   const save = (print: boolean) => {
-    const empty: Errors = missing(f.v, w('required'));
+    const empty: Errors = missing(f.v, w('required'), w('nameEnBad'));
     const first = Object.keys(empty)[0];
     if (first) {
       f.setErrors(empty);

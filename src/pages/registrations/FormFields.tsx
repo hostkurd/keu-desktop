@@ -25,9 +25,10 @@ export type Errors = Record<string, string>;
 export const formSection = (field: string): FormSec => (field.startsWith('degrees') ? 'edu' : field.startsWith('papers') ? 'docs' : 'general');
 
 /** The fields the paper form asks for, checked before anything is sent. */
-export function missing(v: FormValues, word: string): Errors {
+export function missing(v: FormValues, word: string, notEnglish: string): Errors {
   const out: Errors = {};
   for (const k of ['first_name', 'second_name', 'third_name', 'last_name', 'field_id', 'rank_id', 'birth_year', 'phone', 'branch_id'] as const) if (!v[k].trim()) out[k] = word;
+  if (/[\u0600-\u06ff]/.test(v.name_en)) out.name_en = notEnglish;
   v.degrees.forEach((d, i) => { for (const k of ['education_level_id', 'department', 'graduation_year', 'university'] as const) if (!d[k].trim()) out[`degrees.${i}.${k}`] = word; });
   return out;
 }
@@ -231,7 +232,7 @@ export function FormFields({ sec, v, set, errors, same }: { sec: FormSec; v: For
     );
   }
 
-  const text = (k: 'first_name' | 'second_name' | 'third_name' | 'last_name' | 'birth_year' | 'phone' | 'address' | 'work_address') => ({ value: v[k], onValue: (x: string) => set({ [k]: x }), error: errors[k] });
+  const text = (k: 'first_name' | 'second_name' | 'third_name' | 'last_name' | 'name_en' | 'birth_year' | 'phone' | 'address' | 'work_address') => ({ value: v[k], onValue: (x: string) => set({ [k]: x }), error: errors[k] });
   const pick = (k: 'field_id' | 'rank_id' | 'branch_id') => ({ value: v[k], onValue: (x: string) => set({ [k]: x }), error: errors[k] });
   return (
     <>
@@ -243,6 +244,7 @@ export function FormFields({ sec, v, set, errors, same }: { sec: FormSec; v: For
             <TextField label={w('n2')} required dir="rtl" {...text('second_name')} />
             <TextField label={w('n3')} required dir="rtl" {...text('third_name')} />
             <TextField label={w('n4')} required dir="rtl" {...text('last_name')} />
+            <TextField label={w('nameEn')} ltr maxLength={150} fieldClass="rg-span" hint={w('nameEnHint')} {...text('name_en')} />
           </GroupBox>
           <GroupBox title={w('gPerson')} icon="idcard" columns={2}>
             <LookupPicker label={w('field')} required type="fields" filter={(f) => !f.parent_id} {...pick('field_id')} />

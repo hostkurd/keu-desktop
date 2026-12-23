@@ -20,10 +20,10 @@ type Sec = 'approval' | FormSec | 'more';
 export type Registered = { engineer_id: number; keu_id: number; full_name: string };
 
 const APPROVAL = ['keu_id', 'keu_again', 'approved_on', 'join_date', 'committee_note'];
-const MORE = ['name_en', 'gender', 'birthdate', 'nationality_id', 'id_type_id', 'national_id', 'asaish_code', 'email', 'city_id', 'work_type_id', 'sub_field_id', 'languages', 'languages_other'];
+const MORE = ['gender', 'birthdate', 'nationality_id', 'id_type_id', 'national_id', 'asaish_code', 'email', 'city_id', 'work_type_id', 'sub_field_id', 'languages', 'languages_other'];
 const sectionOf = (field: string): Sec => (APPROVAL.includes(field) || field.startsWith('payment') ? 'approval' : MORE.includes(field) ? 'more' : formSection(field));
 
-const NO_MORE = { name_en: '', gender: '', birthdate: '', nationality_id: '', id_type_id: '', national_id: '', asaish_code: '', email: '', city_id: '', work_type_id: '', sub_field_id: '', languages_other: '' };
+const NO_MORE = { gender: '', birthdate: '', nationality_id: '', id_type_id: '', national_id: '', asaish_code: '', email: '', city_id: '', work_type_id: '', sub_field_id: '', languages_other: '' };
 const IDS = ['gender', 'nationality_id', 'id_type_id', 'city_id', 'work_type_id', 'sub_field_id'];
 
 /** The signed form came back: the KEU number, the rest of the details, and the person becomes a member. */
@@ -67,7 +67,7 @@ export function CompleteDialog({ r, onClose, onDone, onReject }: { r: Registrati
   const hasSpecs = L.list('fields').some((x) => x.parent_id === fieldId && fieldId !== null);
 
   const register = () => {
-    const found: Errors = missing(v, w('required'));
+    const found: Errors = missing(v, w('required'), w('nameEnBad'));
     if (!a.approved_on) found.approved_on = w('required');
     if (!a.join_date) found.join_date = w('required');
     if (mayPay && fee.on) {
@@ -157,7 +157,6 @@ export function CompleteDialog({ r, onClose, onDone, onReject }: { r: Registrati
           {(sec === 'general' || sec === 'edu' || sec === 'docs') && <FormFields sec={sec} v={v} set={f.set} errors={errors} same={same} />}
           {sec === 'more' && (
             <div className="form-grid cols-2" style={{ padding: 0 }}>
-              <TextField label={w('nameEn')} ltr {...more('name_en')} />
               <div className="field"><span>{w('gender')}</span><Segmented label={w('gender')} value={m.gender} onValue={setMore('gender')} options={[{ value: '1', label: w('male') }, { value: '2', label: w('female') }]} /></div>
               <DateField label={w('birthdate')} {...more('birthdate')} />
               <LookupPicker label={w('nat')} type="nationalities" {...more('nationality_id')} />
