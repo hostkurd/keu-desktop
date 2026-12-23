@@ -478,7 +478,10 @@ fn dialog_window_do(app: tauri::AppHandle, label: String, action: String, width:
             release_owner(&app, &label);
             w.destroy()
         }
-        "focus" => w.set_focus(),
+        "focus" => {
+            focus_window(&w);
+            Ok(())
+        }
         // A dialog takes the spare window: its place, size and whether it can be resized.
         "place" => {
             let r = resizable.unwrap_or(false);
@@ -555,7 +558,41 @@ fn release_owner(app: &tauri::AppHandle, label: &str) {
     };
     if let Some(o) = app.get_webview_window(&owner) {
         let _ = o.set_enabled(true);
+        // Move to the owner now, while KEU is still the program in front. Left to Windows,
+        // closing a dialog opened from another dialog (the camera on a form) brought
+        // Explorer to the front (Khalat, 2026-12-23).
+        if app.get_webview_window(label).is_some_and(|w| in_front(&w)) {
+            focus_window(&o);
+        }
     }
+}
+
+/// Whether this is the window the person is working in now.
+#[cfg(windows)]
+fn in_front(window: &tauri::WebviewWindow) -> bool {
+    window.hwnd().is_ok_and(|h| unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }.0 as isize == h.0 as isize)
+}
+
+#[cfg(not(windows))]
+fn in_front(window: &tauri::WebviewWindow) -> bool {
+    window.is_focused().unwrap_or(false)
+}
+
+/// Give a window the focus. Not only tao's set_focus: that one does nothing for a window
+/// tao thinks is hidden, and dialog windows are shown with Win32 directly (show_dialog).
+fn focus_window(window: &tauri::WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(h) = window.hwnd() {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{IsWindowVisible, SetForegroundWindow};
+        let hwnd = HWND(h.0 as _);
+        unsafe {
+            if IsWindowVisible(hwnd).as_bool() {
+                let _ = SetForegroundWindow(hwnd);
+            }
+        }
+    }
+    let _ = window.set_focus();
 }
 
 /// When a dialog window goes, a blocked owner is usable again (unless another dialog still
@@ -574,7 +611,11 @@ fn dialog_window_gone(app: &tauri::AppHandle, label: &str) {
         if !still_blocked {
             let _ = o.set_enabled(true);
         }
-        let _ = o.set_focus();
+        // Not when a KEU window has the focus already (release_owner gave it, or the next
+        // dialog is open: the photo window after the camera).
+        if !still_blocked && !app.webview_windows().values().any(in_front) {
+            focus_window(&o);
+        }
     }
 }
 
