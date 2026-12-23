@@ -11,7 +11,11 @@ export default defineConfig({
   server: {
     port: 1420,
     strictPort: true,
-    proxy: { '/api': { target: apiProxy, changeOrigin: true } },
+    proxy: {
+      '/api': { target: apiProxy, changeOrigin: true },
+      // The White background files (src/ui/photoTools.ts); the Tauri app downloads them itself.
+      '/tools': { target: 'https://cdn.keu92.org', changeOrigin: true },
+    },
   },
   envPrefix: ['VITE_', 'TAURI_ENV_'],
   build: {

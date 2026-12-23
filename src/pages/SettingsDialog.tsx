@@ -10,6 +10,7 @@ import { Foot } from './reports/Pages';
 import { PasswordDialog } from './PasswordDialog';
 import { Icon, type IconName } from '../ui/Icon';
 import { Avatar, NavItem } from '../ui/layout';
+import { getTools, removeTools, TOOL_MB, useTools } from '../ui/photoTools';
 import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
 import { BranchesPage, HeadOfficePage, PaperPage } from './letters/Offices';
 import { NumberingPage, RecipientsPage } from './letters/LetterSetup';
@@ -209,6 +210,8 @@ function General() {
 function FilesSettings() {
   const { t } = useI18n();
   const s = useSettings();
+  const toast = useToast();
+  const tools = useTools();
   const [scanners, setScanners] = useState<Scanner[] | null>(null);
   const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
   useEffect(() => {
@@ -241,6 +244,16 @@ function FilesSettings() {
       <Row title={t('dmPhotoSize')} hint={t('dmPhotoSizeHint')}>
         <div style={{ width: 200 }}>
           <SelectField aria-label={t('dmPhotoSize')} value={String(s.photoMaxSide)} onValue={(v) => s.update({ photoMaxSide: Number(v) })} options={PHOTO_SIDES.map((n) => ({ value: String(n), label: n ? `${n} px` : t('dmOriginalSize') }))} />
+        </div>
+      </Row>
+      <Row title={t('toolRow')} hint={t('toolRowHint')}>
+        <div className="row" style={{ gap: 8 }}>
+          {tools.state === 'ready'
+            ? <><span className="chip ok">{t('toolReady')} · <span className="ltr">{TOOL_MB} MB</span></span><Button size="sm" icon="trash" onClick={() => removeTools().catch((e) => toast(String(e), 'bad'))}>{t('toolRemove')}</Button></>
+            : <>
+                <span className="muted small">{tools.state === 'loading' ? <span className="ltr">{Math.min(tools.done, TOOL_MB).toFixed(1)} / {TOOL_MB} MB</span> : tools.state === 'failed' ? t(tools.disk ? 'toolDiskShort' : 'toolFailedShort') : tools.state === 'missing' ? t('toolMissing') : null}</span>
+                <Button size="sm" icon="download" busy={tools.state === 'loading'} disabled={tools.state === 'unknown'} onClick={() => void getTools()}>{t('toolDownload')}</Button>
+              </>}
         </div>
       </Row>
       <Row title={t('dmCamera')} hint={t('dmCameraHint')}>

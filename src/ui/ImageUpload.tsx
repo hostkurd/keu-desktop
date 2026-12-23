@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { useI18n } from '../lib/i18n';
 import { useSettings } from '../lib/settings';
-import { Button, SelectField } from './controls';
+import { Button, Checkbox, SelectField } from './controls';
+import { getTools, TOOL_MB, useTools } from './photoTools';
+import { whiteBackground } from './whiteBackground';
 import { Icon } from './Icon';
 import { Dialog, useToast } from './popups';
 
@@ -95,8 +97,25 @@ export function ImageField({ label, url, aspect = 3 / 4, maxSide = 900, height =
 const VIEW_H = 420;
 
 /** Move, zoom, turn and brighten a picture inside a fixed frame; returns a JPEG of the frame. */
-export function ImageCropDialog({ src, aspect, maxSide = 900, onDone, onClose }: { src: string; aspect: number; maxSide?: number; onDone: (b: Blob) => void; onClose: () => void }) {
+export function ImageCropDialog({ src: original, aspect, maxSide = 900, onDone, onClose }: { src: string; aspect: number; maxSide?: number; onDone: (b: Blob) => void; onClose: () => void }) {
   const { t } = useI18n();
+  const toast = useToast();
+  const [white, setWhite] = useState(false);
+  const [cut, setCut] = useState<string | null>(null);
+  const src = white && cut ? cut : original;
+  const tools = useTools();
+  const ready = tools.state === 'ready';
+  const working = white && !cut && ready;
+  useEffect(() => { if (white) void getTools(); }, [white]);
+  useEffect(() => {
+    if (!white || cut || !ready) return;
+    let gone = false;
+    whiteBackground(original)
+      .then((b) => { if (!gone) setCut(URL.createObjectURL(b)); })
+      .catch((e) => { if (!gone) { setWhite(false); toast(t(e instanceof Error && e.message === 'no-person' ? 'imgWhiteFailed' : 'imgWhiteError'), 'bad'); } });
+    return () => { gone = true; };
+  }, [white, cut, ready, original, t, toast]);
+  useEffect(() => () => { if (cut) URL.revokeObjectURL(cut); }, [cut]);
   const img = useRef<HTMLImageElement | null>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -151,7 +170,7 @@ export function ImageCropDialog({ src, aspect, maxSide = 900, onDone, onClose }:
 
   return (
     <Dialog icon="crop" title={t('imgAdjust')} width={640} closeOnOverlay={false} onClose={onClose}
-      footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon="check" disabled={!size} onClick={done}>{t('imgUse')}</Button></>}>
+      footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon="check" disabled={!size || working || (white && (tools.state === 'loading' || tools.state === 'unknown'))} onClick={done}>{t('imgUse')}</Button></>}>
       <div className="col" style={{ gap: 12 }}>
         <span className="muted small">{t('imgAdjustHint')}</span>
         <div className="imgcrop" style={{ height: VIEW_H }}
@@ -164,7 +183,22 @@ export function ImageCropDialog({ src, aspect, maxSide = 900, onDone, onClose }:
             }} />
           )}
           <div className="imgcrop-frame" style={{ width: frameW, height: frameH }}><i className="imgcrop-face" /></div>
+          {working && <span className="imgfield-busy"><span className="spinner" style={{ width: 26, height: 26 }} /></span>}
         </div>
+        <div className="row" style={{ gap: 12, alignItems: 'center' }}><Checkbox label={t('imgWhite')} checked={white} onValue={setWhite} /><span className="muted small">{working ? t('imgWhiteWorking') : t('imgWhiteHint')}</span></div>
+        {white && tools.state === 'loading' && (
+          <div className="im-progress">
+            <div className="row small"><b className="grow">{t('toolGetting')}</b><span className="ltr">{Math.min(tools.done, TOOL_MB).toFixed(1)} / {TOOL_MB} MB</span></div>
+            <div className="fm-bar"><span className="ok" style={{ width: `${(tools.done / TOOL_MB) * 100}%` }} /></div>
+            <div className="row small"><span className="muted grow">{t('toolOnce')}</span><button type="button" className="link-btn" onClick={() => setWhite(false)}>{t('toolSkip')}</button></div>
+          </div>
+        )}
+        {white && tools.state === 'failed' && (
+          <div className="note-box tool-bad">
+            <Icon name="alert" size={16} /><span className="grow">{t(tools.disk ? 'toolDisk' : 'toolFailed')}</span>
+            <Button size="sm" icon="refresh" onClick={getTools}>{t('toolRetry')}</Button>
+          </div>
+        )}
         <div className="row" style={{ gap: 16, alignItems: 'center' }}>
           <label className="row small" style={{ gap: 8, flex: 1 }}><Icon name="zoomin" size={16} />{t('imgZoom')}<input type="range" min={1} max={4} step={0.01} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} style={{ flex: 1 }} /></label>
           <label className="row small" style={{ gap: 8, flex: 1 }}><Icon name="sun" size={16} />{t('imgBrightness')}<input type="range" min={60} max={150} value={light} onChange={(e) => setLight(Number(e.target.value))} style={{ flex: 1 }} /></label>
