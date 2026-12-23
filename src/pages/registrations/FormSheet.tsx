@@ -39,9 +39,10 @@ export function FormSheet({ r, photo, names }: { r: Registration; photo: string 
       <table className="rf-table"><thead><tr><th>پلەی خوێندن</th><th>بەش</th><th>ساڵی دەرچوون</th><th>کۆلێژ / زانکۆ</th><th>وڵات</th></tr></thead>
         <tbody>{[0, 1, 2, 3].map((i) => { const x = r.degrees[i]; return <tr key={i}><td>{i + 1}- {x ? ku('education-levels', x.education_level_id) : ''}</td><td>{x?.department}</td><td>{x?.graduation_year}</td><td>{x?.university}</td><td>{x?.country}</td></tr>; })}</tbody></table>
       <div className="rf-more">
-        <div><i>10-</i> ژمارە و بەرواری دەرچوونی پێناسەی نەقابەی ئەندازیارانی عێراق : {nums('iraq')}</div>
-        <div><i>11-</i> بەڵگەنامەی دەرچوون : {nums('cert')}</div>
-        <div><i>12-</i> بەروار و ژمارەی پسوولە : {nums('receipt')}</div>
+        <div><i>10-</i> ناو بە ئینگلیزی : <b><bdi dir="ltr">{r.name_en}</bdi></b></div>
+        <div><i>11-</i> ژمارە و بەرواری دەرچوونی پێناسەی نەقابەی ئەندازیارانی عێراق : {nums('iraq')}</div>
+        <div><i>12-</i> بەڵگەنامەی دەرچوون : {nums('cert')}</div>
+        <div><i>13-</i> بەروار و ژمارەی پسوولە : {nums('receipt')}</div>
       </div>
       <p className="rf-pledge">پەیمان ئەدەم کە ئەو زانیاریانەی سەرەوە ڕاست و دروستن، وە بەڵێن ئەدەم کە بەپێی پەیڕەو و پرۆگرامی یەکێتی ئەندازیارانی کوردستان ڕەفتار بکەم.</p>
       <div className="rf-line sign"><span>ناو : <b>{r.full_name}</b></span><span>ئیمزا :</span><span>بەروار : <bdi dir="ltr">{d(r.created_at)}</bdi></span></div>

@@ -1790,18 +1790,18 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .rg-fee .hint { white-space: nowrap; }
 .rg-paper { flex: 1; overflow: auto; background: #dfe4ea; padding: 18px; display: flex; justify-content: center; align-items: flex-start; }
 .rg-paper .rf { box-shadow: 0 2px 10px rgba(16,24,40,.2); }
-.rf { width: 794px; height: 1123px; box-sizing: border-box; background: #fff; color: #111; padding: 56px 70px 40px; font-size: 15.5px; line-height: 1.6; position: relative; }
+.rf { width: 794px; height: 1123px; box-sizing: border-box; background: #fff; color: #111; padding: 40px 70px 40px; font-size: 15.5px; line-height: 1.6; position: relative; }
 .rf b { font-weight: 700; } .rf i { font-style: normal; }
 .rf-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; min-height: 150px; }
 .rf-org { font-weight: 600; line-height: 2; } .rf-title { font-size: 19px; font-weight: 700; padding-top: 56px; }
 .rf-photo { justify-self: end; width: 108px; height: 144px; border: 3px double #222; } .rf-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.rf-line { display: flex; justify-content: space-between; margin: 20px 0 18px; font-weight: 500; }
+.rf-line { display: flex; justify-content: space-between; margin: 14px 0; font-weight: 500; }
 .rf-blank { display: inline-block; width: 110px; border-bottom: 1px dotted #444; text-decoration: none; }
 .rf-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; } .rf-f { display: flex; gap: 6px; padding: 3px 0; } .rf-f i { width: 22px; } .rf-f span { white-space: nowrap; }
-.rf-table { width: 100%; border-collapse: collapse; margin: 18px 0; } .rf-table th, .rf-table td { border: 1px solid #222; padding: 4px 8px; text-align: start; height: 26px; font-weight: 400; } .rf-table th { font-weight: 600; }
+.rf-table { width: 100%; border-collapse: collapse; margin: 14px 0; } .rf-table th, .rf-table td { border: 1px solid #222; padding: 4px 8px; text-align: start; height: 26px; font-weight: 400; } .rf-table th { font-weight: 600; }
 .rf-more { display: flex; flex-direction: column; gap: 6px; } .rf-pledge { margin: 14px 0 6px; line-height: 2; } .rf-line.sign { margin: 14px 0 20px; }
 .rf-notes { width: 56%; display: flex; flex-direction: column; } .rf-notes u { border-bottom: 1px solid #999; height: 25px; text-decoration: none; }
-.rf-sign { display: flex; justify-content: space-between; margin-top: 34px; text-align: center; } .rf-sign div { display: flex; flex-direction: column; gap: 4px; min-width: 230px; }
+.rf-sign { font-family: 'KEU HK Samik', Vazirmatn, sans-serif; font-size: 17px; display: flex; justify-content: space-between; margin-top: 34px; text-align: center; } .rf-sign div { display: flex; flex-direction: column; gap: 4px; min-width: 230px; }
 .rf-foot { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; font-size: 12px; } .rf-qr { width: 58px; height: 58px; display: block; } .rf-qr svg { width: 100%; height: 100%; display: block; }
 
 .rg-card { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
