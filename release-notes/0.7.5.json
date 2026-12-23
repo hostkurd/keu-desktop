@@ -1,0 +1,16 @@
+{
+  "ku": [
+    "بەشی نوێ «پێش-تۆمارکردن»: کارمەند زانیاری و وێنەی ئەندازیاری نوێ تۆمار دەکات و فۆرمی داوای ئەندامێتی چاپ دەکات؛ دوای پەسەندکردن لەسەر کاغەز، ژمارەی ئەندامێتی دەنووسرێت و دەبێتە ئەندازیار",
+    "پێش-تۆمارکردن: چەند بڕوانامە و چەند بەڵگەنامەیەک بۆ هەر کەسێک، و وێنەی فۆرمی واژۆکراو لە پەنجەرەکەدا دەبینرێت",
+    "ڕێکخستنەکان: بەشی نوێ «ڕێکخستنی گشتی» بۆ سەرۆک و سکرتێر و لقەکان؛ ناوەکانیان لەسەر فۆرمی پێش-تۆمارکردن چاپ دەکرێن. سەرپەڕەی نووسراو ئێستا لە پەڕەی ستایلەکانە",
+    "پاشبنەمای سپی بۆ وێنەی ئەندازیار: لە پەنجەرەی ڕێکخستنی وێنە نیشانەی بکە. یەکەم جار لە هەر کۆمپیوتەرێک نزیکەی 30 MB دادەبەزێت؛ وێنەکە بۆ هیچ شوێنێک نانێردرێت بۆ ئەم کارە",
+    "داخستنی پەنجەرەی کامێرا چیتر بەرنامەیەکی تر ناهێنێتە پێشەوە"
+  ],
+  "en": [
+    "New Pre-registration section: the desk enters a new engineer's details and photo and prints the membership form; after approval on paper, the KEU number is entered and the person becomes an engineer",
+    "Pre-registration: several degrees and several documents for each person, and the scan of the signed form shows in the window",
+    "Settings: a new General settings group for the head, the secretary and the branches; their names print on the pre-registration form. The letterhead is now on the Styles page",
+    "White background for engineer photos: tick it in the Adjust the photo window. The first time on each computer it downloads about 30 MB; the photo is not sent anywhere for this",
+    "Closing the camera window no longer brings another program to the front"
+  ]
+}
