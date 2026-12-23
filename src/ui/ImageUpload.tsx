@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { inTauri } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { useSettings } from '../lib/settings';
 import { Button, Checkbox, SelectField } from './controls';
-import { getTools, TOOL_MB, useTools } from './photoTools';
+import { getTools, TOOL_MB, toolsFailed, useTools } from './photoTools';
 import { whiteBackground } from './whiteBackground';
 import { Icon } from './Icon';
 import { Dialog, useToast } from './popups';
@@ -112,7 +113,7 @@ export function ImageCropDialog({ src: original, aspect, maxSide = 900, onDone, 
     let gone = false;
     whiteBackground(original)
       .then((b) => { if (!gone) setCut(URL.createObjectURL(b)); })
-      .catch((e) => { if (!gone) { setWhite(false); toast(t(e instanceof Error && e.message === 'no-person' ? 'imgWhiteFailed' : 'imgWhiteError'), 'bad'); } });
+      .catch((e) => { if (!gone) { setWhite(false); toast(t(e instanceof Error && e.message === 'no-person' ? 'imgWhiteFailed' : 'imgWhiteError'), 'bad'); } toolsFailed(e); });
     return () => { gone = true; };
   }, [white, cut, ready, original, t, toast]);
   useEffect(() => () => { if (cut) URL.revokeObjectURL(cut); }, [cut]);
@@ -185,7 +186,7 @@ export function ImageCropDialog({ src: original, aspect, maxSide = 900, onDone, 
           <div className="imgcrop-frame" style={{ width: frameW, height: frameH }}><i className="imgcrop-face" /></div>
           {working && <span className="imgfield-busy"><span className="spinner" style={{ width: 26, height: 26 }} /></span>}
         </div>
-        <div className="row" style={{ gap: 12, alignItems: 'center' }}><Checkbox label={t('imgWhite')} checked={white} onValue={setWhite} /><span className="muted small">{working ? t('imgWhiteWorking') : t('imgWhiteHint')}</span></div>
+        {inTauri && <div className="row" style={{ gap: 12, alignItems: 'center' }}><Checkbox label={t('imgWhite')} checked={white} onValue={setWhite} /><span className="muted small">{working ? t('imgWhiteWorking') : t('imgWhiteHint')}</span></div>}
         {white && tools.state === 'loading' && (
           <div className="im-progress">
             <div className="row small"><b className="grow">{t('toolGetting')}</b><span className="ltr">{Math.min(tools.done, TOOL_MB).toFixed(1)} / {TOOL_MB} MB</span></div>

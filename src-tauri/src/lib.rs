@@ -2,6 +2,7 @@
 /// comes from the KEU API over HTTPS; requests go through tauri-plugin-http so
 /// the server needs no CORS settings. The app holds no database or S3 keys.
 mod device;
+mod photo_cut;
 mod photo_tool;
 mod update;
 mod watchdog;
@@ -695,6 +696,10 @@ fn setup_server() -> Option<String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Started only to find the person in a photo (src/photo_cut.rs): no window.
+    if photo_cut::run_if_asked() {
+        return;
+    }
     // Another KEU still running: bring it forward, or end it if it is frozen (src/watchdog.rs).
     if !watchdog::before_start() {
         return;
@@ -710,7 +715,7 @@ pub fn run() {
             save_binary, show_in_folder, open_file, open_url, save_url, save_urls, list_scanners, scan_pages, dialog_window_do, app_ready,
             device::device_info, device::device_token, device::set_device_token,
             update::update_supported, update::update_download, update::update_install, setup_language, setup_server, watchdog::alive,
-            photo_tool::photo_tool_ready, photo_tool::photo_tool_download, photo_tool::photo_tool_file, photo_tool::photo_tool_remove])
+            photo_tool::photo_tool_ready, photo_tool::photo_tool_download, photo_tool::photo_tool_cut, photo_tool::photo_tool_remove])
         .setup(|app| {
             // The main window is built here (not from the config alone) so that it can open pop-out windows.
             let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("no main window in the config")?;
