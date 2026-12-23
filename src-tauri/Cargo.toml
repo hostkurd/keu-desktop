@@ -22,6 +22,8 @@ tauri-plugin-dialog = "2.9"
 tauri-plugin-opener = "2.7"
 tauri-plugin-updater = "2.10"
 base64 = "0.22"
+# Checksums of the downloaded White background files (src/photo_tool.rs)
+sha2 = "0.11"
 
 [target.'cfg(windows)'.dependencies]
 # Owner and right-to-left title bar of dialog windows; the license reads

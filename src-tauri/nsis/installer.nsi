@@ -632,6 +632,13 @@ Section Uninstall
   {{#each resources_ancestors}}
   RMDir /REBOOTOK "$INSTDIR\\{{this}}"
   {{/each}}
+  ; KEU: the White background files the app downloaded (src/photo_tool.rs).
+  ; An update keeps them. Only KEU's own folder: the person may have installed
+  ; next to a tools folder of another program.
+  ${If} $UpdateMode <> 1
+    RMDir /r "$INSTDIR\tools\white-background"
+    RMDir "$INSTDIR\tools"
+  ${EndIf}
   RMDir "$INSTDIR"
 
   ; Remove shortcuts if not updating
