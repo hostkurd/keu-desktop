@@ -12,6 +12,7 @@ import { NavItem } from '../../ui/layout';
 import { Dialog, Menu, SectionTitle, useMenu, useToast } from '../../ui/popups';
 import { useMoney } from './common';
 import { formatAmount } from './amount';
+import { useTaxText } from '../projects/taxText';
 
 /**
  * Payment types: what engineers, bureaus and supervision projects pay. A type
@@ -29,6 +30,7 @@ const SIDES: { side: Side; icon: IconName }[] = [
 
 export function PaymentTypesDialog({ first = 'engineer', onClose }: { first?: Side; onClose: () => void }) {
   const { t, name, number } = useI18n();
+  const w = useTaxText();
   const { can } = useAuth();
   const money = useMoney();
   const menu = useMenu();
@@ -72,7 +74,7 @@ export function PaymentTypesDialog({ first = 'engineer', onClose }: { first?: Si
         {e.system_key && <Chip tone="info">{t('paySystemType')}</Chip>}
       </span>
     ) },
-    { key: 'amount', label: t('payDefaultAmount'), width: '30%', render: (e) => (e.system_key ? <span className="muted">{t('feeByRank')}</span> : e.default_amount ? <b className="ltr">{money(e.default_amount, e.default_currency ?? undefined)}</b> : <span className="muted">{t('payNoDefault')}</span>) },
+    { key: 'amount', label: t('payDefaultAmount'), width: '30%', render: (e) => (e.system_key ? <span className="muted">{e.system_key.startsWith('tax_') ? (e.system_key === 'tax_supervision' ? '—' : w('byArea')) : t('feeByRank')}</span> : e.default_amount ? <b className="ltr">{money(e.default_amount, e.default_currency ?? undefined)}</b> : <span className="muted">{t('payNoDefault')}</span>) },
     { key: 'state', label: t('status'), width: '24%', render: (e) => (e.is_active ? <Chip tone="ok">{t('active')}</Chip> : <Chip tone="mute">{t('inactiveEntry')}</Chip>) },
   ];
 

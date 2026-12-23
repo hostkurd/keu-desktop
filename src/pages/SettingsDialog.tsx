@@ -15,6 +15,7 @@ import { Dialog, SectionTitle, SideLayout, useToast } from '../ui/popups';
 import { BranchesPage, HeadOfficePage, PaperPage } from './letters/Offices';
 import { NumberingPage, RecipientsPage } from './letters/LetterSetup';
 import { StylesPage } from './letters/Styles';
+import { TaxRatesPage } from './projects/TaxRatesPage';
 import { useLetterText, type LtKey } from './letters/text';
 import { errorOf } from './letters/letters';
 import { SaveButtons, useSaverHost } from './settingsSave';
@@ -22,12 +23,14 @@ import { SaveButtons, useSaverHost } from './settingsSave';
 type OfficePage = 'keu-head' | 'keu-branches';
 type LetterPage = 'lt-styles' | 'lt-paper' | 'lt-recipients' | 'lt-numbering';
 /** 'letters' opens the first Letters page. */
-export type Section = 'general' | 'files' | 'reports' | 'letters' | OfficePage | LetterPage | 'connection' | 'account';
+export type Section = 'general' | 'files' | 'reports' | 'letters' | OfficePage | LetterPage | 'tax-rates' | 'connection' | 'account';
 /** `permission`: the section shows only to users who have it ("*" = Super Admin only). */
 const SECTIONS: { key: Exclude<Section, 'letters' | OfficePage | LetterPage>; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
   { key: 'general', label: 'general', icon: 'gear', hint: 'settingsGeneralHint' },
   { key: 'files', label: 'dmFilesSettings', icon: 'scanner', hint: 'dmFilesSettingsHint' },
   { key: 'reports', label: 'reportSettings', icon: 'print', hint: 'reportSettingsHint', permission: 'reports.settings' },
+  // Bureau tax prices: shown under General settings (Khalat, 2026-12-24).
+  { key: 'tax-rates', label: 'taxRates', icon: 'money', hint: 'taxRatesHint', permission: 'taxes.rates' },
   // The server address: Super Admin only (Khalat, 2026-12-14).
   { key: 'connection', label: 'connection', icon: 'link', hint: 'settingsConnectionHint', permission: '*' },
   { key: 'account', label: 'myAccount', icon: 'user', hint: 'settingsAccountHint' },
@@ -98,7 +101,7 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
   const items = (list: Page<OfficePage | LetterPage>[]): Item[] => list.map((s) => ({ key: s.key, label: l(s.label), icon: s.icon }));
   const groups: { key: string; label: string; icon: IconName; items: Item[]; always?: boolean }[] = [
     { key: 'pc', label: t('setGrThisPc'), icon: 'monitor', items: pick(['general', 'files']) },
-    { key: 'keu', label: t('setGrGeneral'), icon: 'building', items: items(offices) },
+    { key: 'keu', label: t('setGrGeneral'), icon: 'building', items: [...items(offices), ...pick(['tax-rates'])] },
     { key: 'letters', label: l('ltLetters'), icon: 'letter', items: items(letters), always: true },
     { key: 'system', label: t('setGrOffice'), icon: 'gear', items: pick(['reports', 'connection']) },
     { key: 'account', label: t('myAccount'), icon: 'user', items: pick(['account']) },
@@ -139,6 +142,7 @@ function SettingsDialog({ initial, onClose }: { initial: Section; onClose: () =>
           {section === 'reports' && cur?.key === 'reports' && <ReportsSettings />}
           {section === 'connection' && cur?.key === 'connection' && <Connection />}
           {section === 'account' && <Account />}
+          {section === 'tax-rates' && cur?.key === 'tax-rates' && <TaxRatesPage />}
           {section === 'keu-head' && <HeadOfficePage />}
           {section === 'keu-branches' && <BranchesPage />}
           {section === 'lt-styles' && <StylesPage />}

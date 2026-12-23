@@ -8,7 +8,7 @@ import { useSettings } from '../../lib/settings';
 import { LoadFailed, useConnectionFailBox } from '../../ui/connection';
 import { fieldError } from '../../lib/errors';
 import type { BureauRef, EngineerRef, Payment, Project, ProjectStaff } from '../../lib/types';
-import { Button, Chip, DateField, Empty, SelectField, TextArea, TextField } from '../../ui/controls';
+import { Button, Chip, DateField, Empty, Field, Segmented, SelectField, TextArea, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
@@ -17,26 +17,32 @@ import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, Menu, SectionTitle, SideLayout, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { Bar, Framed, PaymentsList, Stat } from '../bureaus/BureauParts';
 import { DocumentsSection } from '../documents/FileManager';
+import { TAX_KINDS, type TaxKind } from '../../lib/areaTax';
+import { usePayments } from '../payments/PaymentDialog';
+import { AreaTaxSection, SameProject, TaxKindChip } from './Taxes';
+import { SHORT, useTaxText } from './taxText';
 
 /* ---- Opening the dialog from anywhere ----------------------------------- */
 
 export type ProjectSection = 'general' | 'tax' | 'staff' | 'payments' | 'documents';
-type Target = { id: number | 'new'; section?: ProjectSection; bureau?: BureauRef; n: number };
-type Opener = (id: number | 'new', section?: ProjectSection, bureau?: BureauRef) => void;
+/** What a new record starts with: its tax type, the area (from the calculator), or the same project's record at another bureau. */
+export type NewProject = { bureau?: BureauRef; kind?: TaxKind; area?: string; sameAs?: Project };
+type Target = { id: number | 'new'; section?: ProjectSection; start?: NewProject; n: number };
+type Opener = (id: number | 'new', section?: ProjectSection, start?: NewProject) => void;
 const ProjectDialogContext = createContext<Opener>(() => {});
 
-/** Lets any screen open a project: `useProjectDialog()(id, 'staff')`, or `('new', undefined, bureau)` for a new project of that bureau. */
+/** Lets any screen open a project: `useProjectDialog()(id, 'staff')`, or `('new', undefined, { bureau })` for a new project of that bureau. */
 export function useProjectDialog() {
   return useContext(ProjectDialogContext);
 }
 
 export function ProjectDialogProvider({ children }: { children: ReactNode }) {
   const [target, setTarget] = useState<Target | null>(null);
-  const open = useCallback<Opener>((id, section, bureau) => setTarget((t) => ({ id, section, bureau, n: (t?.n ?? 0) + 1 })), []);
+  const open = useCallback<Opener>((id, section, start) => setTarget((t) => ({ id, section, start, n: (t?.n ?? 0) + 1 })), []);
   return (
     <ProjectDialogContext.Provider value={open}>
       {children}
-      {target && <ProjectDialog key={target.n} id={target.id} first={target.section} bureau={target.bureau} onOpen={open} onClose={() => setTarget(null)} />}
+      {target && <ProjectDialog key={target.n} id={target.id} first={target.section} start={target.start} onOpen={open} onClose={() => setTarget(null)} />}
     </ProjectDialogContext.Provider>
   );
 }
@@ -44,6 +50,7 @@ export function ProjectDialogProvider({ children }: { children: ReactNode }) {
 /* ---- Form values -------------------------------------------------------- */
 
 type Values = {
+  tax_kind: TaxKind; tax_manual: boolean; tax_reason: string;
   bureau_id: number | null; bureau: BureauRef | null;
   name: string; type_id: string; status_id: string; owner_name: string; location: string; size_m2: string;
   start_date: string; end_date: string;
@@ -51,6 +58,7 @@ type Values = {
   note: string;
 };
 const EMPTY: Values = {
+  tax_kind: 'supervision', tax_manual: false, tax_reason: '',
   bureau_id: null, bureau: null, name: '', type_id: '', status_id: '1', owner_name: '', location: '', size_m2: '',
   start_date: '', end_date: '', project_cost: '', supervision_fee: '', fee_rate: '', tax: '', currency: 'IQD', installments: '1', note: '',
 };
@@ -58,6 +66,7 @@ const num = (v: string | null | undefined) => (v === null || v === undefined ? '
 
 function toValues(p: Project): Values {
   return {
+    tax_kind: p.tax_kind, tax_manual: p.tax_reason !== null, tax_reason: p.tax_reason ?? '',
     bureau_id: p.bureau_id, bureau: p.bureau, name: p.name, type_id: p.type_id ? String(p.type_id) : '', status_id: p.status_id ? String(p.status_id) : '',
     owner_name: p.owner_name, location: p.location ?? '', size_m2: num(p.size_m2), start_date: p.start_date ?? '', end_date: p.end_date ?? '',
     project_cost: num(p.project_cost), supervision_fee: num(p.supervision_fee), fee_rate: num(p.fee_rate), tax: num(p.tax),
@@ -67,17 +76,19 @@ function toValues(p: Project): Values {
 
 function toPayload(v: Values) {
   const n = (s: string) => (s === '' ? null : Number(s));
+  const byArea = v.tax_kind !== 'supervision';
   return {
+    tax_kind: v.tax_kind, ...(byArea ? { tax_manual: v.tax_manual, tax_reason: v.tax_manual ? v.tax_reason : null } : {}),
     bureau_id: v.bureau_id, name: v.name, type_id: n(v.type_id), status_id: n(v.status_id), owner_name: v.owner_name,
     location: v.location || null, size_m2: n(v.size_m2), start_date: v.start_date || null, end_date: v.end_date || null,
-    project_cost: n(v.project_cost), supervision_fee: n(v.supervision_fee), fee_rate: n(v.fee_rate), tax: n(v.tax),
-    currency: v.currency, installments: n(v.installments), note: v.note || null,
+    project_cost: n(v.project_cost), supervision_fee: n(v.supervision_fee), fee_rate: n(v.fee_rate), tax: byArea && !v.tax_manual ? null : n(v.tax),
+    currency: byArea ? 'IQD' : v.currency, installments: n(v.installments), note: v.note || null,
   };
 }
 
 const FORM_SECTIONS: { key: ProjectSection; label: Key; icon: IconName; hint: Key; fields: string[] }[] = [
-  { key: 'general', label: 'general', icon: 'project', hint: 'projectGeneralHint', fields: ['bureau_id', 'name', 'type_id', 'status_id', 'owner_name', 'location', 'size_m2', 'start_date', 'end_date', 'note'] },
-  { key: 'tax', label: 'supervisionTax', icon: 'money', hint: 'projectTaxHint', fields: ['project_cost', 'supervision_fee', 'fee_rate', 'tax', 'currency', 'installments'] },
+  { key: 'general', label: 'general', icon: 'project', hint: 'projectGeneralHint', fields: ['tax_kind', 'same_as', 'bureau_id', 'name', 'type_id', 'status_id', 'owner_name', 'location', 'size_m2', 'start_date', 'end_date', 'note'] },
+  { key: 'tax', label: 'supervisionTax', icon: 'money', hint: 'projectTaxHint', fields: ['project_cost', 'supervision_fee', 'fee_rate', 'tax', 'tax_reason', 'currency', 'installments'] },
 ];
 const RECORD_SECTIONS: { key: ProjectSection; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
   { key: 'staff', label: 'projectStaff', icon: 'users', hint: 'projectStaffHint' },
@@ -87,7 +98,7 @@ const RECORD_SECTIONS: { key: ProjectSection; label: Key; icon: IconName; hint: 
 const sectionOf = (field: string): ProjectSection => FORM_SECTIONS.find((s) => s.fields.includes(field.split('.')[0]))?.key ?? 'general';
 const digits = (v: string) => v.replace(/[^\d.]/g, '');
 
-function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: number | 'new'; first?: ProjectSection; bureau?: BureauRef; onOpen: Opener; onClose: () => void }) {
+function ProjectDialog({ id, first, start: startWith = {}, onOpen, onClose }: { id: number | 'new'; first?: ProjectSection; start?: NewProject; onOpen: Opener; onClose: () => void }) {
   const isNew = id === 'new';
   const projectId = isNew ? 0 : id;
   const { t, number } = useI18n();
@@ -101,7 +112,15 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
   const { confirmUnsaved } = useSettings();
   const [section, setSection] = useState<ProjectSection>(first ?? 'general');
   const [confirm, setConfirm] = useState<'close' | 'delete' | null>(null);
-  const start = forBureau ? { ...EMPTY, bureau_id: forBureau.id, bureau: forBureau } : EMPTY;
+  const w = useTaxText();
+  const payments = usePayments();
+  const { sameAs } = startWith;
+  const [start] = useState<Values>(() => ({
+    ...EMPTY, tax_kind: startWith.kind ?? 'supervision',
+    ...(startWith.bureau ? { bureau_id: startWith.bureau.id, bureau: startWith.bureau } : {}),
+    ...(sameAs ? { name: sameAs.name, owner_name: sameAs.owner_name, location: sameAs.location ?? '', type_id: sameAs.type_id ? String(sameAs.type_id) : '', size_m2: num(sameAs.size_m2) } : {}),
+    ...(startWith.area ? { size_m2: startWith.area } : {}),
+  }));
   const [values, setValues] = useState<Values>(start);
   const [initial, setInitial] = useState<Values>(start);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -135,13 +154,14 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
     if (!editable || saving) return;
     setSaving(true);
     try {
-      const payload = toPayload(values);
+      const payload = { ...toPayload(values), ...(sameAs ? { same_as: sameAs.id } : {}) };
       const saved = isNew
         ? await api.post<Single<Project>>('/projects', payload)
         : await api.put<Single<Project>>(`/projects/${projectId}`, payload);
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
       await queryClient.invalidateQueries({ queryKey: ['bureau', saved.data.bureau_id, 'projects'] });
       queryClient.setQueryData(['project', saved.data.id], saved.data);
+      for (const other of saved.data.same_project) void queryClient.invalidateQueries({ queryKey: ['project', other.id] });
       toast(`${t('saved')}: ${saved.data.name}`);
       if (isNew) onOpen(saved.data.id, 'staff');
       else onClose();
@@ -174,6 +194,10 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
   const ro = !editable;
   const loading = !isNew && project.isLoading;
   const p = project.data;
+  const kind = values.tax_kind;
+  const byArea = kind !== 'supervision';
+  // The kind is known when the record arrives; until then the title waits.
+  const kindKnown = isNew || !!p;
   const formSection = FORM_SECTIONS.find((s) => s.key === section);
   const recordSection = RECORD_SECTIONS.find((s) => s.key === section);
   const isForm = formSection !== undefined;
@@ -184,6 +208,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
 
   const subtitle = (
     <span className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+      {kindKnown && <TaxKindChip kind={kind} />}
       <span>{values.bureau ? `${t('bureau')} ${values.bureau.keu_id} · ${values.bureau.name}` : t('noBureauYet')}</span>
       {(isNew || project.data) && values.status_id && <Chip tone={values.status_id === '1' ? 'ok' : 'mute'}>{lookups.label('project-statuses', Number(values.status_id))}</Chip>}
       {taxState}
@@ -206,12 +231,12 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
 
   return (
     <Dialog
-      title={values.name || (isNew ? t('newProject') : t('project'))}
+      title={values.name || (isNew ? `${w('newRecord')}: ${w(kind)}` : t('project'))}
       subtitle={subtitle}
       icon="project"
       iconTone="amber"
       width={1000}
-      height={660}
+      height={740}
       bare
       closeOnOverlay={false}
       onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); } }}
@@ -225,7 +250,7 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
           <>
             {FORM_SECTIONS.map((s) => {
               const n = errorsIn(s.key);
-              return <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} count={n > 0 ? <Chip tone="bad">{n}</Chip> : undefined} />;
+              return <NavItem key={s.key} icon={s.icon} label={s.key === 'tax' ? (kindKnown ? w(kind) : t('taxDue')) : t(s.label)} active={section === s.key} onClick={() => setSection(s.key)} count={n > 0 ? <Chip tone="bad">{n}</Chip> : undefined} />;
             })}
             {!isNew && (
               <>
@@ -256,9 +281,14 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
           </>
         ) : (
           <>
-            {formSection && <SectionTitle icon={formSection.icon} title={t(formSection.label)} hint={t(formSection.hint)} />}
+            {formSection && <SectionTitle icon={formSection.icon} title={formSection.key === 'tax' ? (kindKnown ? w(kind) : t('taxDue')) : t(formSection.label)} hint={formSection.key === 'tax' && (byArea || !kindKnown) ? undefined : t(formSection.hint)} />}
             {section === 'general' && (
               <div className="form-grid cols-2">
+                {isNew && !sameAs && (
+                  <Field label={w('kind')} required error={err('tax_kind')} className="span-2">
+                    {() => <Segmented value={kind} label={w('kind')} onValue={set('tax_kind')} options={TAX_KINDS.map((k) => ({ value: k, label: w(SHORT[k]) }))} />}
+                  </Field>
+                )}
                 <BureauSearch label={t('bureau')} required value={values.bureau_id} shown={values.bureau}
                   onValue={(bid, ref) => { setValues((v) => ({ ...v, bureau_id: bid, bureau: ref })); setErrors(({ bureau_id: _, ...rest }) => rest); }}
                   error={err('bureau_id')} disabled={ro || (p?.payments_count ?? 0) > 0} hint={(p?.payments_count ?? 0) > 0 ? t('bureauFixedByPayments') : undefined} fieldClass="span-2" />
@@ -267,14 +297,21 @@ function ProjectDialog({ id, first, bureau: forBureau, onOpen, onClose }: { id: 
                 <LookupPicker label={t('status')} type="project-statuses" value={values.status_id} onValue={set('status_id')} error={err('status_id')} disabled={ro} />
                 <TextField label={t('projectOwner')} required value={values.owner_name} onValue={set('owner_name')} error={err('owner_name')} readOnly={ro} />
                 <TextField label={t('location')} value={values.location} onValue={set('location')} error={err('location')} readOnly={ro} />
-                <TextField label={t('sizeM2')} value={values.size_m2} onValue={(v) => set('size_m2')(digits(v))} error={err('size_m2')} ltr readOnly={ro} />
+                <TextField label={t('sizeM2')} value={values.size_m2} onValue={(v) => set('size_m2')(digits(v))} error={err('size_m2')} ltr readOnly={ro} required={byArea && !values.tax_manual} hint={byArea ? w('areaHint') : undefined} />
                 <span />
                 <DateField label={t('startDate')} value={values.start_date} onValue={set('start_date')} error={err('start_date')} disabled={ro} />
                 <DateField label={t('endDate')} value={values.end_date} onValue={set('end_date')} error={err('end_date')} disabled={ro} />
                 <TextArea label={t('note')} value={values.note} onValue={set('note')} error={err('note')} readOnly={ro} fieldClass="span-2" />
+                {p && <SameProject project={p} onOpen={(other) => (dirty ? toast(t('unsavedTitle'), 'bad') : onOpen(other))}
+                  onAdd={editable ? (k) => (dirty ? toast(t('unsavedTitle'), 'bad') : onOpen('new', 'general', { kind: k, sameAs: p })) : undefined} />}
               </div>
             )}
-            {section === 'tax' && (
+            {section === 'tax' && byArea && (
+              <AreaTaxSection kind={kind} values={values} saved={p} errors={errors} readOnly={ro}
+                onValues={(change) => { setValues((v) => ({ ...v, ...change })); setErrors((e) => Object.fromEntries(Object.entries(e).filter(([key]) => !(key in change)))); }}
+                onPay={p && !dirty && can('payments.bureaus.create') ? () => payments.newPayment({ bureau: p.bureau, projectId: p.id, systemKey: `tax_${p.tax_kind}` }) : undefined} />
+            )}
+            {section === 'tax' && !byArea && (
               <div className="col" style={{ gap: 16 }}>
                 {p && (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>

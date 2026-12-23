@@ -1,4 +1,5 @@
 /** Shapes returned by the KEU API (hostkurd/keu-api, /api/v1). */
+import type { AreaRates, TaxKind } from './areaTax';
 
 export type Named = { id: number; name_ku: string; name_en: string | null };
 
@@ -281,16 +282,20 @@ export type Subscription = {
   status: SubscriptionStatus;
 };
 
+/** One tax of one bureau: a project worked on by several bureaus has a record at each. */
 export type ProjectRow = {
   id: number;
   bureau_id: number;
+  tax_kind: TaxKind;
   name: string;
   type_id: number | null;
   status_id: number | null;
   owner_name: string;
   location: string | null;
+  size_m2: string | null;
   start_date: string | null;
   end_date: string | null;
+  created_at: string;
   tax: string | null;
   currency: 'IQD' | 'USD';
   paid: string;
@@ -302,14 +307,18 @@ export type ProjectRow = {
 export type ProjectStaff = { id: number; engineer_id: number; role_id: number; note: string | null; engineer: EngineerRef | null };
 
 export type Project = Omit<ProjectRow, 'staff_count' | 'bureau'> & {
-  size_m2: string | null;
+  /** Design and Design checking: the total price, and the prices the tax was calculated with (null when typed by hand). */
+  tax_base: string | null;
+  tax_rates: AreaRates | null;
+  tax_reason: string | null;
+  /** The records of the same project at other bureaus. */
+  same_project: { id: number; tax_kind: TaxKind; bureau: BureauRef }[];
   project_cost: string | null;
   supervision_fee: string | null;
   fee_rate: string | null;
   installments: number | null;
   note: string | null;
   payments_count: number;
-  created_at: string;
   updated_at: string | null;
   staff: ProjectStaff[];
   bureau: BureauRef;
