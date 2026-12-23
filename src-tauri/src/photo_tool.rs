@@ -1,11 +1,13 @@
 //! The files behind "White background" in the photo window: a model that finds
-//! the person and the engine that runs it. They are not part of KEU or its
-//! setup (30 MB): the first time someone ticks White background they are
-//! downloaded from the CDN and kept next to the .exe, in
-//! `tools\white-background\1\`. Updates leave that folder alone and the
+//! the person (BiRefNet Lite, MIT) and the engine that runs it (ONNX Runtime,
+//! MIT, with the Microsoft runtime files it needs). They are not part of KEU
+//! or its setup (120 MB): the first time someone ticks White background they
+//! are downloaded from the CDN and kept next to the .exe, in
+//! `tools\white-background\2\`. Updates leave that folder alone and the
 //! uninstaller removes it (nsis/installer.nsi). A better version of the files
-//! goes to folder 2, with its own checksums here.
+//! goes to folder 3, with its own checksums here. photo_cut.rs uses them.
 
+use crate::photo_cut;
 use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -18,11 +20,17 @@ struct ToolFile {
     sha256: &'static str,
 }
 
-const BASE_URL: &str = "https://cdn.keu92.org/tools/white-background/1";
-const FILES: [ToolFile; 2] = [
-    ToolFile { name: "person.tflite", size: 16_371_837, sha256: "c6748b1253a99067ef71f7e26ca71096cd449baefa8f101900ea23016507e0e0" },
-    ToolFile { name: "vision_wasm_internal.wasm", size: 13_793_926, sha256: "19a52123f13011bc106556d5c40f5deda922e01220ebb9acca9b2c7292bd0122" },
+const BASE_URL: &str = "https://cdn.keu92.org/tools/white-background/2";
+const FILES: [ToolFile; 6] = [
+    ToolFile { name: photo_cut::MODEL, size: 98_484_532, sha256: "eff9216bb2f9d3f023d9c2b7196845a7485739ab1f231593633e4d2344ffc516" },
+    ToolFile { name: photo_cut::ENGINE, size: 20_602_168, sha256: "348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042" },
+    ToolFile { name: "msvcp140.dll", size: 643_512, sha256: "7c26614e1d733892c2deac7e245ce115504b1d80592dd0a01b08e3e5a55f89ca" },
+    ToolFile { name: "msvcp140_1.dll", size: 35_768, sha256: "206c931bf90fdad8816de3b5e2ef80b2bcaa9406c89ecc05fe6fddffe251e982" },
+    ToolFile { name: "vcruntime140.dll", size: 178_616, sha256: "d1f4225df2cd877dbf130d5668a021dce3f94118455ff5ec952061c30afc9ce7" },
+    ToolFile { name: "vcruntime140_1.dll", size: 50_112, sha256: "a7146c08f89fe5b04541ab507cdb59ff7b44534d4ba3c668a426c6450a03434e" },
 ];
+/// Folders of earlier versions of the files.
+const OLD: [&str; 1] = ["1"];
 
 /// `tools\white-background` next to the .exe.
 fn tool_dir() -> Result<PathBuf, String> {
@@ -32,7 +40,7 @@ fn tool_dir() -> Result<PathBuf, String> {
 }
 
 fn files_dir() -> Result<PathBuf, String> {
-    Ok(tool_dir()?.join("1"))
+    Ok(tool_dir()?.join("2"))
 }
 
 fn hex(hash: &[u8]) -> String {
@@ -102,7 +110,7 @@ async fn fetch(base: &str, dir: &Path, files: &[ToolFile], mut progress: impl Fn
     Ok(())
 }
 
-/// Whether both files are on this computer, complete and unchanged.
+/// Whether all files are on this computer, complete and unchanged.
 #[tauri::command]
 pub async fn photo_tool_ready() -> Result<bool, String> {
     let dir = files_dir()?;
@@ -122,16 +130,26 @@ pub async fn photo_tool_download(app: AppHandle) -> Result<(), String> {
             let _ = app.emit("photo-tool-progress", done);
         }
     })
-    .await
+    .await?;
+    for old in OLD {
+        let _ = std::fs::remove_dir_all(tool_dir()?.join(old));
+    }
+    Ok(())
 }
 
-/// One of the two files, as raw bytes (an ArrayBuffer in the app).
+/// Finds the person: takes the photo as 512 x 512 RGB bytes and answers with
+/// one byte for each pixel (255 = the person). "files:" starts the error when
+/// the files are gone or damaged.
 #[tauri::command]
-pub async fn photo_tool_file(name: String) -> Result<tauri::ipc::Response, String> {
-    let dir = files_dir()?;
+pub async fn photo_tool_cut(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let tauri::ipc::InvokeBody::Raw(rgb) = request.body() else { return Err("no photo".into()) };
+    let (dir, rgb) = (files_dir()?, rgb.clone());
     tauri::async_runtime::spawn_blocking(move || {
-        let file = FILES.iter().find(|f| f.name == name).ok_or("not a photo tool file")?;
-        read_checked(&dir, file).map(tauri::ipc::Response::new)
+        // Checked every time: these files run as a program.
+        for file in &FILES {
+            read_checked(&dir, file).map_err(|e| format!("files: {e}"))?;
+        }
+        photo_cut::cut(&dir, &rgb).map(tauri::ipc::Response::new)
     })
     .await
     .map_err(|e| e.to_string())?

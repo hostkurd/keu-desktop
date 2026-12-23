@@ -246,7 +246,7 @@ function FilesSettings() {
           <SelectField aria-label={t('dmPhotoSize')} value={String(s.photoMaxSide)} onValue={(v) => s.update({ photoMaxSide: Number(v) })} options={PHOTO_SIDES.map((n) => ({ value: String(n), label: n ? `${n} px` : t('dmOriginalSize') }))} />
         </div>
       </Row>
-      <Row title={t('toolRow')} hint={t('toolRowHint')}>
+      {inTauri && <Row title={t('toolRow')} hint={t('toolRowHint')}>
         <div className="row" style={{ gap: 8 }}>
           {tools.state === 'ready'
             ? <><span className="chip ok">{t('toolReady')} · <span className="ltr">{TOOL_MB} MB</span></span><Button size="sm" icon="trash" onClick={() => removeTools().catch((e) => toast(String(e), 'bad'))}>{t('toolRemove')}</Button></>
@@ -255,7 +255,7 @@ function FilesSettings() {
                 <Button size="sm" icon="download" busy={tools.state === 'loading'} disabled={tools.state === 'unknown'} onClick={() => void getTools()}>{t('toolDownload')}</Button>
               </>}
         </div>
-      </Row>
+      </Row>}
       <Row title={t('dmCamera')} hint={t('dmCameraHint')}>
         <div style={{ width: 260 }}>
           <SelectField aria-label={t('dmCamera')} value={s.cameraId} onValue={(v) => s.update({ cameraId: v })}

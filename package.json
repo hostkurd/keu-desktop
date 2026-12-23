@@ -1,7 +1,7 @@
 {
   "name": "keu-desktop",
   "private": true,
-  "version": "0.7.5",
+  "version": "0.7.6",
   "description": "KEU staff app (Tauri): engineers, bureaus, payments and documents of the Kurdistan Engineers Union",
   "type": "module",
   "scripts": {
@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@fontsource/vazirmatn": "^5.3.1",
-    "@mediapipe/tasks-vision": "1.5.0",
     "@tanstack/react-query": "^5.108.7",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-http": "^2.10.0",

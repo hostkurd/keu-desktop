@@ -1,6 +1,6 @@
 [package]
 name = "keu-desktop"
-version = "0.7.5"
+version = "0.7.6"
 description = "KEU staff app"
 authors = ["HostKurd"]
 edition = "2021"
@@ -24,12 +24,16 @@ tauri-plugin-updater = "2.10"
 base64 = "0.22"
 # Checksums of the downloaded White background files (src/photo_tool.rs)
 sha2 = "0.11"
+# Runs the White background model from the downloaded onnxruntime.dll (src/photo_cut.rs);
+# nothing of the engine is linked into KEU.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-22"] }
 
 [target.'cfg(windows)'.dependencies]
 # Owner and right-to-left title bar of dialog windows; the license reads
 # MachineGuid from the registry and keeps its token with DPAPI (src/device.rs);
-# the watchdog finds and ends a frozen KEU (src/watchdog.rs).
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry", "Win32_Security_Cryptography", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_System_RemoteDesktop"] }
+# the watchdog finds and ends a frozen KEU (src/watchdog.rs);
+# photo_cut.rs loads the downloaded engine.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_System_Registry", "Win32_Security_Cryptography", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Threading", "Win32_System_RemoteDesktop", "Win32_System_LibraryLoader"] }
 
 [profile.release]
 codegen-units = 1
