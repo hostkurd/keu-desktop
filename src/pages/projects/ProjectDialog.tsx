@@ -7,18 +7,18 @@ import { useLookups } from '../../lib/lookups';
 import { useSettings } from '../../lib/settings';
 import { LoadFailed, useConnectionFailBox } from '../../ui/connection';
 import { fieldError } from '../../lib/errors';
-import type { BureauRef, EngineerRef, Payment, Project, ProjectStaff } from '../../lib/types';
-import { Button, Chip, DateField, Empty, Field, Segmented, SelectField, TextArea, TextField } from '../../ui/controls';
-import { DataTable, type Column } from '../../ui/DataTable';
-import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
+import type { BureauRef, Payment, Project } from '../../lib/types';
+import { Button, Chip, DateField, Field, Segmented, SelectField, TextArea, TextField } from '../../ui/controls';
+import { BureauSearch } from '../../ui/SearchBoxes';
 import { Icon, type IconName } from '../../ui/Icon';
 import { NavItem } from '../../ui/layout';
 import { LookupPicker } from '../../ui/LookupPicker';
-import { Dialog, Menu, SectionTitle, SideLayout, useMenu, useToast, MessageBox } from '../../ui/popups';
-import { Bar, Framed, PaymentsList, Stat } from '../bureaus/BureauParts';
+import { Dialog, SectionTitle, SideLayout, useToast, MessageBox } from '../../ui/popups';
+import { PaymentsList, Stat } from '../bureaus/BureauParts';
 import { DocumentsSection } from '../documents/FileManager';
 import { TAX_KINDS, type TaxKind } from '../../lib/areaTax';
 import { usePayments } from '../payments/PaymentDialog';
+import { ProjectStaffList, useStaffText } from './Staff';
 import { AreaTaxSection, SameProject, TaxKindChip } from './Taxes';
 import { SHORT, useTaxText } from './taxText';
 
@@ -113,6 +113,7 @@ function ProjectDialog({ id, first, start: startWith = {}, onOpen, onClose }: { 
   const [section, setSection] = useState<ProjectSection>(first ?? 'general');
   const [confirm, setConfirm] = useState<'close' | 'delete' | null>(null);
   const w = useTaxText();
+  const st = useStaffText();
   const payments = usePayments();
   const { sameAs } = startWith;
   const [start] = useState<Values>(() => ({
@@ -161,9 +162,10 @@ function ProjectDialog({ id, first, start: startWith = {}, onOpen, onClose }: { 
       await queryClient.invalidateQueries({ queryKey: ['projects'] });
       await queryClient.invalidateQueries({ queryKey: ['bureau', saved.data.bureau_id, 'projects'] });
       queryClient.setQueryData(['project', saved.data.id], saved.data);
+      void queryClient.invalidateQueries({ queryKey: ['bureau', saved.data.bureau_id, 'supervision-staff'] });
       for (const other of saved.data.same_project) void queryClient.invalidateQueries({ queryKey: ['project', other.id] });
       toast(`${t('saved')}: ${saved.data.name}`);
-      if (isNew) onOpen(saved.data.id, 'staff');
+      if (isNew) onOpen(saved.data.id, saved.data.tax_kind === 'supervision' ? 'staff' : 'general');
       else onClose();
     } catch (e) {
       if (e instanceof ApiError && e.status === 422) {
@@ -196,6 +198,8 @@ function ProjectDialog({ id, first, start: startWith = {}, onOpen, onClose }: { 
   const p = project.data;
   const kind = values.tax_kind;
   const byArea = kind !== 'supervision';
+  const working = p?.staff.filter((s) => s.working) ?? [];
+  const finishes = working.length > 0 && values.status_id !== initial.status_id && !!lookups.list('project-statuses').find((s) => String(s.id) === values.status_id)?.is_finished;
   // The kind is known when the record arrives; until then the title waits.
   const kindKnown = isNew || !!p;
   const formSection = FORM_SECTIONS.find((s) => s.key === section);
@@ -255,9 +259,9 @@ function ProjectDialog({ id, first, start: startWith = {}, onOpen, onClose }: { 
             {!isNew && (
               <>
                 <div className="nav-sep" />
-                {RECORD_SECTIONS.filter((s) => !s.permission || can(s.permission)).map((s) => (
+                {RECORD_SECTIONS.filter((s) => (!s.permission || can(s.permission)) && (s.key !== 'staff' || !byArea || (p?.staff.length ?? 0) > 0)).map((s) => (
                   <NavItem key={s.key} icon={s.icon} label={t(s.label)} active={section === s.key} onClick={() => setSection(s.key)}
-                    count={s.key === 'staff' && p ? <span className="muted small">{p.staff.length}</span> : s.key === 'payments' && p ? <span className="muted small">{p.payments_count}</span> : undefined} />
+                    count={s.key === 'staff' && p ? <span className="muted small">{number(working.length)}</span> : s.key === 'payments' && p ? <span className="muted small">{p.payments_count}</span> : undefined} />
                 ))}
               </>
             )}
@@ -291,10 +295,11 @@ function ProjectDialog({ id, first, start: startWith = {}, onOpen, onClose }: { 
                 )}
                 <BureauSearch label={t('bureau')} required value={values.bureau_id} shown={values.bureau}
                   onValue={(bid, ref) => { setValues((v) => ({ ...v, bureau_id: bid, bureau: ref })); setErrors(({ bureau_id: _, ...rest }) => rest); }}
-                  error={err('bureau_id')} disabled={ro || (p?.payments_count ?? 0) > 0} hint={(p?.payments_count ?? 0) > 0 ? t('bureauFixedByPayments') : undefined} fieldClass="span-2" />
+                  error={err('bureau_id')} disabled={ro || (p?.payments_count ?? 0) > 0 || working.length > 0} hint={(p?.payments_count ?? 0) > 0 ? t('bureauFixedByPayments') : working.length > 0 ? st('bureauFixed') : undefined} fieldClass="span-2" />
                 <TextField label={t('projectName')} required value={values.name} onValue={set('name')} error={err('name')} readOnly={ro} fieldClass="span-2" />
                 <LookupPicker label={t('type')} type="project-types" value={values.type_id} onValue={set('type_id')} error={err('type_id')} disabled={ro} />
                 <LookupPicker label={t('status')} type="project-statuses" value={values.status_id} onValue={set('status_id')} error={err('status_id')} disabled={ro} />
+                {finishes && <div className="dup-box span-2" role="status"><span className="row"><Icon name="alert" size={15} /><span>{st('finishEnds')} <b>{working.map((s) => s.engineer.full_name).join(' · ')}</b></span></span></div>}
                 <TextField label={t('projectOwner')} required value={values.owner_name} onValue={set('owner_name')} error={err('owner_name')} readOnly={ro} />
                 <TextField label={t('location')} value={values.location} onValue={set('location')} error={err('location')} readOnly={ro} />
                 <TextField label={t('sizeM2')} value={values.size_m2} onValue={(v) => set('size_m2')(digits(v))} error={err('size_m2')} ltr readOnly={ro} required={byArea && !values.tax_manual} hint={byArea ? w('areaHint') : undefined} />
@@ -351,97 +356,6 @@ function ProjectDialog({ id, first, start: startWith = {}, onOpen, onClose }: { 
           <p className="muted small">{t('deleteProjectKeeps')}</p>
         </MessageBox>
       )}
-    </Dialog>
-  );
-}
-
-/* ---- Staff ------------------------------------------------------------------ */
-
-function ProjectStaffList({ project }: { project: Project }) {
-  const { t } = useI18n();
-  const { can } = useAuth();
-  const lookups = useLookups();
-  const toast = useToast();
-  const queryClient = useQueryClient();
-  const menu = useMenu();
-  const [adding, setAdding] = useState(false);
-  const manage = can('supervision.edit');
-
-  const removeStaff = async (s: ProjectStaff) => {
-    try {
-      await api.delete(`/projects/${project.id}/staff/${s.id}`);
-      await queryClient.invalidateQueries({ queryKey: ['project', project.id] });
-      await queryClient.invalidateQueries({ queryKey: ['projects'] });
-      toast(t('removed'));
-    } catch (e) {
-      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
-    }
-  };
-
-  const columns: Column<ProjectStaff>[] = [
-    { key: 'keu', label: 'KEU', width: '12%', bold: true, ltr: true, render: (s) => s.engineer?.keu_id },
-    { key: 'name', label: t('fullName'), width: '38%', render: (s) => s.engineer?.full_name },
-    { key: 'role', label: t('role'), width: '25%', render: (s) => lookups.label('project-staff-roles', s.role_id) },
-    { key: 'note', label: t('note'), width: '25%', render: (s) => s.note },
-  ];
-
-  return (
-    <>
-      <Bar>
-        <Button icon="userplus" variant="primary" onClick={() => setAdding(true)} disabled={!manage}>{t('addEngineerToProject')}</Button>
-      </Bar>
-      {project.staff.length === 0 ? <Empty>{t('noStaff')}</Empty> : (
-        <Framed>
-          <DataTable columns={columns} rows={project.staff} rowKey={(s) => s.id} label={t('projectStaff')}
-            onContextMenu={(s, x, y) => menu.open({
-              x, y, head: s.engineer?.full_name,
-              items: [{ label: t('removeFromProject'), icon: 'trash', danger: true, disabled: !manage, onSelect: () => void removeStaff(s) }],
-            })} />
-        </Framed>
-      )}
-      <Menu state={menu.state} onClose={menu.close} />
-      {adding && <StaffDialog projectId={project.id} onClose={() => setAdding(false)} />}
-    </>
-  );
-}
-
-function StaffDialog({ projectId, onClose }: { projectId: number; onClose: () => void }) {
-  const { t } = useI18n();
-  const toast = useToast();
-  const queryClient = useQueryClient();
-  const [engineer, setEngineer] = useState<{ id: number | null; ref: EngineerRef | null }>({ id: null, ref: null });
-  const [role, setRole] = useState('');
-  const [note, setNote] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-
-  const save = async () => {
-    setBusy(true);
-    try {
-      const r = await api.post<Single<Project>>(`/projects/${projectId}/staff`, { engineer_id: engineer.id, role_id: role ? Number(role) : null, note: note || null });
-      queryClient.setQueryData(['project', projectId], r.data);
-      await queryClient.invalidateQueries({ queryKey: ['projects'] });
-      toast(t('saved'));
-      onClose();
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 422) {
-        const found: Record<string, string> = {};
-        for (const key of Object.keys(e.errors)) found[key] = fieldError(e.field(key) ?? '', t);
-        setErrors(found);
-      } else toast(e instanceof ApiError ? e.message : t('error'), 'bad');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog title={t('addEngineerToProject')} icon="userplus" width={520} closeOnOverlay={false} onClose={onClose}
-      footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon="check" busy={busy} onClick={() => void save()} disabled={!engineer.id || !role}>{t('add')}</Button></>}>
-      <div className="form-grid cols-2">
-        <EngineerSearch label={t('engineer')} required value={engineer.id} shown={engineer.ref} onValue={(id, ref) => setEngineer({ id, ref })} error={errors.engineer_id} fieldClass="span-2" />
-        <LookupPicker label={t('role')} required type="project-staff-roles" value={role} onValue={setRole} error={errors.role_id} fieldClass="span-2" />
-        <TextField label={t('note')} value={note} onValue={setNote} error={errors.note} fieldClass="span-2" />
-      </div>
     </Dialog>
   );
 }

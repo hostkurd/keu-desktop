@@ -8,6 +8,7 @@ import { Button, Chip, Empty, Segmented, Spinner } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon, type IconName } from '../../ui/Icon';
 import { Dialog } from '../../ui/popups';
+import { EngineerProjects } from '../projects/Staff';
 import { RoleCell, WorkTimeCell } from './members';
 
 /**
@@ -41,7 +42,7 @@ export function BureauHistoryDialog({ engineerId, engineer, onClose }: { enginee
   const { t, number } = useI18n();
   const lookups = useLookups();
   const duration = useDuration();
-  const [tab, setTab] = useState<'timeline' | 'memberships'>('timeline');
+  const [tab, setTab] = useState<'timeline' | 'memberships' | 'projects'>('timeline');
   const data = useQuery({
     queryKey: ['engineer', engineerId, 'bureau-history'],
     queryFn: () => api.get<Single<BureauHistory>>(`/engineers/${engineerId}/bureau-history`).then((r) => r.data),
@@ -83,10 +84,12 @@ export function BureauHistoryDialog({ engineerId, engineer, onClose }: { enginee
             <div className="mm-stat"><Icon name="clock" size={18} className="c-blue" /><div className="col"><span className="muted small">{t('timeInBureaus')}</span><b style={{ fontSize: 16 }}>{duration(h.summary.total_days)}</b></div></div>
           </div>
           <Segmented value={tab} onValue={setTab} label={t('bureauHistory')}
-            options={[{ value: 'timeline', label: `${t('timeline')} (${number(h.events.length)})` }, { value: 'memberships', label: `${t('memberships')} (${number(h.memberships.length)})` }]} />
-          {tab === 'memberships' ? (
+            options={[{ value: 'timeline', label: `${t('timeline')} (${number(h.events.length)})` }, { value: 'memberships', label: `${t('memberships')} (${number(h.memberships.length)})` }, ...(h.projects.length > 0 ? [{ value: 'projects' as const, label: `${t('supervisionProjects')} (${number(h.projects.length)})` }] : [])]} />
+          {tab === 'projects' ? (
+            <div className="history-table"><EngineerProjects rows={h.projects} /></div>
+          ) : tab === 'memberships' ? (
             h.memberships.length === 0 ? <Empty>{t('noHistory')}</Empty> : (
-              <div style={{ display: 'flex', flex: '1 1 auto', minHeight: 160, border: '1px solid var(--line-2)', borderRadius: 8, overflow: 'hidden' }}>
+              <div className="history-table">
                 <DataTable columns={columns} rows={h.memberships} rowKey={(m) => m.id} label={t('memberships')} dim={(m) => !m.current} />
               </div>
             )

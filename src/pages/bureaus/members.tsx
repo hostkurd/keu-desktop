@@ -5,6 +5,7 @@ import { useAuth } from '../../lib/auth';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import { fieldError } from '../../lib/errors';
+import { StaffCheckCard, useStaffCheck } from '../projects/Staff';
 import type { BureauField, BureauMember, BureauRef, Engineer, EngineerRef } from '../../lib/types';
 import { Button, Chip, DateField, SelectField, Spinner, TextArea } from '../../ui/controls';
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
@@ -326,6 +327,9 @@ function MemberDialog({ member, bureau: fixedBureau, onSaved, onClose }: {
     enabled: !!engineerId && can('engineers.view'),
   });
   const p = profile.data;
+  // Supervision staff of another bureau cannot become a member here until their contract ends.
+  const check = useStaffCheck(member ? null : engineerId, bureauId);
+  const refused = check?.state === 'staff_elsewhere';
 
   const save = async () => {
     if (!bureauId) return setErrors({ bureau_id: t('required') });
@@ -369,7 +373,7 @@ function MemberDialog({ member, bureau: fixedBureau, onSaved, onClose }: {
         <>
           <span className="grow" />
           <Button onClick={onClose}>{t('cancel')}</Button>
-          {manage && <Button variant="primary" icon="check" busy={busy} onClick={() => void save()}>{t('save')}</Button>}
+          {manage && <Button variant="primary" icon="check" busy={busy} disabled={refused} onClick={() => void save()}>{t('save')}</Button>}
         </>
       }
     >
@@ -387,6 +391,7 @@ function MemberDialog({ member, bureau: fixedBureau, onSaved, onClose }: {
             ) : null}
           </div>
         )}
+        {check && refused && <StaffCheckCard check={check} />}
         <LookupPicker label={t('role')} required type="bureau-member-roles" value={role} onValue={(v) => { setRole(v); setErrors(({ role_id: _, ...rest }) => rest); }} error={errors.role_id} disabled={!manage} />
         <LookupPicker label={t('workTime')} type="work-times" value={work} onValue={setWork} error={errors.work_time_id} disabled={!manage} />
         {(errors.demote_to_role_id || demoteTo) && isHead && (

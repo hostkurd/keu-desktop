@@ -16,11 +16,12 @@ import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, SectionTitle, SideLayout, useToast, MessageBox } from '../../ui/popups';
 import { ChooseHead, FieldHeads, useMemberActions } from './members';
 import { DocumentsSection } from '../documents/FileManager';
+import { BureauStaff, useStaffText } from '../projects/Staff';
 import { BureauMembers, BureauPayments, BureauProjects, BureauSubscriptions } from './BureauParts';
 
 /* ---- Opening the dialog from anywhere ----------------------------------- */
 
-export type BureauSection = 'general' | 'owner' | 'fields' | 'members' | 'subscriptions' | 'projects' | 'payments' | 'documents';
+export type BureauSection = 'general' | 'owner' | 'fields' | 'members' | 'staff' | 'subscriptions' | 'projects' | 'payments' | 'documents';
 type Target = { id: number | 'new'; section?: BureauSection; n: number };
 type Opener = (id: number | 'new', section?: BureauSection) => void;
 const BureauDialogContext = createContext<Opener>(() => {});
@@ -83,6 +84,7 @@ const FORM_SECTIONS: { key: BureauSection; label: Key; icon: IconName; hint: Key
 ];
 const RECORD_SECTIONS: { key: BureauSection; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
   { key: 'members', label: 'members', icon: 'users', hint: 'membersHint' },
+  { key: 'staff', label: 'projectStaff', icon: 'userplus', hint: 'projectStaffHint', permission: 'supervision.view' },
   { key: 'subscriptions', label: 'subscriptions', icon: 'calendar', hint: 'subscriptionsHint' },
   { key: 'projects', label: 'supervisionProjects', icon: 'project', hint: 'projectsHint', permission: 'supervision.view' },
   { key: 'payments', label: 'payments', icon: 'money', hint: 'bureauPaymentsHint', permission: 'payments.bureaus.view' },
@@ -116,6 +118,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
   const [removingField, setRemovingField] = useState<number | null>(null);
   const [choosingHead, setChoosingHead] = useState<number | null>(null);
   const memberActions = useMemberActions();
+  const st = useStaffText();
 
   const bureau = useQuery({
     queryKey: ['bureau', bureauId],
@@ -299,8 +302,9 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
         <fieldset className="form-fieldset" disabled={loading || (!!bureau.error && !bureau.data)}>
         {recordSection ? (
           <>
-            <SectionTitle icon={recordSection.icon} title={t(recordSection.label)} hint={t(recordSection.hint)} />
+            <SectionTitle icon={recordSection.icon} title={t(recordSection.label)} hint={recordSection.key === 'staff' ? st('hint') : t(recordSection.hint)} />
             {section === 'members' && <BureauMembers bureauId={bureauId} />}
+            {section === 'staff' && <BureauStaff bureauId={bureauId} />}
             {section === 'subscriptions' && <BureauSubscriptions bureauId={bureauId} />}
             {section === 'projects' && <BureauProjects bureauId={bureauId} />}
             {section === 'payments' && <BureauPayments bureauId={bureauId} />}

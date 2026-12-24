@@ -149,7 +149,7 @@ body.dragging, body.dragging * { cursor: move !important; user-select: none !imp
 .warn-box > svg { flex-shrink: 0; margin-top: 3px; }
 .dialog-head { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--line-2); }
 .dialog-title { font-weight: 700; font-size: 15px; }
-.dialog-body { padding: 16px 20px; overflow: auto; }
+.dialog-body { padding: 16px 20px; flex: 1 1 auto; overflow: auto; }
 .dialog-body.bare { padding: 0; display: flex; flex: 1; min-height: 0; overflow: hidden; }
 .side-nav { width: 210px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; background: var(--soft); border-inline-end: 1px solid var(--line-2); overflow: auto; }
 .side-nav .nav-sep { height: 1px; background: var(--line-2); margin: 8px 4px; }
@@ -1829,3 +1829,19 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .tx-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 10px; align-items: center; } .tx-stats > div { display: flex; flex-direction: column; gap: 2px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 10px; } .tx-stats span { color: var(--muted); font-size: 12px; } .tx-stats b { font-size: 17px; }
 .tx-area.invalid, .price-cell.bad { border-color: var(--c-red); }
 .tx-m2 input:read-only { background: var(--soft); }
+
+/* Supervision staff: may this engineer be added? */
+.st-list .of-row.on { background: #eaf2fb; box-shadow: inset 3px 0 0 var(--accent); }
+.st-list .of-row:disabled { opacity: .55; cursor: default; }
+.st-swatch { width: 30px; height: 40px; border: 1px solid var(--line); border-radius: 3px; background: #fff; position: relative; flex-shrink: 0; }
+.st-swatch.classic::before { content: ''; position: absolute; left: 4px; right: 4px; top: 7px; border-top: 3px double var(--c); }
+.st-swatch.band::before { content: ''; position: absolute; left: 0; right: 0; top: 9px; height: 2px; background: var(--c); }
+.st-swatch.band::after { content: ''; position: absolute; right: 2px; top: 13px; bottom: 6px; width: 4px; background: var(--c); }
+.st-note { display: flex; gap: 8px; align-items: flex-start; padding: 9px 12px; border: 1px solid #cfe0f5; background: #f2f7fd; border-radius: 6px; font-size: 12.5px; color: #1d3f66; }
+.st-font-sample { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 34px; padding: 4px 10px; border: 1px dashed var(--line); border-radius: 6px; background: #fff; font-size: 15px; line-height: 1.5; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.st-font-warn { font-family: var(--font); font-size: 11px; color: #9a6700; white-space: normal; }
+.st-check { display: flex; gap: 10px; padding: 11px 13px; border-radius: 8px; font-size: 12.5px; line-height: 1.6; } .st-check > .ico { margin-top: 1px; }
+.st-check > div { display: flex; flex-direction: column; gap: 3px; } .st-where { display: flex; align-items: center; gap: 6px; }
+.st-check.ok { background: var(--ok-bg); color: var(--ok); } .st-check.bad { background: var(--bad-bg); color: var(--bad); }
+.st-problems { margin: 10px 0 0; flex-shrink: 0; max-height: 120px; overflow-y: auto; }
+.history-table { display: flex; flex: 1 1 auto; min-height: 160px; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
