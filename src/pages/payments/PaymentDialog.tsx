@@ -14,6 +14,7 @@ import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
 import { DayTotalsDialog } from './DayTotalsDialog';
 import { ReceiptDialog } from './ReceiptDialog';
 import { VoidDialog } from './VoidDialog';
+import { EditPaymentDialog } from './EditPaymentDialog';
 import { formatAmount } from './amount';
 import { today, useMoney } from './common';
 import { PaymentTypesDialog } from './PaymentTypesDialog';
@@ -51,11 +52,13 @@ type Payments = {
   newPayment: (preset?: PaymentPreset) => void;
   receipt: (payment: Payment) => void;
   voidPayment: (payment: Payment) => void;
+  /** Corrects an engineer yearly fee payment (payments.engineers.edit). */
+  editPayment: (payment: Payment) => void;
   dayTotals: (day?: string) => void;
   paymentTypes: () => void;
 };
 
-const PaymentsContext = createContext<Payments>({ newPayment: () => {}, receipt: () => {}, voidPayment: () => {}, dayTotals: () => {}, paymentTypes: () => {} });
+const PaymentsContext = createContext<Payments>({ newPayment: () => {}, receipt: () => {}, voidPayment: () => {}, editPayment: () => {}, dayTotals: () => {}, paymentTypes: () => {} });
 
 /** Lets any screen record a payment, print a receipt, void a payment or show a day's totals. */
 export function usePayments() {
@@ -66,6 +69,7 @@ type Open =
   | { kind: 'new'; preset: PaymentPreset; n: number }
   | { kind: 'receipt'; payment: Payment; n: number }
   | { kind: 'void'; payment: Payment; n: number }
+  | { kind: 'edit'; payment: Payment; n: number }
   | { kind: 'day'; day: string; n: number };
 
 export function PaymentsProvider({ children }: { children: ReactNode }) {
@@ -74,10 +78,11 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
   const newPayment = useCallback((preset: PaymentPreset = {}) => setOpen({ kind: 'new', preset, n: ++n.current }), []);
   const receipt = useCallback((payment: Payment) => setOpen({ kind: 'receipt', payment, n: ++n.current }), []);
   const voidPayment = useCallback((payment: Payment) => setOpen({ kind: 'void', payment, n: ++n.current }), []);
+  const editPayment = useCallback((payment: Payment) => setOpen({ kind: 'edit', payment, n: ++n.current }), []);
   const dayTotals = useCallback((day: string = today()) => setOpen({ kind: 'day', day, n: ++n.current }), []);
   const [types, setTypes] = useState(false);
   const paymentTypes = useCallback(() => setTypes(true), []);
-  const value = useMemo(() => ({ newPayment, receipt, voidPayment, dayTotals, paymentTypes }), [newPayment, receipt, voidPayment, dayTotals, paymentTypes]);
+  const value = useMemo(() => ({ newPayment, receipt, voidPayment, editPayment, dayTotals, paymentTypes }), [newPayment, receipt, voidPayment, editPayment, dayTotals, paymentTypes]);
   const close = () => setOpen(null);
   return (
     <PaymentsContext.Provider value={value}>
@@ -85,6 +90,7 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
       {open?.kind === 'new' && <PaymentDialog key={open.n} preset={open.preset} onClose={close} onSaved={(p, print) => { open.preset.onSaved?.(p); if (print) receipt(p); else close(); }} />}
       {open?.kind === 'receipt' && <ReceiptDialog key={open.n} payment={open.payment} onClose={close} />}
       {open?.kind === 'void' && <VoidDialog key={open.n} payment={open.payment} onClose={close} />}
+      {open?.kind === 'edit' && <EditPaymentDialog key={open.n} payment={open.payment} onClose={close} />}
       {open?.kind === 'day' && <DayTotalsDialog key={open.n} day={open.day} onClose={close} />}
       {types && <PaymentTypesDialog onClose={() => setTypes(false)} />}
     </PaymentsContext.Provider>

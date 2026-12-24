@@ -1455,6 +1455,12 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .payf-years .num { text-align: end; }
 .payf-years tr.on td { background: var(--row-selected); }
 .payf-years tr.ex td { background: var(--warn-bg); }
+.payf-years tr.changed td { background: var(--row-selected); }
+.payf-mark { display: inline-flex; }
+.payf-mark button { min-width: 92px; }
+.payf-mark button.on.exempt { background: var(--warn-bg); color: var(--warn); }
+.payf-mark button.on.open { background: var(--bad-bg); color: var(--bad); }
+.payf-lines .struck-out { text-decoration: line-through; color: var(--muted); }
 .payf-years .struck { text-decoration: line-through; opacity: .55; }
 .payf-years input[type=checkbox] { width: 15px; height: 15px; margin: 0; }
 .payf-years .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
