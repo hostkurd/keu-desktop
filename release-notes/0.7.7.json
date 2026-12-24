@@ -7,7 +7,8 @@
     "ڕاپۆرتی نوێکردنەوەی ساڵانەی نووسینگەکان نوێ کرایەوە: یەک ساڵ، چەند ساڵێک یان هەموو ساڵەکان، لەگەڵ کەشفی حسابی نووسینگە",
     "گۆڕینی دۆخی نووسینگە پەنجەرەی خۆی هەیە، و ساڵانی هەڵپەساردن کرێیان لێ وەرناگیرێت",
     "ستوونی یان ئاسۆیی لە ڕاپۆرتەکاندا دوای پیشاندان ناگۆڕێت",
-    "پێش-تۆمارکردن: ناوی ئەندازیار بە ئینگلیزی زیاد کرا و لەسەر فۆرمەکە چاپ دەکرێت"
+    "پێش-تۆمارکردن: ناوی ئەندازیار بە ئینگلیزی زیاد کرا و لەسەر فۆرمەکە چاپ دەکرێت",
+    "پێش-تۆمارکردن: کۆدی QR ی سەر فۆرمەکە بە مۆبایل پەڕەیەک دەکاتەوە کە ژمارەی فۆرم و دۆخەکەی پیشان دەدات. فۆرمە چاپکراوەکانی پێشوو کۆدی کۆنیان هەیە؛ «سکانی فۆرم» هەردووکیان دەخوێنێتەوە"
   ],
   "en": [
     "The Projects section is new: every project has one permanent code (like PROJ-0125), and holds its design, design checking and supervision together",
@@ -17,6 +18,7 @@
     "The yearly bureau renewals report is new: one year, a range or all years, with an account statement for each bureau",
     "Changing a bureau's status has its own window, and years on hold have no fee",
     "Portrait or landscape stays as chosen after showing a report",
-    "Pre-registration: the engineer's name in English was added and prints on the form"
+    "Pre-registration: the engineer's name in English was added and prints on the form",
+    "Pre-registration: the QR code on the form opens a page on a phone with the form number and its status. Forms already printed keep the old code; Scan form reads both"
   ]
 }
