@@ -599,7 +599,13 @@ export function catalog(c: Ctx): ReportGroup[] {
               const n = (s: YearState) => inList.filter((r) => r.years[0]?.state === s).length;
               const held = v.status === 'hold';
               const word: Record<YearState, Cell> = { paid: { v: c.w('دراوە', 'Paid'), tone: 'ok' }, partly_paid: { v: c.w('بەشێک', 'Partly'), tone: 'warn' }, unpaid: { v: c.w('نەدراوە', 'Not paid'), tone: 'bad' }, hold: { v: c.w('لێخۆشبوو', 'No fee'), tone: 'mute' }, none: '—' };
-              const others = (r: Row): Cell => { const ys = r.all.filter((y) => y.year !== from && owes(y)).map((y) => String(y.year)); return ys.length ? { v: ys.join('، '), chips: ys.map((y) => ({ v: y, tone: 'bad' as const })) } : '—'; };
+              // A dash beside an unpaid year reads as "paid": say that this is the only year owed.
+              const others = (r: Row): Cell => {
+                const ys = r.all.filter((y) => y.year !== from && owes(y)).map((y) => String(y.year));
+                if (ys.length) return { v: ys.join('، '), chips: ys.map((y) => ({ v: y, tone: 'bad' as const })) };
+
+                return owes(r.years[0]) ? { v: c.w(`تەنها ${from}`, `only ${from}`), tone: 'mute' } : '—';
+              };
               return {
                 ...doc, title: `${c.w('نوێکردنەوەی', 'Renewals')} ${period} · ${c.w(shown.ku, shown.en)}`, subtitle: [narrowed, count].filter(Boolean).join(' · '), fileName: file,
                 blocks: [
