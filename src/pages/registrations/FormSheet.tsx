@@ -47,7 +47,7 @@ export function FormSheet({ r, photo, names }: { r: Registration; photo: string 
       <div className="rf-line sign"><span>ناو : <b>{r.full_name}</b></span><span>ئیمزا :</span><span>بەروار : <bdi dir="ltr">{d(r.created_at)}</bdi></span></div>
       <div className="rf-notes"><span>تێبینی کۆمیتەی باڵا :</span><u /><u /><u /><u /></div>
       <div className="rf-sign"><div><b>سکرتێر</b>{signer(names?.secretary)}</div><div><b>سەرۆکی یەکێتی ئەندازیاران</b>{signer(names?.president)}</div></div>
-      <div className="rf-foot"><Qr text={'KEU-REG:' + r.form_no} /><span className="ltr">{r.form_no}</span></div>
+      <div className="rf-foot"><Qr text={r.check_url ?? 'KEU-REG:' + r.form_no} /><span className="ltr">{r.form_no}</span></div>
     </div>
   );
 }
