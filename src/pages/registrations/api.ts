@@ -22,7 +22,8 @@ export type RegistrationRow = {
 };
 export type RegFile = { id: number; original_name: string; mime_type: string | null; size_bytes: number; rotation: number; view_url: string | null; thumb_url: string | null };
 export type RegPaper = { kind: PaperKind; note: string | null; doc_no: string | null; doc_date: string | null; document_id: number | null; document: RegFile | null };
-export type Registration = RegistrationRow & { degrees: Degree[]; papers: RegPaper[] };
+/** `check_url`: the public status page, in the QR code of the printed form (missing on a server that is not updated yet). */
+export type Registration = RegistrationRow & { degrees: Degree[]; papers: RegPaper[]; check_url?: string };
 export type RegCounts = Record<RegView, number>;
 /** The union's secretary and head, from Settings › General settings. */
 export type FormNames = { secretary: string | null; president: string | null };

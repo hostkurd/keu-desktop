@@ -1803,7 +1803,7 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 /* With more degrees the note lines move closer, so the page stays one page. */
 .rf > .rf-notes { flex: 0 1 auto; min-height: 0; } .rf-notes { width: 56%; display: flex; flex-direction: column; } .rf-notes u { flex: 0 1 25px; min-height: 0; border-bottom: 1px solid #999; text-decoration: none; }
 .rf-sign { font-family: 'KEU HK Samik', Vazirmatn, sans-serif; font-size: 17px; display: flex; justify-content: space-between; margin-top: auto; padding-top: 24px; text-align: center; } .rf-sign div { display: flex; flex-direction: column; gap: 4px; min-width: 230px; }
-.rf-foot { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; font-size: 12px; } .rf-qr { width: 58px; height: 58px; display: block; } .rf-qr svg { width: 100%; height: 100%; display: block; }
+.rf-foot { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; font-size: 12px; } .rf-qr { width: 76px; height: 76px; display: block; } .rf-qr svg { width: 100%; height: 100%; display: block; }
 
 .rg-card { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
 .rg-n { width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 12px; }
