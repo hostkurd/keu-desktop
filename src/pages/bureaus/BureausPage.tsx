@@ -27,7 +27,7 @@ import { Icon } from '../../ui/Icon';
 import { NavItem, Pane, PaneTitle } from '../../ui/layout';
 import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { useMembersManager } from './MembersManager';
-import { StatusChip, useBureauStatus } from './status/BureauStatus';
+import { StatusChip, useBureauStatus, useMayChangeStatus } from './status/BureauStatus';
 import { useStatusKinds } from './status/data';
 import { useBureauDialog, type BureauSection } from './BureauDialog';
 import { RenewDialog } from './RenewDialog';
@@ -64,6 +64,7 @@ export function BureausPage() {
   const lookups = useLookups();
   const openBureau = useBureauDialog();
   const changeStatus = useBureauStatus();
+  const mayChange = useMayChangeStatus();
   const kinds = useStatusKinds();
   const active = kinds.idOf('active');
   const sw = (ku: string, en: string) => (lang === 'ku' ? ku : en);
@@ -183,7 +184,7 @@ export function BureausPage() {
       { label: t('rbMembers'), icon: 'users', onSelect: () => openMembers(b.id) },
       { label: t('rbSubs'), icon: 'calendar', onSelect: () => openRow(b, 'subscriptions') },
       { label: t('rbProjects'), icon: 'project', onSelect: () => openRow(b, 'projects') },
-      { label: sw('گۆڕینی دۆخ', 'Status'), icon: 'pause', disabled: !can('bureaus.edit') || kinds.kindOf(b.status_id) === 'closed', onSelect: () => changeStatus(b.id) },
+      { label: sw('گۆڕینی دۆخ', 'Status'), icon: 'pause', disabled: !mayChange(b.status_id), onSelect: () => changeStatus(b.id) },
       { label: sw('کەشفی حساب', 'Statement'), icon: 'print', disabled: !can('reports.view'), onSelect: () => report('bureau-statement', { bureau: String(b.id), bureau__label: b.name, bureau__no: String(b.keu_id) }) },
       { label: t('documents'), icon: 'folder', disabled: !can('documents.bureaus.view'), onSelect: () => setDocsFor(b) },
       { label: t('letter'), icon: 'letter', disabled: !can('letters.create'), onSelect: () => openLetter({ new: true, bureau: { id: b.id, keu_id: b.keu_id, name: b.name } }) },
@@ -252,7 +253,7 @@ export function BureausPage() {
         <RibbonGroup label={t('selectedBureau')}>
           <RibbonButton icon="users" tone="violet" label={t('rbMembers')} onClick={() => chosen && openMembers(chosen.id)} disabled={!chosen} />
           <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => chosen && payments.newPayment({ bureau: { id: chosen.id, keu_id: chosen.keu_id, name: chosen.name } })} disabled={!chosen || !can('payments.bureaus.create')} />
-          <RibbonButton changes icon="pause" tone="amber" label={sw('دۆخ', 'Status')} onClick={() => chosen && changeStatus(chosen.id)} disabled={!chosen || !can('bureaus.edit') || kinds.kindOf(chosen.status_id) === 'closed'} />
+          <RibbonButton changes icon="pause" tone="amber" label={sw('دۆخ', 'Status')} onClick={() => chosen && changeStatus(chosen.id)} disabled={!chosen || !mayChange(chosen.status_id)} />
           <RibbonColumn>
             <RibbonSmall icon="calendar" label={t('rbSubs')} onClick={() => chosen && openRow(chosen, 'subscriptions')} disabled={!chosen} />
             <RibbonSmall icon="project" label={t('rbProjects')} onClick={() => chosen && openRow(chosen, 'projects')} disabled={!chosen} />
