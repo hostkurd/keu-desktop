@@ -24,6 +24,8 @@ export type LookupEntry = Named & {
   needs_head?: boolean;
   /** Bureau statuses: bureaus in it must renew every year (else not renewed). */
   must_renew?: boolean;
+  /** Project statuses: a project in it frees its supervision staff. */
+  is_finished?: boolean;
   /** payment-types: who pays it (a project type needs a project). document-categories: whose files (null = all). */
   applies_to?: 'engineer' | 'bureau' | 'project' | null;
   /** payment-types: amount filled in on a new payment (2-decimal string), and its currency. */
@@ -304,7 +306,36 @@ export type ProjectRow = {
   bureau: BureauRef | null;
 };
 
-export type ProjectStaff = { id: number; engineer_id: number; role_id: number; note: string | null; engineer: EngineerRef | null };
+/** Why an engineer cannot work for a bureau: they already work for another one. */
+export type StaffConflict = { state: 'member_elsewhere' | 'staff_elsewhere'; bureau: BureauRef; project: { id: number; name: string } | null; since: string | null };
+
+/** GET /engineers/{id}/staff-check */
+export type StaffCheck = {
+  state: 'free' | 'own_member' | 'already' | 'deceased' | StaffConflict['state'];
+  bureau: BureauRef | null; project: { id: number; name: string } | null; since: string | null;
+  /** The engineer's projects at this bureau. */
+  projects: { id: number; name: string }[];
+};
+
+/** An engineer on a supervision project, by contract. Ended ones stay as history. */
+export type ProjectStaff = {
+  id: number; project_id: number; engineer_id: number; role_id: number; note: string | null;
+  /** The agreed contract dates; null = not specified. */
+  starts_on: string | null; ends_on: string | null;
+  /** The day the work really ended. */
+  ended_on: string | null;
+  /** On the project now. */
+  working: boolean;
+  /** Still working after the contract end date. */
+  expired: boolean;
+  /** Also a member of the project's bureau. */
+  member: boolean;
+  /** Works for another bureau too (records from before the rules). */
+  problem: StaffConflict | null;
+  engineer: EngineerRef & { field_id: number | null; phone: string | null };
+  project: { id: number; name: string };
+  bureau: BureauRef;
+};
 
 export type Project = Omit<ProjectRow, 'staff_count' | 'bureau'> & {
   /** Design and Design checking: the total price, and the prices the tax was calculated with (null when typed by hand). */
@@ -374,5 +405,7 @@ export type BureauEvent = {
 export type BureauHistory = {
   summary: { current: BureauRef[]; bureaus_count: number; total_days: number };
   memberships: (BureauMember & { days: number | null })[];
+  /** Supervision projects; empty without supervision.view. */
+  projects: ProjectStaff[];
   events: BureauEvent[];
 };

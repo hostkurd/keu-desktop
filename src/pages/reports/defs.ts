@@ -1,6 +1,6 @@
 import { api, type Page, type Single } from '../../lib/api';
 import { TAX_KINDS, type TaxKind } from '../../lib/areaTax';
-import type { LookupType } from '../../lib/types';
+import type { LookupType, ProjectStaff } from '../../lib/types';
 import { fetchDoc } from '../documents/docs';
 import type { Block, Cell, ReportDoc } from './model';
 
@@ -104,7 +104,7 @@ type Project = {
   id: number; name: string; tax_kind: TaxKind; created_at: string; tax_base?: string | null; tax_reason?: string | null; bureau: { keu_id: number; name: string } | null; type_id: number | null; status_id: number | null; owner_name: string | null;
   location: string | null; start_date: string | null; end_date: string | null; tax: string | null; paid: string; remaining: string | null; currency: string;
   size_m2?: string | null; project_cost?: string | null; supervision_fee?: string | null; fee_rate?: string | null; installments?: number | null; staff_count?: number;
-  staff?: { engineer_id: number; role_id: number | null; engineer: { keu_id: number; full_name: string } }[];
+  staff?: ProjectStaff[];
 };
 
 const BIG = { per_page: 5000 };
@@ -620,12 +620,12 @@ export function catalog(c: Ctx): ReportGroup[] {
                   [c.w('ماوە', 'Remaining'), { v: money(c, p.remaining, p.currency), ltr: true, tone: num(p.remaining) > 0 ? 'bad' : undefined }], ['', ''],
                 ],
               },
-              {
-                kind: 'table', title: c.w('ستافی پڕۆژە', 'Project staff'),
-                columns: [{ label: c.w('ژمارە', 'KEU no.'), kind: 'ltr', width: '12%' }, { label: c.w('ناو', 'Name'), bold: true }, { label: c.w('ڕۆڵ', 'Role') }],
-                rows: (p.staff ?? []).map((s) => [s.engineer.keu_id, s.engineer.full_name, c.label('project-staff-roles', s.role_id)]),
+              ...(p.tax_kind !== 'supervision' ? [] : [{
+                kind: 'table' as const, title: c.w('ستافی سەرپەرشتی', 'Supervision staff'),
+                columns: [{ label: c.w('ژمارە', 'KEU no.'), kind: 'ltr', width: '12%' }, { label: c.w('ناو', 'Name'), bold: true }, { label: c.w('ڕۆڵ', 'Role') }, { label: c.w('دەستپێکی گرێبەست', 'Contract start'), kind: 'ltr' }, { label: c.w('کۆتایی گرێبەست', 'Contract end'), kind: 'ltr' }, { label: c.w('تەواو بووە لە', 'Ended on'), kind: 'ltr' }],
+                rows: (p.staff ?? []).map((s) => [s.engineer.keu_id, s.engineer.full_name, c.label('project-staff-roles', s.role_id), s.starts_on ?? '', s.ends_on ?? '', s.ended_on ?? '']),
                 empty: c.w('هیچ کەسێک نییە', 'Nobody'),
-              },
+              } satisfies Block]),
             ];
             if (c.can('payments.bureaus.view')) {
               const pays = (await api.get<Page<Payment>>('/payments', { per_page: 500, ...filterParams([['project_id', String(p.id)]]) })).data;

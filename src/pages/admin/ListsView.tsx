@@ -193,6 +193,7 @@ export function ListsView({ nav }: { nav: ReactNode }) {
     ...(type === 'fields' && !fill ? [{ key: 'parent', label: a('adPartOf'), width: '15%', render: (e: LookupEntry) => name(all.find((p) => p.id === e.parent_id)) || <span className="muted">—</span> }] : []),
     ...(type === 'bureau-types' && !fill ? [{ key: 'head', label: t('headOfDept'), width: '18%', render: (e: LookupEntry) => (e.needs_head ? <Chip tone="head"><Icon name="crown" size={12} />{t('required')}</Chip> : <span className="muted">—</span>) }] : []),
     ...(type === 'bureau-statuses' && !fill ? [{ key: 'renew', label: a('adRenews'), width: '18%', render: (e: LookupEntry) => (e.must_renew ? <Chip tone="info"><Icon name="calendar" size={12} />{t('required')}</Chip> : <span className="muted">—</span>) }] : []),
+    ...(type === 'project-statuses' && !fill ? [{ key: 'finished', label: a('adFinished'), width: '18%', render: (e: LookupEntry) => (e.is_finished ? <Chip tone="info"><Icon name="check" size={12} />{a('adFinished')}</Chip> : <span className="muted">—</span>) }] : []),
     ...(mayOffice && !fill ? [{ key: 'manager', label: lt('ltBranchManager'), width: '18%', render: (e: LookupEntry) => {
       const o = offices.data?.find((x) => x.branch_id === e.id);
       return o?.manager ? <span className="row" style={{ gap: 6 }}><Icon name="stamp" size={13} />{o.manager.name}</span> : <Chip tone="warn">{lt('ltNoManager')}</Chip>;
@@ -322,6 +323,7 @@ function EntryDialog({ type, title, entry, parents, branches, onSaved, onClose }
   const [branch, setBranch] = useState(entry?.branch_id ? String(entry.branch_id) : '');
   const [parent, setParent] = useState(entry?.parent_id ? String(entry.parent_id) : '');
   const [needsHead, setNeedsHead] = useState(entry?.needs_head ?? false);
+  const [finished, setFinished] = useState(entry?.is_finished ?? false);
   const [mustRenew, setMustRenew] = useState(entry?.must_renew ?? false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -335,6 +337,7 @@ function EntryDialog({ type, title, entry, parents, branches, onSaved, onClose }
       if (type === 'fields') body.parent_id = parent ? Number(parent) : null;
       if (type === 'bureau-types') body.needs_head = needsHead;
       if (type === 'bureau-statuses') body.must_renew = mustRenew;
+      if (type === 'project-statuses') body.is_finished = finished;
       if (type === 'subscription-plans' && !entry) Object.assign(body, { yearly_amount: 0, currency: 'IQD' });
       if (entry) await api.put(`/lookups/${type}/${entry.id}`, body);
       else await api.post(`/lookups/${type}`, body);
@@ -371,6 +374,12 @@ function EntryDialog({ type, title, entry, parents, branches, onSaved, onClose }
           <div className="span-2 col" style={{ gap: 2 }}>
             <Checkbox label={a('adNeedsHead')} checked={needsHead} onValue={setNeedsHead} />
             <span className="muted small">{a('adNeedsHeadHint')}</span>
+          </div>
+        )}
+        {type === 'project-statuses' && (
+          <div className="span-2 col" style={{ gap: 2 }}>
+            <Checkbox label={a('adFinishes')} checked={finished} onValue={setFinished} />
+            <span className="muted small">{a('adFinishesHint')}</span>
           </div>
         )}
         {type === 'bureau-statuses' && (
