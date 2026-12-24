@@ -1,3 +1,4 @@
+import { QrSvg } from '../engineers/PersonalQr';
 import { Fragment, forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../../lib/i18n';
@@ -98,6 +99,7 @@ function BlockView({ block, find }: { block: Block; find: string }) {
     case 'heading': return <h4 className="rp-block">{hl(block.text, find)}</h4>;
     case 'note': return <p className="rp-block rp-note">{hl(block.text, find)}</p>;
     case 'sign': return <div className="rp-block rp-sign">{block.labels.map((l) => <span key={l}>{l}: ______________</span>)}</div>;
+    case 'project': return <div className="rp-block rp-proj"><div><span className="rp-code"><bdi dir="ltr">{block.code}</bdi></span><dl className="rp-kv">{block.items.map(([k, v], i) => <Fragment key={i}><dt>{k}</dt><CellView tag="dd" c={v} find={find} /></Fragment>)}</dl></div><QrSvg text={block.qr} size={112} /></div>;
     case 'cards':
       return <div className="rp-block rp-cards" style={{ gridTemplateColumns: `repeat(${Math.min(4, block.items.length)}, 1fr)` }}>
         {block.items.map((c, i) => <div key={i} className={c.tone}><b className={c.ltr ? 'ltr' : undefined}>{hl(c.value, find)}</b>{hl(c.label, find)}</div>)}
@@ -241,7 +243,7 @@ function hitsPerPage(doc: ReportDoc, pages: Frag[][], find: string): number[] {
         if (f.foot && b.foot) b.foot.forEach((c) => { n += count(cellText(c)); });
       } else if (b.kind === 'heading' || b.kind === 'note') n += count(b.text);
       else if (b.kind === 'cards') b.items.forEach((c) => { n += count(c.value) + count(c.label); });
-      else if (b.kind === 'kv') b.items.forEach(([k, v]) => { n += count(k) + count(cellText(v)); });
+      else if (b.kind === 'kv' || b.kind === 'project') b.items.forEach(([k, v]) => { n += count(k) + count(cellText(v)); });
     }
     return n;
   });

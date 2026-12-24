@@ -11,6 +11,9 @@ const ACTIONS: Record<string, [string, string]> = {
   register: ['وەک ئەندام تۆماری کرد', 'registered as a member'],
   reject: ['پەسەندی نەکرد', 'marked not approved'],
   reopen: ['دووبارە کردییەوە', 'reopened'],
+  move: ['گواستییەوە', 'moved'],
+  join: ['یەکی خست', 'joined'],
+  qr_renew: ['کۆدی QR ی نوێی دروست کرد بۆ', 'made a new QR code for'],
   login: ['چووە ژوورەوە', 'signed in'],
   logout: ['چووە دەرەوە', 'signed out'],
 };
@@ -22,6 +25,7 @@ const SUBJECTS: Record<string, [string, string]> = {
   bureau_members: ['ئەندامی نووسینگە', 'bureau member'],
   bureau_subscriptions: ['بەشداری نووسینگە', 'bureau subscription'],
   projects: ['پرۆژە', 'project'],
+  project_works: ['کاری پرۆژە', 'project work'],
   payments: ['پارەدان', 'payment'],
   documents: ['بەڵگەنامە', 'document'],
   users: ['بەکارهێنەر', 'user'],

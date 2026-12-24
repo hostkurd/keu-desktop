@@ -17,12 +17,10 @@ const WORDS = {
   paid: ['دراو', 'Paid'], left: ['ماوە', 'Remaining'],
   byHand: ['نووسینی باج بە دەست', 'Enter the tax by hand'], reason: ['هۆکار', 'Reason'],
   ownPrices: ['بەو نرخانە حیساب کراوە کە لە کاتی پاشەکەوتکردنی ئەم تۆمارەدا هەبوون.', 'Calculated with the prices from when this record was saved.'],
-  // Same project at other bureaus
-  same: ['هەمان پڕۆژە لای نووسینگەی تر', 'Same project at other bureaus'], sameHint: ['هەر یەکە تۆمار و پارەدانی خۆی هەیە.', 'Each one has its own record and payments.'], addSame: ['زیادکردن بۆ هەمان پڕۆژە', 'Add for the same project'],
   // Payment form
-  newProject: ['پڕۆژەی نوێ', 'New project'],
+  newProject: ['پرۆژەی نوێ', 'New project'],
   partAllowed: ['لە ڕووبەرەوە حیساب کراوە. دەکرێت بەشێکی بدرێت.', 'Calculated from the area. A part payment is allowed.'],
-  unpaidFirst: ['ئەم نووسینگەیە پڕۆژەی هەیە کە ئەم باجەی ماوە. ئەگەر بۆ یەکێک لەوانەیە، لە لیستەکە هەڵیبژێرە.', 'This bureau has projects with this tax still to pay. If it is one of them, choose it from the list.'],
+  unpaidFirst: ['ئەم نووسینگەیە پرۆژەی هەیە کە ئەم باجەی ماوە. ئەگەر بۆ یەکێک لەوانەیە، لە لیستەکە هەڵیبژێرە.', 'This bureau has projects with this tax still to pay. If it is one of them, choose it from the list.'],
   tooMuch: ['لە باجی ماوە زیاترە', 'More than what is left of the tax'], ratesChanged: ['نرخەکان گۆڕاون. بڕە نوێیەکە بپشکنە و دووبارە پاشەکەوتی بکە.', 'The prices have changed. Check the new amount and save again.'],
   byArea: ['بەپێی ڕووبەر', 'By area'],
   // Tax rates (settings)

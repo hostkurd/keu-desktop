@@ -55,7 +55,7 @@ export function useMoney() {
 export function usePaymentDetail() {
   const { t } = useI18n();
   return (p: Payment): string => {
-    if (p.project_name) return p.project_name;
+    if (p.project_name) return `${p.project_code} · ${p.project_name}`;
     const parts: string[] = [];
     if (p.years && p.years.length > 1) parts.push(p.years.join(', '));
     else if (p.for_year) parts.push(String(p.for_year));

@@ -92,8 +92,8 @@ export function QrSvg({ text, size }: { text: string; size: number }) {
 }
 
 /** The QR code as a PNG picture: the code with a quiet border, the KEU number and code under it. */
-async function qrPng(qr: PersonalQr, keuId: number): Promise<Blob> {
-  const code = makeQr(qr.verify_url);
+export async function qrPng(url: string, caption: string): Promise<Blob> {
+  const code = makeQr(url);
   const n = code.getModuleCount();
   const cell = Math.max(8, Math.floor(640 / n));
   const quiet = cell * 4;
@@ -108,18 +108,20 @@ async function qrPng(qr: PersonalQr, keuId: number): Promise<Blob> {
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (code.isDark(r, c)) ctx.fillRect(quiet + c * cell, quiet + r * cell, cell, cell);
   ctx.font = 'bold 40px "Segoe UI", Arial, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`KEU ${keuId} · ${prettyCode(qr.code)}`, side / 2, side + 30);
+  ctx.fillText(caption, side / 2, side + 30);
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('PNG failed'))), 'image/png'));
 }
 
+const engineerPng = (qr: PersonalQr, keuId: number) => qrPng(qr.verify_url, `KEU ${keuId} · ${prettyCode(qr.code)}`);
+
 async function copyPng(qr: PersonalQr, keuId: number): Promise<void> {
   const win = activeWindow();
-  const blob = await qrPng(qr, keuId);
+  const blob = await engineerPng(qr, keuId);
   await win.navigator.clipboard.write([new ((win as unknown as { ClipboardItem: typeof ClipboardItem }).ClipboardItem ?? ClipboardItem)({ 'image/png': blob })]);
 }
 
 async function savePng(qr: PersonalQr, keuId: number): Promise<boolean> {
-  const bytes = new Uint8Array(await (await qrPng(qr, keuId)).arrayBuffer());
+  const bytes = new Uint8Array(await (await engineerPng(qr, keuId)).arrayBuffer());
   return (await saveBinary(`qr-${keuId}.png`, 'PNG', 'png', bytes)) !== null;
 }
 

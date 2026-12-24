@@ -13,6 +13,8 @@ export type Block =
   | { kind: 'kv'; items: [string, Cell][]; box?: boolean; photo?: string | null }
   | { kind: 'table'; title?: string; columns: Column[]; rows: Cell[][]; foot?: Cell[]; empty?: string }
   | { kind: 'cards'; items: { label: string; value: string; tone?: Tone; ltr?: boolean }[] }
+  /** A project's code, large, with its QR code and facts. */
+  | { kind: 'project'; code: string; qr: string; items: [string, Cell][] }
   | { kind: 'heading'; text: string }
   | { kind: 'sign'; labels: string[] }
   | { kind: 'note'; text: string };

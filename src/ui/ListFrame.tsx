@@ -127,6 +127,8 @@ type FrameProps<T> = {
   /** The search box (ListSearchBox) and anything before it. */
   search: ReactNode;
   chips?: ListChip[];
+  /** After the chips, such as a legend of the colours in the table. */
+  tools?: ReactNode;
   fetching?: boolean;
   total: number;
   exporter: ListExport<T>;
@@ -144,7 +146,7 @@ type FrameProps<T> = {
  * PDF), the data table with its grid layout, and the pages (hidden while
  * grouped, when every row is shown).
  */
-export function ListFrame<T>({ search, chips = [], fetching, total, exporter, source, above, table, grid, pager }: FrameProps<T>) {
+export function ListFrame<T>({ search, chips = [], tools, fetching, total, exporter, source, above, table, grid, pager }: FrameProps<T>) {
   const { t, number } = useI18n();
   return (
     <div className="col grow" style={{ minWidth: 0 }}>
@@ -156,6 +158,7 @@ export function ListFrame<T>({ search, chips = [], fetching, total, exporter, so
           </button>
         ))}
         <span className="grow" />
+        {tools}
         {(fetching || exporter.busy) && <Spinner size={16} />}
         <span className="muted small">{number(total)} {t('results')}</span>
         <Button size="sm" icon="excel" onClick={() => exporter.excel(source())} busy={exporter.busy === 'excel'} disabled={total === 0}>Excel</Button>

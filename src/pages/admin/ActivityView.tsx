@@ -21,11 +21,12 @@ import type { ActivityRow, StaffUser } from './types';
 import { shortTime } from './UsersView';
 
 type Period = 'today' | 'week' | 'month' | 'all' | 'custom';
-const ACTIONS = ['create', 'update', 'delete', 'void', 'link', 'renew', 'login', 'logout'];
-const SUBJECTS = ['engineers', 'registrations', 'bureaus', 'bureau_members', 'bureau_subscriptions', 'projects', 'payments', 'documents', 'users', 'roles'];
+const ACTIONS = ['create', 'update', 'delete', 'void', 'link', 'renew', 'move', 'join', 'login', 'logout'];
+const SUBJECTS = ['engineers', 'registrations', 'bureaus', 'bureau_members', 'bureau_subscriptions', 'projects', 'project_works', 'payments', 'documents', 'users', 'roles'];
 const ACTION_ICON: Record<string, [IconName, string]> = {
   create: ['plus', 'c-green'], update: ['edit', 'c-blue'], delete: ['trash', 'c-red'], void: ['void', 'c-red'],
   login: ['key', 'c-gray'], logout: ['logout', 'c-gray'], link: ['link', 'c-violet'], renew: ['refresh', 'c-green'],
+  move: ['building', 'c-amber'], join: ['link', 'c-violet'], qr_renew: ['qr', 'c-violet'],
   print: ['print', 'c-blue'], register: ['userplus', 'c-green'], reject: ['void', 'c-red'], reopen: ['refresh', 'c-blue'],
 };
 
