@@ -1,0 +1,24 @@
+{
+  "ku": [
+    "بەشی پرۆژەکان نوێ کرایەوە: هەر پرۆژەیەک کۆدێکی هەمیشەیی هەیە (وەک PROJ-0125)، و دیزاین و چێککردنی دیزاین و سەرپەرشتی لە یەک پرۆژەدان",
+    "پرۆژەکان: کۆدی QR بۆ خاوەن پڕۆژە و شوێنی کار، ڕاپۆرتی پرۆژە، و ئاگادارکردنەوە کاتێک پرۆژەیەکی هاوشێوە هەیە",
+    "باجی دیزاین و باجی چێککردنی دیزاین بە پێی ڕووبەری پرۆژە حیساب دەکرێن؛ نرخەکان لە ڕێکخستنی گشتیدان",
+    "ستافی سەرپەرشتی: ئەندازیار بە گرێبەست بۆ پرۆژەیەک زیاد بکە بەبێ ئەوەی ببێتە ئەندامی نووسینگە؛ لە یەک کاتدا تەنها بۆ یەک نووسینگە کار دەکات",
+    "ڕاپۆرتی نوێکردنەوەی ساڵانەی نووسینگەکان نوێ کرایەوە: یەک ساڵ، چەند ساڵێک یان هەموو ساڵەکان، لەگەڵ کەشفی حسابی نووسینگە",
+    "گۆڕینی دۆخی نووسینگە پەنجەرەی خۆی هەیە، و ساڵانی هەڵپەساردن کرێیان لێ وەرناگیرێت",
+    "ستوونی یان ئاسۆیی لە ڕاپۆرتەکاندا دوای پیشاندان ناگۆڕێت",
+    "پێش-تۆمارکردن: ناوی ئەندازیار بە ئینگلیزی زیاد کرا و لەسەر فۆرمەکە چاپ دەکرێت",
+    "پێش-تۆمارکردن: کۆدی QR ی سەر فۆرمەکە بە مۆبایل پەڕەیەک دەکاتەوە کە ژمارەی فۆرم و دۆخەکەی پیشان دەدات. فۆرمە چاپکراوەکانی پێشوو کۆدی کۆنیان هەیە؛ «سکانی فۆرم» هەردووکیان دەخوێنێتەوە"
+  ],
+  "en": [
+    "The Projects section is new: every project has one permanent code (like PROJ-0125), and holds its design, design checking and supervision together",
+    "Projects: a QR code for the owner and the site, a project report, and a warning when a similar project exists",
+    "Design tax and Design checking tax are calculated from the project's area; the prices are in General settings",
+    "Supervision staff: add an engineer to a project by contract without making them a bureau member; an engineer works for one bureau at a time",
+    "The yearly bureau renewals report is new: one year, a range or all years, with an account statement for each bureau",
+    "Changing a bureau's status has its own window, and years on hold have no fee",
+    "Portrait or landscape stays as chosen after showing a report",
+    "Pre-registration: the engineer's name in English was added and prints on the form",
+    "Pre-registration: the QR code on the form opens a page on a phone with the form number and its status. Forms already printed keep the old code; Scan form reads both"
+  ]
+}
