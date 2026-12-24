@@ -56,6 +56,8 @@ const LISTS: { group: AdKey; items: { type: LookupType; label: AdKey; icon: Icon
   ] },
 ];
 const ITEMS = LISTS.flatMap((g) => g.items);
+/** What a bureau status does to the yearly fee. Hold and Closed have their own rule. */
+const feeRule = (e: LookupEntry): AdKey => (e.kind === 'hold' ? 'adFeeHold' : e.kind === 'closed' ? 'adFeeClosed' : e.must_renew ? 'adFeeCounted' : 'adFeeNone');
 const SPECIAL: Special[] = ['fields', 'payment-types', 'document-categories'];
 /** Kurdish/Arabic letter forms and digits matched alike, case ignored. */
 const normalize = (s: string) => latinDigits(s).toLowerCase().replace(/ك/g, 'ک').replace(/[يى]/g, 'ی').replace(/ة/g, 'ە').replace(/ه(?=\s|$)/g, 'ە');
@@ -192,7 +194,7 @@ export function ListsView({ nav }: { nav: ReactNode }) {
       : missingEn(e) ? <Chip tone="warn">{a('adMissingEn')}</Chip> : e.name_en) },
     ...(type === 'fields' && !fill ? [{ key: 'parent', label: a('adPartOf'), width: '15%', render: (e: LookupEntry) => name(all.find((p) => p.id === e.parent_id)) || <span className="muted">—</span> }] : []),
     ...(type === 'bureau-types' && !fill ? [{ key: 'head', label: t('headOfDept'), width: '18%', render: (e: LookupEntry) => (e.needs_head ? <Chip tone="head"><Icon name="crown" size={12} />{t('required')}</Chip> : <span className="muted">—</span>) }] : []),
-    ...(type === 'bureau-statuses' && !fill ? [{ key: 'renew', label: a('adRenews'), width: '18%', render: (e: LookupEntry) => (e.must_renew ? <Chip tone="info"><Icon name="calendar" size={12} />{t('required')}</Chip> : <span className="muted">—</span>) }] : []),
+    ...(type === 'bureau-statuses' && !fill ? [{ key: 'renew', label: a('adFee'), width: '24%', render: (e: LookupEntry) => <Chip tone={e.kind === 'hold' ? 'info' : e.kind !== 'closed' && e.must_renew ? 'warn' : 'mute'}>{a(feeRule(e))}</Chip> }] : []),
     ...(type === 'project-statuses' && !fill ? [{ key: 'finished', label: a('adFinished'), width: '18%', render: (e: LookupEntry) => (e.is_finished ? <Chip tone="info"><Icon name="check" size={12} />{a('adFinished')}</Chip> : <span className="muted">—</span>) }] : []),
     ...(mayOffice && !fill ? [{ key: 'manager', label: lt('ltBranchManager'), width: '18%', render: (e: LookupEntry) => {
       const o = offices.data?.find((x) => x.branch_id === e.id);
@@ -216,7 +218,7 @@ export function ListsView({ nav }: { nav: ReactNode }) {
     x, y, head: name(e),
     items: [
       { label: t('edit'), icon: 'edit', shortcut: 'F2', onSelect: () => setEditing({ entry: e }) },
-      { label: e.is_active ? t('switchOff') : t('switchOn'), icon: e.is_active ? 'pause' : 'check', disabled: !!e.system_key, onSelect: () => void toggle(e) },
+      { label: e.is_active ? t('switchOff') : t('switchOn'), icon: e.is_active ? 'pause' : 'check', disabled: !!e.system_key || !!e.kind, onSelect: () => void toggle(e) },
       ...(special ? [{ separator: true } as const, { label: a('adOpenManager'), icon: 'gear' as IconName, onSelect: () => (type === 'fields' ? openFields(e.id) : setManager(special)) }] : []),
       ...(mayOffice ? [{ separator: true } as const, { label: lt('ltEditOffice'), icon: 'stamp' as IconName, shortcut: 'Ctrl+M', onSelect: () => setOffice(e.id) }] : []),
     ],
@@ -230,7 +232,7 @@ export function ListsView({ nav }: { nav: ReactNode }) {
           <RibbonButton icon="plus" label={t('rbAdd')} onClick={addNew} shortcut="Ctrl+N" />
           <RibbonButton icon="edit" label={t('rbEdit')} onClick={() => chosen && setEditing({ entry: chosen })} disabled={!chosen || fill} shortcut="F2" />
           <RibbonButton icon={chosen && !chosen.is_active ? 'check' : 'pause'} tone={chosen && !chosen.is_active ? 'green' : 'gray'} label={chosen && !chosen.is_active ? t('switchOn') : t('switchOff')}
-            onClick={() => chosen && void toggle(chosen)} disabled={!chosen || !!chosen.system_key || fill} />
+            onClick={() => chosen && void toggle(chosen)} disabled={!chosen || !!chosen.system_key || !!chosen.kind || fill} />
           {special && <RibbonButton icon="gear" label={a('adOpenManager')} onClick={() => (type === 'fields' ? openFields() : setManager(special))} />}
           {mayOffice && <RibbonButton icon="stamp" tone="blue" label={lt('ltEditOffice')} onClick={() => chosen && setOffice(chosen.id)} disabled={!chosen || fill} shortcut="Ctrl+M" />}
         </RibbonGroup>
@@ -325,6 +327,8 @@ function EntryDialog({ type, title, entry, parents, branches, onSaved, onClose }
   const [needsHead, setNeedsHead] = useState(entry?.needs_head ?? false);
   const [finished, setFinished] = useState(entry?.is_finished ?? false);
   const [mustRenew, setMustRenew] = useState(entry?.must_renew ?? false);
+  /** Active, On hold and Closed keep their fee rule; the app's own statuses stay on. */
+  const fixedFee = entry?.kind === 'active' || entry?.kind === 'hold' || entry?.kind === 'closed';
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -332,11 +336,11 @@ function EntryDialog({ type, title, entry, parents, branches, onSaved, onClose }
     setBusy(true);
     try {
       const body: Record<string, unknown> = { name_ku: ku, name_en: en.trim() || null, sort_order: Number(sort) || 0 };
-      if (!entry?.system_key) body.is_active = active;
+      if (!entry?.system_key && !entry?.kind) body.is_active = active;
       if (type === 'cities') body.branch_id = branch ? Number(branch) : null;
       if (type === 'fields') body.parent_id = parent ? Number(parent) : null;
       if (type === 'bureau-types') body.needs_head = needsHead;
-      if (type === 'bureau-statuses') body.must_renew = mustRenew;
+      if (type === 'bureau-statuses') body.must_renew = fixedFee ? entry?.must_renew : mustRenew;
       if (type === 'project-statuses') body.is_finished = finished;
       if (type === 'subscription-plans' && !entry) Object.assign(body, { yearly_amount: 0, currency: 'IQD' });
       if (entry) await api.put(`/lookups/${type}/${entry.id}`, body);
@@ -383,14 +387,13 @@ function EntryDialog({ type, title, entry, parents, branches, onSaved, onClose }
           </div>
         )}
         {type === 'bureau-statuses' && (
-          <div className="span-2 col" style={{ gap: 2 }}>
-            <Checkbox label={a('adMustRenew')} checked={mustRenew} onValue={setMustRenew} />
-            <span className="muted small">{a('adMustRenewHint')}</span>
-          </div>
+          <div className="span-2 col" style={{ gap: 2 }}><SelectField label={a('adFee')} value={fixedFee ? 'fixed' : mustRenew ? '1' : '0'} onValue={(v) => setMustRenew(v === '1')} disabled={fixedFee}
+            options={fixedFee ? [{ value: 'fixed', label: a(feeRule(entry!)) }] : [{ value: '1', label: a('adFeeCounted') }, { value: '0', label: a('adFeeNone') }]} />
+            <span className="muted small">{fixedFee ? a('adFeeFixed') : a('adFeeHint')}</span></div>
         )}
         <TextField label={t('sortOrder')} value={sort} onValue={(v) => setSort(v.replace(/[^\d-]/g, ''))} error={errors.sort_order} ltr />
         <div style={{ alignSelf: 'end', paddingBottom: 8 }}>
-          <Checkbox label={t('active')} checked={active} onValue={setActive} disabled={!!entry?.system_key} />
+          <Checkbox label={t('active')} checked={active} onValue={setActive} disabled={!!entry?.system_key || !!entry?.kind} />
         </div>
       </div>
     </Dialog>

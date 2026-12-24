@@ -7,6 +7,7 @@ const ACTIONS: Record<string, [string, string]> = {
   void: ['هەڵیوەشاندەوە', 'voided'],
   link: ['بەستییەوە', 'linked'],
   renew: ['نوێی کردەوە', 'renewed'],
+  status: ['دۆخی گۆڕی لە', 'changed the status of'],
   print: ['چاپی کرد', 'printed'],
   register: ['وەک ئەندام تۆماری کرد', 'registered as a member'],
   reject: ['پەسەندی نەکرد', 'marked not approved'],

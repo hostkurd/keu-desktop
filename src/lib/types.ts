@@ -13,6 +13,9 @@ export type Me = {
   job_title: string | null;
 };
 
+/** hold: asked for by the owner, no fee for whole years. frozen (by KEU) and suspended: the fee is counted. closed: for good. */
+export type BureauKind = 'active' | 'hold' | 'frozen' | 'suspended' | 'closed';
+
 export type LookupEntry = Named & {
   sort_order: number;
   is_active: boolean;
@@ -24,6 +27,8 @@ export type LookupEntry = Named & {
   needs_head?: boolean;
   /** Bureau statuses: bureaus in it must renew every year (else not renewed). */
   must_renew?: boolean;
+  /** Bureau statuses with their own rules; null for one staff added. */
+  kind?: BureauKind | null;
   /** Project statuses: a project in it frees its supervision staff. */
   is_finished?: boolean;
   /** payment-types: who pays it (a project type needs a project). document-categories: whose files (null = all). */
@@ -222,6 +227,8 @@ export type BureauRow = {
   subscription: SubscriptionBrief | null;
   /** Renewed (paid), partly paid, or not renewed (unpaid: also when the year isn't opened and the bureau's status must renew); null when it need not renew. */
   renewal?: SubscriptionStatus | null;
+  /** On hold in the year shown: no fee. */
+  on_hold?: boolean;
   /** Current members. */
   members_count?: number;
   created_at?: string;

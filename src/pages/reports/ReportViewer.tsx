@@ -7,7 +7,7 @@ import { RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shel
 import { Icon } from '../../ui/Icon';
 import { Dialog, useHost } from '../../ui/popups';
 import { defaults, type Values } from './defs';
-import { findReport, missing, ReportFilters, useCatalog, useMeta, useReportCtx, useReportDoc, useReportOutput } from './common';
+import { findReport, keepOrientation, missing, orientationOf, ReportFilters, useCatalog, useMeta, useReportCtx, useReportDoc, useReportOutput } from './common';
 import { pageSize, ReportPages, type PageSetup } from './Pages';
 import { gridDef, isGridKey } from './gridReport';
 
@@ -114,8 +114,9 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
   const L = (x: { ku: string; en: string }) => ctx.w(x.ku, x.en);
   const size = pageSize(setup.orientation);
 
-  // The report's own page shape, each time a new report comes.
-  useEffect(() => { if (doc) setSetup((s) => ({ ...s, orientation: doc.orientation ?? 'portrait' })); }, [doc]);
+  // The page shape this person chose for the report, else the report's own.
+  useEffect(() => { if (doc && def) setSetup((s) => ({ ...s, orientation: orientationOf(def.key, doc) })); }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const turn = (orientation: PageSetup['orientation']) => { setSetup({ ...setup, orientation }); if (def) keepOrientation(def.key, orientation); };
 
   // Fit to width or to a whole page whenever the page area changes size.
   useLayoutEffect(() => {
@@ -229,8 +230,8 @@ function ViewerBody({ reportKey, initial }: { reportKey: string; initial?: Value
         </RibbonGroup>
 
         <RibbonGroup label={t('ڕێکخستنی پەڕە', 'Page setup')}>
-          <RibbonButton icon="portrait" label={t('ستوونی', 'Portrait')} pressed={setup.orientation === 'portrait'} onClick={() => setSetup({ ...setup, orientation: 'portrait' })} />
-          <RibbonButton icon="landscape" label={t('ئاسۆیی', 'Landscape')} pressed={setup.orientation === 'landscape'} onClick={() => setSetup({ ...setup, orientation: 'landscape' })} />
+          <RibbonButton icon="portrait" label={t('ستوونی', 'Portrait')} pressed={setup.orientation === 'portrait'} onClick={() => turn('portrait')} />
+          <RibbonButton icon="landscape" label={t('ئاسۆیی', 'Landscape')} pressed={setup.orientation === 'landscape'} onClick={() => turn('landscape')} />
           <RibbonColumn>
             {margin('normal', t('پەراوێزی ئاسایی', 'Normal margins'))}
             {margin('narrow', t('پەراوێزی تەسک', 'Narrow margins'))}

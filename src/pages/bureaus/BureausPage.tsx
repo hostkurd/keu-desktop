@@ -27,6 +27,8 @@ import { Icon } from '../../ui/Icon';
 import { NavItem, Pane, PaneTitle } from '../../ui/layout';
 import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { useMembersManager } from './MembersManager';
+import { StatusChip, useBureauStatus } from './status/BureauStatus';
+import { useStatusKinds } from './status/data';
 import { useBureauDialog, type BureauSection } from './BureauDialog';
 import { RenewDialog } from './RenewDialog';
 import { PriceTableDialog } from './PriceTableDialog';
@@ -35,12 +37,11 @@ import { FileManagerDialog } from '../documents/FileManager';
 type View = 'active' | 'all' | 'unpaid' | 'unlinked' | 'nohead';
 type Filters = { type: string; status: string; branch: string; field: string; subscription: string };
 const NO_FILTERS: Filters = { type: '', status: '', branch: '', field: '', subscription: '' };
-/** Bureau status "active" (کارایە) in the lookup list. */
-const ACTIVE_STATUS = 1;
 const THIS_YEAR = new Date().getFullYear();
 
-export function SubscriptionChip({ sub, year, renewal }: { sub: SubscriptionBrief | null; year?: number; renewal?: SubscriptionStatus | null }) {
-  const { t, number } = useI18n();
+export function SubscriptionChip({ sub, year, renewal, hold }: { sub: SubscriptionBrief | null; year?: number; renewal?: SubscriptionStatus | null; /** On hold that year: no fee. */ hold?: boolean }) {
+  const { t, number, lang } = useI18n();
+  if (hold) return <Chip tone="info" title={lang === 'ku' ? 'ئەو ساڵە کرێی ساڵانەی لێ وەرناگیرێت' : 'No yearly fee for that year'}>{lang === 'ku' ? 'هەڵپەسێردراو' : 'On hold'}</Chip>;
   // No year opened: not renewed when the bureau's status must renew (as in the old app).
   if (!sub && renewal === 'unpaid') return <Chip tone="bad" title={t('noSubscriptionYear')}>{t('subUnpaid')}</Chip>;
   if (!sub) return <Chip tone="mute" title={year ? `${year}` : undefined}>{t('subNone')}</Chip>;
@@ -62,6 +63,10 @@ export function BureausPage() {
   const { can } = useAuth();
   const lookups = useLookups();
   const openBureau = useBureauDialog();
+  const changeStatus = useBureauStatus();
+  const kinds = useStatusKinds();
+  const active = kinds.idOf('active');
+  const sw = (ku: string, en: string) => (lang === 'ku' ? ku : en);
   const { pageSize: PER_PAGE } = useSettings();
   const toast = useToast();
   const queryClient = useQueryClient();
@@ -101,7 +106,7 @@ export function BureausPage() {
       ...search.params,
       sort,
       year,
-      'filter[status_id]': view === 'active' ? ACTIVE_STATUS : filters.status || undefined,
+      'filter[status_id]': view === 'active' ? active : filters.status || undefined,
       'filter[type_id]': filters.type || undefined,
       'filter[branch_id]': filters.branch || undefined,
       field_id: filters.field || undefined,
@@ -109,7 +114,7 @@ export function BureausPage() {
       owner_linked: view === 'unlinked' ? 0 : undefined,
       missing_head: view === 'nohead' ? 1 : undefined,
     };
-  }, [search.text, search.scope, sort, view, filters, year]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [search.text, search.scope, sort, view, filters, year, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const counts = useQuery({
     queryKey: ['bureaus', 'counts', year],
@@ -139,6 +144,7 @@ export function BureausPage() {
     );
   };
   const subText = (b: BureauRow) => {
+    if (b.on_hold) return sw('هەڵپەسێردراو', 'On hold');
     const s = b.subscription?.status ?? (b.renewal === 'unpaid' ? 'unpaid' : 'none');
     return t(SUB_LABEL[s] ?? 'subNone');
   };
@@ -156,7 +162,7 @@ export function BureausPage() {
     { key: 'members', label: t('members'), width: '7%', ltr: true, hidden: true, groupable: true, text: (b) => b.members_count ?? 0, sum: (b) => b.members_count ?? 0, render: (b) => number(b.members_count ?? 0) },
     { key: 'fieldCount', label: t('fieldCount'), width: '6%', ltr: true, hidden: true, groupable: true, text: (b) => b.fields.length, render: (b) => number(b.fields.length) },
     { key: 'head', label: t('noHeadShort'), width: '10%', hidden: true, groupable: true, text: (b) => (b.fields_without_head ?? []).map((f) => lookups.label('fields', f)).join('، '), render: (b) => <span className="c-amber">{(b.fields_without_head ?? []).map((f) => lookups.label('fields', f)).join('، ')}</span> },
-    { key: 'sub', label: `${t('subscription')} ${year}`, name: `${t('subscription')} ${year}`, width: '12%', groupable: true, text: subText, render: (b) => <SubscriptionChip sub={b.subscription} year={year} renewal={b.renewal} /> },
+    { key: 'sub', label: `${t('subscription')} ${year}`, name: `${t('subscription')} ${year}`, width: '12%', groupable: true, text: subText, render: (b) => <SubscriptionChip sub={b.subscription} year={year} renewal={b.renewal} hold={b.on_hold} /> },
     { key: 'due', label: t('amountDue'), width: '10%', ltr: true, hidden: true, text: (b) => (b.subscription ? Number(b.subscription.amount_due) : null), sum: (b) => Number(b.subscription?.amount_due ?? 0), render: (b) => money(b.subscription?.amount_due) },
     { key: 'paid', label: t('paidAmount'), width: '10%', ltr: true, hidden: true, text: (b) => (b.subscription ? Number(b.subscription.paid) : null), sum: (b) => Number(b.subscription?.paid ?? 0), render: (b) => <span className="c-green">{money(b.subscription?.paid)}</span> },
     { key: 'remaining', label: t('remaining'), width: '10%', ltr: true, hidden: true, text: (b) => (b.subscription ? Number(b.subscription.remaining) : null), sum: (b) => Number(b.subscription?.remaining ?? 0), render: (b) => <b>{money(b.subscription?.remaining)}</b> },
@@ -177,6 +183,8 @@ export function BureausPage() {
       { label: t('rbMembers'), icon: 'users', onSelect: () => openMembers(b.id) },
       { label: t('rbSubs'), icon: 'calendar', onSelect: () => openRow(b, 'subscriptions') },
       { label: t('rbProjects'), icon: 'project', onSelect: () => openRow(b, 'projects') },
+      { label: sw('گۆڕینی دۆخ', 'Status'), icon: 'pause', disabled: !can('bureaus.edit') || kinds.kindOf(b.status_id) === 'closed', onSelect: () => changeStatus(b.id) },
+      { label: sw('کەشفی حساب', 'Statement'), icon: 'print', disabled: !can('reports.view'), onSelect: () => report('bureau-statement', { bureau: String(b.id), bureau__label: b.name, bureau__no: String(b.keu_id) }) },
       { label: t('documents'), icon: 'folder', disabled: !can('documents.bureaus.view'), onSelect: () => setDocsFor(b) },
       { label: t('letter'), icon: 'letter', disabled: !can('letters.create'), onSelect: () => openLetter({ new: true, bureau: { id: b.id, keu_id: b.keu_id, name: b.name } }) },
       { label: t('rbReport'), icon: 'print', disabled: !can('reports.view'), onSelect: () => report('bureau-profile', { bureau: String(b.id), bureau__label: b.name, bureau__no: String(b.keu_id) }) },
@@ -244,6 +252,7 @@ export function BureausPage() {
         <RibbonGroup label={t('selectedBureau')}>
           <RibbonButton icon="users" tone="violet" label={t('rbMembers')} onClick={() => chosen && openMembers(chosen.id)} disabled={!chosen} />
           <RibbonButton icon="money" tone="green" label={t('rbPayment')} onClick={() => chosen && payments.newPayment({ bureau: { id: chosen.id, keu_id: chosen.keu_id, name: chosen.name } })} disabled={!chosen || !can('payments.bureaus.create')} />
+          <RibbonButton changes icon="pause" tone="amber" label={sw('دۆخ', 'Status')} onClick={() => chosen && changeStatus(chosen.id)} disabled={!chosen || !can('bureaus.edit') || kinds.kindOf(chosen.status_id) === 'closed'} />
           <RibbonColumn>
             <RibbonSmall icon="calendar" label={t('rbSubs')} onClick={() => chosen && openRow(chosen, 'subscriptions')} disabled={!chosen} />
             <RibbonSmall icon="project" label={t('rbProjects')} onClick={() => chosen && openRow(chosen, 'projects')} disabled={!chosen} />
@@ -307,7 +316,7 @@ export function BureausPage() {
         table={{
           label: t('bureaus'), rows, rowKey: (b) => b.id, selected, onSelect: (b) => setSelected(b.id), onOpen: (b) => openRow(b),
           rowClass: (b) => (b === exactRow ? 'exact' : undefined), onContextMenu: rowMenu, sort, onSort: setSort,
-          loading: list.isLoading, dim: (b) => b.status_id !== ACTIVE_STATUS, empty: t('noResults'),
+          loading: list.isLoading, dim: (b) => b.status_id !== active, empty: t('noResults'),
         }}
       />
 
@@ -363,7 +372,7 @@ function Preview({ row, year, onOpen }: { row: BureauRow; year: number; onOpen: 
         <span className="bureau-ico lg"><Icon name="building" size={34} /></span>
         <div style={{ fontSize: 16, fontWeight: 700, textAlign: 'center' }}>{row.name}</div>
         <div className="muted">{t('bureauNo')} {row.keu_id}</div>
-        <Chip tone={row.status_id === ACTIVE_STATUS ? 'ok' : 'mute'}>{lookups.label('bureau-statuses', row.status_id)}</Chip>
+        <StatusChip id={row.status_id} />
       </div>
       <dl style={{ margin: 0, padding: '12px 18px', display: 'grid', gridTemplateColumns: '80px minmax(0, 1fr)', gap: '9px 10px', fontSize: 12.5 }}>
         {facts.map(([k, v]) => (
@@ -374,7 +383,7 @@ function Preview({ row, year, onOpen }: { row: BureauRow; year: number; onOpen: 
         ))}
       </dl>
       <div style={{ margin: '0 18px', padding: 12, border: '1px solid var(--line)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5 }}>
-        <div className="row"><b className="grow">{t('subscription')} {year}</b><SubscriptionChip sub={sub} year={year} renewal={row.renewal} /></div>
+        <div className="row"><b className="grow">{t('subscription')} {year}</b><SubscriptionChip sub={sub} year={year} renewal={row.renewal} hold={row.on_hold} /></div>
         {sub ? (
           <>
             <div className="row"><span className="muted grow">{t('amountDue')}</span><span>{money(sub.amount_due, sub.currency)}</span></div>

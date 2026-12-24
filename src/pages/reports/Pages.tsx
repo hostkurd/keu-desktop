@@ -1,5 +1,5 @@
 import { QrSvg } from '../engineers/PersonalQr';
-import { Fragment, forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, forwardRef, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useI18n } from '../../lib/i18n';
 import { Icon } from '../../ui/Icon';
@@ -42,24 +42,26 @@ function hl(text: string, find: string): ReactNode {
 function CellView({ c, col, find, tag: Tag = 'td' }: { c: Cell; col?: Column; find: string; tag?: 'td' | 'dd' }) {
   const o = cellObj(c);
   const cls = [col?.kind === 'num' && 'n', isLtr(col, c) && 'ltr', (o.bold ?? col?.bold) && 'b', o.tone].filter(Boolean).join(' ');
-  return <Tag className={cls || undefined}>{hl(cellText(c), find)}</Tag>;
+  return <Tag className={cls || undefined}>{o.chips ? <span className="rp-chips">{o.chips.map((x) => <i key={x.v} className={x.tone}>{hl(x.v, find)}</i>)}</span> : hl(cellText(c), find)}</Tag>;
 }
 
-function TableBlock({ block, from = 0, to, title = true, foot = true, find, measure, widths }: {
+function TableBlock({ block, from = 0, to, title = true, foot = true, find, measure, widths, fit }: {
+  /** Shrinks the letters of a table too wide for the page. */
+  fit?: number;
   block: Extract<Block, { kind: 'table' }>; from?: number; to?: number; title?: boolean; foot?: boolean; find: string; measure?: boolean;
   /** Column widths measured over all rows, so every page's piece lines up and wraps as measured. */
   widths?: number[];
 }) {
   const rows = block.rows.slice(from, to ?? block.rows.length);
   return (
-    <div className="rp-block" data-part="table">
+    <div className="rp-block" data-part="table" style={fit && fit < 1 ? { '--fit': fit } as CSSProperties : undefined}>
       {title && block.title && <h4 data-part="title">{hl(block.title, find)}</h4>}
       <table className="rp-t" style={widths ? { tableLayout: 'fixed' } : undefined}>
         {widths ? <colgroup>{widths.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
           : block.columns.some((c) => c.width) && <colgroup>{block.columns.map((c, i) => <col key={i} style={{ width: c.width }} />)}</colgroup>}
         <thead data-part="thead"><tr>{block.columns.map((c, i) => <th key={i} className={c.kind === 'num' ? 'n' : undefined}>{hl(c.label, find)}</th>)}</tr></thead>
         <tbody>
-          {rows.map((r, i) => <tr key={from + i} data-part={measure ? 'row' : undefined}>{block.columns.map((c, j) => <CellView key={j} c={r[j]} col={c} find={find} />)}</tr>)}
+          {rows.map((r, i) => <tr key={from + i} data-ref={block.rowRefs?.[from + i]} data-part={measure ? 'row' : undefined}>{block.columns.map((c, j) => <CellView key={j} c={r[j]} col={c} find={find} />)}</tr>)}
           {block.rows.length === 0 && <tr data-part={measure ? 'row' : undefined}><td colSpan={block.columns.length} className="rp-empty">{block.empty ?? '—'}</td></tr>}
         </tbody>
         {foot && block.foot && <tfoot data-part="tfoot"><tr>{block.columns.map((c, j) => <CellView key={j} c={block.foot![j]} col={c} find={find} />)}</tr></tfoot>}
@@ -72,7 +74,7 @@ const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const cellHtml = (c: Cell, col?: Column) => {
   const o = cellObj(c);
   const cls = [col?.kind === 'num' && 'n', isLtr(col, c) && 'ltr', (o.bold ?? col?.bold) && 'b', o.tone].filter(Boolean).join(' ');
-  return `<td${cls ? ` class="${cls}"` : ''}>${esc(cellText(c))}</td>`;
+  return `<td${cls ? ` class="${cls}"` : ''}>${o.chips ? `<span class="rp-chips">${o.chips.map((x) => `<i class="${x.tone ?? ''}">${esc(x.v)}</i>`).join('')}</span>` : esc(cellText(c))}</td>`;
 };
 
 /**
@@ -153,9 +155,22 @@ export function Foot({ meta, page, pages }: { meta: PageMeta; page: number; page
   );
 }
 
+/** The least size a wide table shrinks to (12px letters become 7.5px). */
+const LEAST_FIT = 0.62;
+/** Shrinks a table that is wider than the page, such as a landscape report turned to portrait, until its last column is on the paper. */
+function fitTable(el: HTMLElement): number {
+  const table = el.querySelector('table')!;
+  let fit = 1;
+  const wide = () => { el.style.setProperty('--fit', String(fit)); return table.offsetWidth > el.clientWidth + 1; };
+  if (!wide()) return 1;
+  fit = Math.min(0.97, Math.ceil((el.clientWidth / table.offsetWidth) * 100) / 100);
+  while (wide() && fit > LEAST_FIT) fit = Math.round((fit - 0.03) * 100) / 100;
+  return fit;
+}
+
 /** Splits the blocks into pages by measuring them at the page's content width. */
-function paginate(root: HTMLElement, doc: ReportDoc, contentH: number): { pages: Frag[][]; widths: Record<number, number[]> } {
-  const widths: Record<number, number[]> = {};
+function paginate(root: HTMLElement, doc: ReportDoc, contentH: number): { pages: Frag[][]; widths: Record<number, number[]>; fits: Record<number, number> } {
+  const widths: Record<number, number[]> = {}; const fits: Record<number, number> = {};
   const h = (el: Element | null | undefined) => (el ? el.getBoundingClientRect().height : 0);
   const headH = h(root.querySelector('[data-part=head]')) + GAP;
   const titleH = h(root.querySelector('[data-part=doctitle]')) + GAP;
@@ -176,6 +191,7 @@ function paginate(root: HTMLElement, doc: ReportDoc, contentH: number): { pages:
       used += bh;
       return;
     }
+    fits[b] = fitTable(el);
     const titleBH = block.title ? h(el.querySelector('[data-part=title]')) : 0;
     const theadH = h(el.querySelector('[data-part=thead]'));
     const tfootH = block.foot ? h(el.querySelector('[data-part=tfoot]')) : 0;
@@ -218,7 +234,7 @@ function paginate(root: HTMLElement, doc: ReportDoc, contentH: number): { pages:
     }
   });
   if (cur.length || pages.length === 0) pages.push(cur);
-  return { pages, widths };
+  return { pages, widths, fits };
 }
 
 /** How many times the find text shows on each page, counting the same text the page highlights. */
@@ -273,8 +289,9 @@ export const ReportPages = forwardRef<HTMLDivElement, {
   const { dir } = useI18n();
   const measure = useRef<HTMLDivElement>(null);
   const own = useRef<HTMLDivElement | null>(null);
-  const [laid, setLaid] = useState<{ pages: Frag[][]; widths: Record<number, number[]> } | null>(null);
-  const pages = laid?.pages ?? null;
+  const [laid, setLaid] = useState<{ doc: ReportDoc; pages: Frag[][]; widths: Record<number, number[]>; fits: Record<number, number> } | null>(null);
+  // Pages laid out for the report before this one point at blocks it may not have.
+  const pages = laid?.doc === doc ? laid.pages : null;
   const size = pageSize(setup.orientation);
   const m = marginPx(setup.margins);
   const z = zoom / 100;
@@ -289,10 +306,10 @@ export const ReportPages = forwardRef<HTMLDivElement, {
     let last = '';
     const run = () => {
       const result = paginate(el, doc, size.h - 2 * m);
-      const key = result.pages.map((p) => p.map((f) => `${f.b}:${f.from}-${f.to}`).join(',')).join('|');
+      const key = result.pages.map((p) => p.map((f) => `${f.b}:${f.from}-${f.to}`).join(',')).join('|') + JSON.stringify(result.fits);
       if (key === last) return;
       last = key;
-      setLaid(result);
+      setLaid({ doc, ...result });
       onPages?.(result.pages.length);
     };
     run();
@@ -381,7 +398,7 @@ export const ReportPages = forwardRef<HTMLDivElement, {
   const frag = (f: Frag, i: number, hits: string) => {
     const block = doc.blocks[f.b];
     return block.kind === 'table'
-      ? <TableBlock key={i} block={block} from={f.from} to={f.to} title={f.title} foot={f.foot} find={hits} widths={laid?.widths[f.b]} />
+      ? <TableBlock key={i} block={block} from={f.from} to={f.to} title={f.title} foot={f.foot} find={hits} widths={laid?.widths[f.b]} fit={laid?.fits[f.b]} />
       : <BlockView key={i} block={block} find={hits} />;
   };
 

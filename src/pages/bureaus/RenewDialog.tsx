@@ -33,8 +33,9 @@ export function RenewDialog({ defaultYear, onClose }: { defaultYear: number; onC
   const [year, setYear] = useState(String(Math.max(defaultYear, now)));
   const [source, setSource] = useState<Source>('table');
   const [installments, setInstallments] = useState('1');
-  const statuses = lookups.list('bureau-statuses');
-  const [only, setOnly] = useState<number[]>(statuses.filter((s) => s.id === 1).map((s) => s.id));
+  // Closed bureaus get no new year; bureaus on hold in the year are left out by the server.
+  const statuses = lookups.list('bureau-statuses').filter((s) => s.kind !== 'closed');
+  const [only, setOnly] = useState<number[]>(statuses.filter((s) => s.must_renew).map((s) => s.id));
   const [busy, setBusy] = useState(false);
   const [editPrices, setEditPrices] = useState(false);
   const [result, setResult] = useState<Result | null>(null);

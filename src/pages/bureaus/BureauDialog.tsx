@@ -16,12 +16,14 @@ import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, SectionTitle, SideLayout, useToast, MessageBox } from '../../ui/popups';
 import { ChooseHead, FieldHeads, useMemberActions } from './members';
 import { DocumentsSection } from '../documents/FileManager';
+import { BureauStatusSection, StatusChip, useBureauStatus } from './status/BureauStatus';
+import { useStatusKinds } from './status/data';
 import { BureauStaff, useStaffText } from '../projects/Staff';
 import { BureauMembers, BureauPayments, BureauProjects, BureauSubscriptions } from './BureauParts';
 
 /* ---- Opening the dialog from anywhere ----------------------------------- */
 
-export type BureauSection = 'general' | 'owner' | 'fields' | 'members' | 'staff' | 'subscriptions' | 'projects' | 'payments' | 'documents';
+export type BureauSection = 'general' | 'owner' | 'fields' | 'members' | 'staff' | 'subscriptions' | 'projects' | 'payments' | 'documents' | 'status';
 type Target = { id: number | 'new'; section?: BureauSection; n: number };
 type Opener = (id: number | 'new', section?: BureauSection) => void;
 const BureauDialogContext = createContext<Opener>(() => {});
@@ -85,6 +87,7 @@ const FORM_SECTIONS: { key: BureauSection; label: Key; icon: IconName; hint: Key
 const RECORD_SECTIONS: { key: BureauSection; label: Key; icon: IconName; hint: Key; permission?: string }[] = [
   { key: 'members', label: 'members', icon: 'users', hint: 'membersHint' },
   { key: 'staff', label: 'projectStaff', icon: 'userplus', hint: 'projectStaffHint', permission: 'supervision.view' },
+  { key: 'status', label: 'status', icon: 'pause', hint: 'bureauGeneralHint' },
   { key: 'subscriptions', label: 'subscriptions', icon: 'calendar', hint: 'subscriptionsHint' },
   { key: 'projects', label: 'supervisionProjects', icon: 'project', hint: 'projectsHint', permission: 'supervision.view' },
   { key: 'payments', label: 'payments', icon: 'money', hint: 'bureauPaymentsHint', permission: 'payments.bureaus.view' },
@@ -98,7 +101,7 @@ function sectionOf(field: string): BureauSection {
 function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; first?: BureauSection; onOpen: Opener; onClose: () => void }) {
   const isNew = id === 'new';
   const bureauId = isNew ? 0 : id;
-  const { t, number } = useI18n();
+  const { t, number, lang } = useI18n();
   const { can } = useAuth();
   const lookups = useLookups();
   const toast = useToast();
@@ -119,6 +122,9 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
   const [choosingHead, setChoosingHead] = useState<number | null>(null);
   const memberActions = useMemberActions();
   const st = useStaffText();
+  const sw = (ku: string, en: string) => (lang === 'ku' ? ku : en);
+  const changeStatus = useBureauStatus();
+  const kinds = useStatusKinds();
 
   const bureau = useQuery({
     queryKey: ['bureau', bureauId],
@@ -136,7 +142,9 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
       // Member changes (a new head, …) refetch the bureau: keep what the user is typing.
       const v = toValues(bureau.data);
       const before = JSON.stringify(initialRef.current);
-      setValues((prev) => (JSON.stringify(prev) === before ? v : prev));
+      // The status is changed in its own window, so an open form follows it.
+      const status = initialRef.current.status_id;
+      setValues((prev) => (JSON.stringify(prev) === before ? v : prev.status_id === status ? { ...prev, status_id: v.status_id } : prev));
       setInitial(v);
       initialRef.current = v;
     }
@@ -229,7 +237,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
   const subtitle = (
     <span className="row" style={{ gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
       <span>{t('bureauNo')} {values.keu_id || '—'}</span>
-      {(isNew || b) && values.status_id && <Chip tone={values.status_id === '1' ? 'ok' : 'mute'}>{lookups.label('bureau-statuses', Number(values.status_id))}</Chip>}
+      {(isNew || b) && values.status_id && <StatusChip id={Number(values.status_id)} />}
       {ownerMissing && <Chip tone="warn">{t('ownerNotLinkedShort')}</Chip>}
       {dirty && <Chip tone="warn">{t('unsaved')}</Chip>}
       {ro && <Chip tone="info">{t('readOnly')}</Chip>}
@@ -302,7 +310,8 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
         <fieldset className="form-fieldset" disabled={loading || (!!bureau.error && !bureau.data)}>
         {recordSection ? (
           <>
-            <SectionTitle icon={recordSection.icon} title={t(recordSection.label)} hint={recordSection.key === 'staff' ? st('hint') : t(recordSection.hint)} />
+            <SectionTitle icon={recordSection.icon} title={t(recordSection.label)} hint={recordSection.key === 'status' ? sw('کارا، هەڵپەسێردراو، سڕکراو، ڕاگیراو یان داخراو، لەگەڵ ماوەکان', 'Active, on hold, frozen, suspended or closed, with their dates') : recordSection.key === 'staff' ? st('hint') : t(recordSection.hint)} />
+            {section === 'status' && <BureauStatusSection bureauId={bureauId} />}
             {section === 'members' && <BureauMembers bureauId={bureauId} />}
             {section === 'staff' && <BureauStaff bureauId={bureauId} />}
             {section === 'subscriptions' && <BureauSubscriptions bureauId={bureauId} />}
@@ -318,7 +327,21 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
                 <TextField label={t('bureauNo')} required value={values.keu_id} onValue={(v) => set('keu_id')(v.replace(/\D/g, ''))} error={err('keu_id')} ltr readOnly={ro} hint={isNew ? t('keuIdHint') : undefined} />
                 <TextField label={t('bureauName')} required value={values.name} onValue={set('name')} error={err('name')} readOnly={ro} />
                 <LookupPicker label={t('type')} required type="bureau-types" value={values.type_id} onValue={set('type_id')} error={err('type_id')} disabled={ro} />
-                <LookupPicker label={t('status')} required type="bureau-statuses" value={values.status_id} onValue={set('status_id')} error={err('status_id')} disabled={ro} />
+                {/* Active and statuses staff added are chosen here; hold, freeze, suspend and close have their own window. */}
+                {isNew || (kinds.custom && kinds.free(b?.status_id)) ? (
+                  <div className="row" style={{ gap: 8, alignItems: 'flex-end' }}>
+                    <LookupPicker label={t('status')} required type="bureau-statuses" value={values.status_id} onValue={set('status_id')} error={err('status_id')} disabled={ro} filter={(e) => !e.kind || e.kind === 'active'} fieldClass="grow" />
+                    {!isNew && !ro && <Button icon="edit" onClick={() => changeStatus(bureauId)}>{sw('گۆڕینی دۆخ', 'Change status')}</Button>}
+                  </div>
+                ) : (
+                  <div className="field"><label>{t('status')}</label>
+                    <div className="row" style={{ gap: 8, height: 32 }}>
+                      <StatusChip id={Number(values.status_id)} />
+                      <span className="grow" />
+                      {!ro && kinds.kindOf(Number(values.status_id)) !== 'closed' && <Button icon="edit" onClick={() => changeStatus(bureauId)}>{sw('گۆڕینی دۆخ', 'Change status')}</Button>}
+                    </div>
+                  </div>
+                )}
                 <LookupPicker label={t('branch')} type="branches" value={values.branch_id} onValue={set('branch_id')} error={err('branch_id')} disabled={ro} />
                 <TextField label={t('phone')} value={values.phone} onValue={set('phone')} error={err('phone')} ltr readOnly={ro} />
                 <TextField label={t('emailAddress')} value={values.email} onValue={set('email')} error={err('email')} ltr readOnly={ro} />
