@@ -62,9 +62,14 @@ export function DeleteBox({ r, onClose }: { r: RegistrationRow; onClose: () => v
 }
 
 /**
- * Finds a form by its QR code or number. Only the digits count: with a
- * Kurdish keyboard the scanner types other letters than "KEU-REG:P-".
+ * The form number in a typed number ("P-00041", "41") or a scanned QR code:
+ * the address of the public page, which ends in "?P-00041", or "KEU-REG:P-00041"
+ * on older forms. Only the last digits count: with a Kurdish keyboard the
+ * scanner types other letters.
  */
+const formNumber = (text: string) => digits(text.match(/[\d٠-٩۰-۹]+(?=[^\d٠-٩۰-۹]*$)/)?.[0] ?? '');
+
+/** Finds a form by its QR code or number. */
 export function ScanBox({ onClose, onFound }: { onClose: () => void; onFound: (r: Registration) => void }) {
   const w = useRgText();
   const { t } = useI18n();
@@ -72,7 +77,7 @@ export function ScanBox({ onClose, onFound }: { onClose: () => void; onFound: (r
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const find = async () => {
-    const id = Number(digits(text));
+    const id = Number(formNumber(text));
     if (!id || busy) return;
     setBusy(true);
     try {
@@ -86,7 +91,7 @@ export function ScanBox({ onClose, onFound }: { onClose: () => void; onFound: (r
   };
   return (
     <Dialog icon="qr" iconTone="violet" title={w('scanTitle')} width={440} onClose={onClose}
-      footer={<><span className="grow" /><Button onClick={onClose}>{w('cancel')}</Button><Button variant="primary" busy={busy} disabled={!digits(text)} onClick={() => void find()}>{w('openForm')}</Button></>}>
+      footer={<><span className="grow" /><Button onClick={onClose}>{w('cancel')}</Button><Button variant="primary" busy={busy} disabled={!formNumber(text)} onClick={() => void find()}>{w('openForm')}</Button></>}>
       <div className="col" style={{ gap: 12 }}>
         <TextField label={w('no')} ltr autoFocus placeholder="P-00041" value={text} error={error} onValue={(x) => { setText(x); setError(undefined); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void find(); } }} />
