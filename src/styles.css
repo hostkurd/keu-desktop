@@ -1845,3 +1845,60 @@ button.lt-field:disabled { cursor: default; opacity: .6; }
 .st-check.ok { background: var(--ok-bg); color: var(--ok); } .st-check.bad { background: var(--bad-bg); color: var(--bad); }
 .st-problems { margin: 10px 0 0; flex-shrink: 0; max-height: 120px; overflow-y: auto; }
 .history-table { display: flex; flex: 1 1 auto; min-height: 160px; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
+
+/* ---- Projects: code, works, payment states ------------------------------- */
+.p-code { font: 700 12.5px 'Segoe UI', Vazirmatn, sans-serif; color: var(--accent); letter-spacing: .3px; white-space: nowrap; }
+.p-code.big { font-size: 17px; }
+.p-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: none; }
+.p-dot.ok { background: #1f9d4d; } .p-dot.part { background: #e08a00; } .p-dot.no { background: #d0342c; } .p-dot.none { background: #b8c1cc; }
+.p-cell { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.p-clip { unicode-bidi: plaintext; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[dir=ltr] .p-clip { text-align: left; }
+.p-legend { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.p-legend .p-dot:not(:first-child) { margin-inline-start: 8px; }
+/* Preview beside the list */
+.p-prev { display: flex; flex-direction: column; gap: 10px; padding: 16px; text-align: center; align-items: center; }
+.p-prev > .pq-tile { align-self: center; }
+.p-prev > .row { width: 100%; }
+.p-facts { margin: 0; width: 100%; display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 7px 10px; font-size: 12.5px; text-align: start; }
+.p-facts.wide { grid-template-columns: 170px minmax(0, 1fr); }
+.p-facts dt { color: var(--muted); } .p-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.p-facts dd.ltr { text-align: end; } [dir=ltr] .p-facts dd.ltr { text-align: start; }
+.p-pw { width: 100%; border: 1px solid var(--line); border-radius: 8px; text-align: start; font-size: 12.5px; }
+.p-pw > div { padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; } .p-pw > div + div { border-top: 1px solid var(--line-2); }
+/* New project: one row per work */
+.p-wrows { display: flex; flex-direction: column; gap: 8px; }
+.p-wrow { display: grid; grid-template-columns: 150px minmax(0, 1fr) 170px; gap: 14px; align-items: center; }
+.p-wrow .field { position: relative; } .p-wrow .field > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.p-wtax { text-align: end; }
+/* Project window */
+.p-top { display: flex; gap: 14px; align-items: stretch; }
+.p-stats { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.p-stat { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font: inherit; color: inherit; cursor: pointer; text-align: start; }
+.p-stat:hover, .p-card:hover, .p-side:hover:not(:disabled) { border-color: #9db8db; background: #f7faff; }
+.p-stat > .ico { color: var(--accent); } .p-stat b { font-size: 20px; margin-inline-end: 6px; } .p-stat small { display: block; color: var(--muted); font-size: 12px; }
+.p-att { border: 1px solid #f3d19c; background: #fff8ec; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.p-att > b { color: #8a4b00; gap: 7px; }
+.p-att button { display: flex; justify-content: space-between; border: 0; border-top: 1px solid #f6e2c0; background: none; font: inherit; color: inherit; padding: 5px 4px; cursor: pointer; } .p-att button:hover { background: #fdf0d9; }
+.p-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.p-card { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 9px; font: inherit; color: inherit; cursor: pointer; text-align: start; min-width: 0; }
+.p-card.add { border-style: dashed; align-items: center; justify-content: center; gap: 4px; min-height: 104px; }
+.p-prog { height: 5px; border-radius: 3px; background: var(--line-2); overflow: hidden; } .p-prog i { display: block; height: 100%; background: #1f9d4d; }
+.p-same { display: flex; gap: 8px; background: #eef4fc; color: #1d4f8a; border-radius: 8px; padding: 10px 12px; font-size: 12.5px; }
+.p-empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 60px 0; color: var(--muted); }
+.p-duebox { display: flex; align-items: center; padding: 10px 14px; border-radius: 8px; background: var(--ok-bg); color: var(--ok); } .p-duebox b { font-size: 17px; }
+/* Possible duplicates */
+.p-pair { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.p-side { flex: 1; border: 1px solid var(--line-2); border-radius: 8px; padding: 7px 10px; display: flex; gap: 12px; background: var(--panel); min-width: 0; font: inherit; color: inherit; text-align: start; cursor: pointer; } .p-side:disabled { opacity: .5; cursor: default; }
+/* Owner's sheet (A6) and site sticker (A5) */
+.pq-zoom.site { zoom: .58; }
+.pq-a5 { width: 148mm; height: 210mm; }
+.p-sheet .p-sheet-code { font: 700 24px 'Segoe UI', sans-serif; color: #0b4a8b; }
+.p-sheet-rows { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 11.5px; width: 100%; } .p-sheet-rows span { color: #5b6675; }
+.p-site { border: 3mm solid #0b4a8b; padding: 9mm 8mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; text-align: center; }
+.p-site > div { display: flex; flex-direction: column; align-items: center; gap: 2mm; } .p-site > div b { font-size: 21px; } .p-site > div span { font-size: 15px; color: #5b6675; } .p-site img { width: 20mm; }
+.p-site-code { font: 800 58px 'Segoe UI', sans-serif; color: #0b4a8b; line-height: 1; } .p-site-hint { font-size: 14px; color: #5b6675; }
+/* Report: the project's code and QR at the top */
+.rp-proj { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: center; border: 1px solid #cfd9e6; border-radius: 8px; padding: 12px 16px; }
+.rp-proj .rp-code { font: 800 28px 'Segoe UI', sans-serif; color: #0b4a8b; display: block; margin-bottom: 6px; text-align: start; }
+.tx-stats b .ltr { font: inherit; color: inherit; }

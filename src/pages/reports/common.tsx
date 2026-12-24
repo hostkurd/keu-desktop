@@ -4,11 +4,13 @@ import { useAuth } from '../../lib/auth';
 import { saveBinary } from '../../lib/files';
 import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
+import type { ProjectRow } from '../../lib/types';
 import { Checkbox, DateField, SelectField } from '../../ui/controls';
 import { LookupPicker } from '../../ui/LookupPicker';
 import { useToast } from '../../ui/popups';
 import { RecordSearch } from '../../ui/RecordSearch';
 import { BureauSearch, EngineerSearch } from '../../ui/SearchBoxes';
+import { Code } from '../projects/common';
 import { catalog, type Ctx, type ReportDef, type ReportGroup, type Values } from './defs';
 import type { ReportDoc } from './model';
 import { excelOf, pdfOf, printPages, withAllPages } from './output';
@@ -109,7 +111,6 @@ export function useReportOutput() {
   };
 }
 
-type ProjectHit = { id: number; name: string; bureau: { keu_id: number; name: string } | null; start_date: string | null };
 
 /** A report's filters as form fields. Picked people and bureaus keep their name in `${key}__label`. */
 export function ReportFilters({ def, values, onValues, ctx }: { def: ReportDef; values: Values; onValues: (v: Values) => void; ctx: Ctx }) {
@@ -131,12 +132,12 @@ export function ReportFilters({ def, values, onValues, ctx }: { def: ReportDef; 
             onValue={(id, e) => set(f.key, id ? String(id) : '', { [`${f.key}__label`]: e?.full_name ?? '', [`${f.key}__no`]: e ? String(e.keu_id) : '' })} /></div>;
           case 'bureau': return <div key={f.key} className="rp-pick"><BureauSearch label={label} value={v ? Number(v) : null} shown={v ? { id: Number(v), keu_id: Number(values[`${f.key}__no`] ?? 0), name: values[`${f.key}__label`] ?? '' } : null}
             onValue={(id, b) => set(f.key, id ? String(id) : '', { [`${f.key}__label`]: b?.name ?? '', [`${f.key}__no`]: b ? String(b.keu_id) : '' })} /></div>;
-          case 'project': return <div key={f.key} className="rp-pick"><RecordSearch<ProjectHit> label={label} value={v ? Number(v) : null} icon="project" queryKey="projects"
-            placeholder={ctx.w('ناوی پڕۆژە بنووسە', 'Type a project name')} typeHint={ctx.w('ناوی پڕۆژە یان نووسینگە', 'Project or bureau name')}
+          case 'project': return <div key={f.key} className="rp-pick"><RecordSearch<ProjectRow> label={label} value={v ? Number(v) : null} icon="project" queryKey="projects"
+            placeholder={ctx.w('کۆد یان ناوی پرۆژە بنووسە', 'Type a project code or name')} typeHint={ctx.w('کۆد، ناو، خاوەن یان نووسینگە', 'Code, name, owner or bureau')}
             shown={v ? <span>{values[`${f.key}__label`]}</span> : null}
-            onPick={(p) => set(f.key, p ? String(p.id) : '', { [`${f.key}__label`]: p?.name ?? '' })}
-            search={(q) => api.get<Page<ProjectHit>>('/projects', { q, per_page: 20 }).then((r) => r.data)}
-            item={(p) => <><span className="grow">{p.name}</span><span className="muted small">{p.bureau ? `${p.bureau.keu_id} · ${p.bureau.name}` : ''}</span><span className="muted small ltr">{p.start_date}</span></>} /></div>;
+            onPick={(p) => set(f.key, p ? String(p.id) : '', { [`${f.key}__label`]: p ? `${p.code} · ${p.name}` : '' })}
+            search={(q) => api.get<Page<ProjectRow>>('/projects', { q, per_page: 20 }).then((r) => r.data)}
+            item={(p) => <><Code c={p.code} /><span className="grow">{p.name}</span><span className="muted small">{p.owner_name}</span></>} /></div>;
         }
       })}
     </>

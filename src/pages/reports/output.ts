@@ -159,7 +159,8 @@ export function excelOf(doc: ReportDoc, rtl: boolean, detailsName: string): Uint
   const sheets: XlsxSheet[] = [];
   const facts: (string | number | null)[][] = [];
   for (const b of doc.blocks) {
-    if (b.kind === 'kv') b.items.forEach(([k, v]) => facts.push([k, cellValue(v)]));
+    if (b.kind === 'project') facts.push([b.code, null]);
+    if (b.kind === 'kv' || b.kind === 'project') b.items.forEach(([k, v]) => facts.push([k, cellValue(v)]));
     if (b.kind === 'cards') b.items.forEach((c) => facts.push([c.label, c.value]));
     if (b.kind === 'table') {
       sheets.push({

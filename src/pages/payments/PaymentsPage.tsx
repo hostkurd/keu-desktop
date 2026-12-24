@@ -21,6 +21,7 @@ import { NavItem, Pane, PaneTitle } from '../../ui/layout';
 import { Dialog, Menu, useMenu, useToast } from '../../ui/popups';
 import { useBureauDialog } from '../bureaus/BureauDialog';
 import { useEngineerDialog } from '../engineers/EngineerDialog';
+import { Code } from '../projects/common';
 import { useProjectDialog } from '../projects/ProjectDialog';
 import { usePayments } from './PaymentDialog';
 import { periodAt, shiftPeriod, timeOf, today, useMoney, usePaymentDetail, usePaymentType, type Period } from './common';
@@ -87,7 +88,7 @@ export function PaymentsPage() {
     { key: 'payerSide', label: t('payPayerSide'), width: '10%', hidden: true, text: (p) => (p.payer === 'engineer' ? t('engineers') : t('bureaus')), render: (p) => (p.payer === 'engineer' ? t('engineers') : t('bureaus')) },
     { key: 'type', label: t('type'), width: period.kind === 'day' ? '25%' : '24%', text: (p) => typeName(p), render: (p) => typeCell(p) },
     { key: 'year', label: t('forYear'), width: '8%', ltr: true, hidden: true, text: (p) => p.for_year ?? '', render: (p) => p.for_year ?? '' },
-    { key: 'project', label: t('project'), width: '16%', hidden: true, text: (p) => p.project_name ?? '', render: (p) => p.project_name ?? '' },
+    { key: 'project', label: t('project'), width: '16%', hidden: true, text: (p) => (p.project_name ? `${p.project_code} · ${p.project_name}` : ''), render: (p) => p.project_name && p.project_code && <><Code c={p.project_code} /> {p.project_name}</> },
     { key: 'amount', label: t('payColAmount'), width: '14%', ltr: true, bold: true, sort: 'amount', groupable: false, text: (p) => `${number(Number(p.amount))} ${p.currency}`, render: (p) => <span style={p.voided ? { textDecoration: 'line-through' } : undefined}>{money(p.amount, p.currency)}</span> },
     { key: 'iqd', label: `${t('amount')} IQD`, width: '11%', ltr: true, hidden: true, groupable: false, text: (p) => amountIn('IQD')(p) || null, sum: amountIn('IQD'), render: (p) => (amountIn('IQD')(p) ? number(amountIn('IQD')(p)) : '') },
     { key: 'usd', label: `${t('amount')} USD`, width: '10%', ltr: true, hidden: true, groupable: false, text: (p) => amountIn('USD')(p) || null, sum: amountIn('USD'), render: (p) => (amountIn('USD')(p) ? number(amountIn('USD')(p)) : '') },
@@ -316,7 +317,7 @@ function Preview({ p, canVoid, onReceipt, onVoid, onPayer }: { p: Payment; canVo
   const facts: [string, ReactNode][] = [
     [t('payPayer'), <button type="button" className="linkish" onClick={onPayer}><span className="ltr">{p.payer_no}</span> · {p.payer_name}</button>],
     [t('type'), typeName(p)],
-    ...(p.project_name ? [[t('project'), p.project_name] as [string, ReactNode]] : []),
+    ...(p.project_name ? [[t('project'), <><Code c={p.project_code ?? ''} /> {p.project_name}</>] as [string, ReactNode]] : []),
     ...(p.for_year && !p.project_name ? [[t('forYear'), `${p.years && p.years.length > 1 ? p.years.join(', ') : p.for_year}${p.installment_no ? ` · ${t('payInst')} ${p.installment_no}` : ''}`] as [string, ReactNode]] : []),
     [t('paidOn'), <span className="ltr">{p.paid_on}</span>],
     [t('payRecordedAt'), <span className="ltr">{p.created_at?.slice(0, 16)}</span>],

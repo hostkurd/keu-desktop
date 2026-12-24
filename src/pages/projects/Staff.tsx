@@ -7,7 +7,7 @@ import { useI18n } from '../../lib/i18n';
 import { useLookups } from '../../lib/lookups';
 import type { EngineerRef, Project, ProjectStaff, StaffCheck } from '../../lib/types';
 import { LoadFailed } from '../../ui/connection';
-import { Button, Chip, DateField, Empty, Segmented, Spinner, TextField } from '../../ui/controls';
+import { Button, Chip, DateField, Empty, Segmented, SelectField, Spinner, TextField } from '../../ui/controls';
 import { DataTable, type Column } from '../../ui/DataTable';
 import { todayIso } from '../../ui/DateField';
 import { Icon } from '../../ui/Icon';
@@ -15,7 +15,10 @@ import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, Menu, MessageBox, useMenu, useToast, type MenuItem } from '../../ui/popups';
 import { EngineerSearch } from '../../ui/SearchBoxes';
 import { Bar, Framed } from '../bureaus/BureauParts';
+import { BureauName, Code } from './common';
 import { useProjectDialog } from './ProjectDialog';
+import { useProjectText } from './projectText';
+import { WorkDialog } from './Work';
 
 /**
  * Supervision staff: engineers a bureau contracts for one project, who do not
@@ -50,7 +53,6 @@ const WORDS = {
   remove: ['سڕینەوە لە پرۆژە', 'Delete from project'],
   removeText: ['تەنها بۆ ئەندازیارێک کە بە هەڵە زیادکراوە: لە مێژووی پرۆژەکەشدا نامێنێت. ئەگەر کارەکەی تەواو بووە، «تەواوکردنی گرێبەست» بەکاربهێنە.', 'Only for an engineer added by mistake: they also leave the project\'s history. When the work has ended, use “End contract”.'],
   finishEnds: ['بە پاشەکەوتکردن گرێبەستی ئەندازیارانی ئەم پرۆژەیە تەواو دەبێت:', 'Saving ends the contracts of the engineers on this project:'],
-  bureauFixed: ['ئەندازیار لەسەر ئەم پرۆژەیە کار دەکات؛ نووسینگەکەی ناگۆڕدرێت.', 'Engineers work on this project; its bureau cannot change.'],
 } satisfies Record<string, [string, string]>;
 
 export function useStaffText() {
@@ -83,7 +85,7 @@ export function StaffCheckCard({ check: c }: { check: StaffCheck }) {
         <div>
           <b>{w('free')}</b>
           <span>{w(c.state === 'free' ? 'freeText' : 'ownText')}</span>
-          {c.projects.length > 0 && <span>{w('also')}: <b>{c.projects.map((p) => p.name).join(' · ')}</b></span>}
+          {c.projects.length > 0 && <span>{w('also')}: <b>{c.projects.map((x) => `${x.code} ${x.name}`).join(' · ')}</b></span>}
         </div>
       </div>
     );
@@ -98,7 +100,7 @@ export function StaffCheckCard({ check: c }: { check: StaffCheck }) {
       <div>
         <b>{w('no')}: {w(member ? 'memberElse' : 'staffElse')}</b>
         {c.bureau && <span className="st-where"><Icon name="building" size={14} /><span className="ltr">{c.bureau.keu_id}</span> · <b>{c.bureau.name}</b></span>}
-        {c.project && <span className="st-where"><Icon name="project" size={14} /><b>{c.project.name}</b></span>}
+        {c.project && <span className="st-where"><Icon name="project" size={14} /><Code c={c.project.code} /><b>{c.project.name}</b></span>}
         {c.since && <span>{w('since')} <span className="ltr">{c.since}</span></span>}
         <span>{w(member ? 'fixMember' : 'fixStaff')}</span>
       </div>
@@ -133,7 +135,7 @@ export function StaffState({ s }: { s: ProjectStaff }) {
 function useRefresh() {
   const queryClient = useQueryClient();
   return (s: { project_id: number; engineer_id: number; bureau: { id: number } }) => Promise.all(
-    [['project', s.project_id], ['projects'], ['bureau', s.bureau.id, 'supervision-staff'], ['engineer', s.engineer_id, 'bureau-history']].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    [['project', s.project_id], ['projects'], ['staff-check'], ['bureau', s.bureau.id, 'supervision-staff'], ['engineer', s.engineer_id, 'bureau-history']].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
   );
 }
 
@@ -169,7 +171,7 @@ function StaffCard({ s }: { s: ProjectStaff }) {
       <span className="avatar" style={{ width: 36, height: 36 }}>{s.engineer.full_name.slice(0, 1)}</span>
       <div className="col grow" style={{ gap: 3 }}>
         <b>{s.engineer.full_name}</b>
-        <span className="muted small">{lookups.label('project-staff-roles', s.role_id)} · {s.project.name}</span>
+        <span className="muted small">{lookups.label('project-staff-roles', s.role_id)} · <Code c={s.project.code} /> {s.project.name}</span>
       </div>
     </div>
   );
@@ -189,7 +191,7 @@ function EditContract({ s, onClose }: { s: ProjectStaff; onClose: () => void }) 
     await refresh(s);
   });
   return (
-    <Dialog title={w('editContract')} subtitle={`${s.engineer.full_name} · ${s.project.name}`} icon="calendar" width={520} closeOnOverlay={false} onClose={onClose}
+    <Dialog title={w('editContract')} subtitle={`${s.engineer.full_name} · ${s.project.code} · ${s.project.name}`} icon="calendar" width={520} closeOnOverlay={false} onClose={onClose}
       footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon="check" busy={busy} disabled={!role} onClick={() => void submit()}>{t('save')}</Button></>}>
       <div className="form-grid cols-2">
         <LookupPicker label={t('role')} required type="project-staff-roles" value={role} onValue={setRole} error={errors.role_id} fieldClass="span-2" />
@@ -271,27 +273,37 @@ export function ProjectStaffList({ project }: { project: Project }) {
   const lookups = useLookups();
   const menu = useMenu();
   const actions = useContractActions();
+  const p = useProjectText();
   const [adding, setAdding] = useState(false);
+  const [addingWork, setAddingWork] = useState(false);
+  const supervised = project.works.some((x) => x.tax_kind === 'supervision');
   const [selected, setSelected] = useState<number | null>(null);
   const finished = lookups.list('project-statuses').find((s) => s.id === project.status_id)?.is_finished ?? false;
   const columns: Column<ProjectStaff>[] = [
-    { key: 'keu', label: 'KEU', width: '9%', bold: true, ltr: true, render: (s) => s.engineer.keu_id },
-    { key: 'name', label: t('fullName'), width: '25%', render: (s) => <NameCell s={s} /> },
-    { key: 'kind', label: w('kind'), width: '17%', render: (s) => (s.member ? <Chip tone="info">{w('member')}</Chip> : <Chip tone="ok">{t('projectStaff')}</Chip>) },
-    { key: 'role', label: t('role'), width: '12%', render: (s) => lookups.label('project-staff-roles', s.role_id) },
-    { key: 'from', label: w('from'), width: '12%', render: (s) => <ContractDate value={s.starts_on} /> },
-    { key: 'until', label: w('until'), width: '12%', render: (s) => <ContractDate value={s.ends_on} /> },
-    { key: 'state', label: w('state'), width: '15%', render: (s) => <StaffState s={s} /> },
+    { key: 'keu', label: 'KEU', width: '8%', bold: true, ltr: true, render: (s) => s.engineer.keu_id },
+    { key: 'name', label: t('fullName'), width: '19%', render: (s) => <NameCell s={s} /> },
+    { key: 'bureau', label: t('bureau'), width: '10%', ltr: true, render: (s) => <span title={s.bureau.name}>{s.bureau.keu_id}</span> },
+    { key: 'kind', label: w('kind'), width: '16%', render: (s) => (s.member ? <Chip tone="info">{w('member')}</Chip> : <Chip tone="ok">{t('projectStaff')}</Chip>) },
+    { key: 'role', label: t('role'), width: '11%', render: (s) => lookups.label('project-staff-roles', s.role_id) },
+    { key: 'from', label: w('from'), width: '11%', render: (s) => <ContractDate value={s.starts_on} /> },
+    { key: 'until', label: w('until'), width: '11%', render: (s) => <ContractDate value={s.ends_on} /> },
+    { key: 'state', label: w('state'), width: '14%', render: (s) => <StaffState s={s} /> },
   ];
   return (
     <>
       <Bar>
-        <Button icon="userplus" variant="primary" onClick={() => setAdding(true)} disabled={!actions.manage || finished}>{t('addEngineerToProject')}</Button>
+        <Button icon="userplus" variant="primary" onClick={() => setAdding(true)} disabled={!actions.manage || finished || !supervised}>{t('addEngineerToProject')}</Button>
         {actions.buttons(project.staff.find((s) => s.id === selected))}
         <span className="grow" />
         <span className="muted small">{w('now')}: {number(project.staff.filter((s) => s.working).length)} {w('people')}</span>
       </Bar>
-      {project.staff.length === 0 ? <Empty>{t('noStaff')}</Empty> : (
+      {!supervised && (
+        <div className="note-box" style={{ alignItems: 'center', marginBottom: 10 }}>
+          <Icon name="info" size={15} /><span className="grow">{p('noSupervision')}</span>
+          {actions.manage && <Button size="sm" icon="plus" onClick={() => setAddingWork(true)}>{p('addBureau')}</Button>}
+        </div>
+      )}
+      {project.staff.length === 0 ? (supervised && <Empty>{t('noStaff')}</Empty>) : (
         <Framed>
           <DataTable columns={columns} rows={project.staff} rowKey={(s) => s.id} label={t('projectStaff')} dim={(s) => !s.working} selected={selected} onSelect={(s) => setSelected(s.id)}
             onContextMenu={(s, x, y) => { setSelected(s.id); menu.open({ x, y, head: s.engineer.full_name, items: actions.items(s) }); }} />
@@ -300,6 +312,7 @@ export function ProjectStaffList({ project }: { project: Project }) {
       <Menu state={menu.state} onClose={menu.close} />
       {actions.dialog}
       {adding && <AddStaff project={project} onClose={() => setAdding(false)} />}
+      {addingWork && <WorkDialog project={project} kind="supervision" onClose={() => setAddingWork(false)} />}
     </>
   );
 }
@@ -314,16 +327,21 @@ function AddStaff({ project, onClose }: { project: Project; onClose: () => void 
   const [from, setFrom] = useState(todayIso());
   const [until, setUntil] = useState('');
   const [note, setNote] = useState('');
-  const check = useStaffCheck(engineer.id, project.bureau_id, project.id);
+  // The engineer works for the bureau that supervises the project (two of them only after old records were joined).
+  const works = project.works.filter((x) => x.tax_kind === 'supervision');
+  const [workId, setWorkId] = useState(works[0]?.id);
+  const work = works.find((x) => x.id === workId) ?? works[0];
+  const check = useStaffCheck(engineer.id, work?.bureau.id ?? null, project.id);
   const refused = !!check && !mayJoin(check);
   const submit = () => save(async () => {
-    await api.post(`/projects/${project.id}/staff`, { engineer_id: engineer.id, role_id: Number(role), starts_on: from || null, ends_on: until || null, note: note || null });
-    await refresh({ project_id: project.id, engineer_id: engineer.id!, bureau: project.bureau });
+    await api.post(`/projects/${project.id}/staff`, { engineer_id: engineer.id, work_id: work.id, role_id: Number(role), starts_on: from || null, ends_on: until || null, note: note || null });
+    await refresh({ project_id: project.id, engineer_id: engineer.id!, bureau: work.bureau });
   });
   return (
-    <Dialog title={t('addEngineerToProject')} subtitle={project.name} icon="userplus" width={600} closeOnOverlay={false} onClose={onClose}
-      footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon="check" busy={busy} onClick={() => void submit()} disabled={!engineer.id || !role || refused}>{t('add')}</Button></>}>
+    <Dialog title={t('addEngineerToProject')} subtitle={work && <><Code c={project.code} /> · <BureauName b={work.bureau} /></>} icon="userplus" width={600} closeOnOverlay={false} onClose={onClose}
+      footer={<><span className="grow" /><Button onClick={onClose}>{t('cancel')}</Button><Button variant="primary" icon="check" busy={busy} onClick={() => void submit()} disabled={!engineer.id || !role || !work || refused}>{t('add')}</Button></>}>
       <div className="form-grid cols-2">
+        {works.length > 1 && <SelectField label={t('bureau')} value={String(work.id)} onValue={(v) => setWorkId(Number(v))} options={works.map((x) => ({ value: String(x.id), label: `${x.bureau.keu_id} · ${x.bureau.name}` }))} fieldClass="span-2" />}
         <EngineerSearch label={t('engineer')} required value={engineer.id} shown={engineer.ref} onValue={(id, ref) => setEngineer({ id, ref })} error={refused ? undefined : errors.engineer_id} fieldClass="span-2" />
         {check && <StaffCheckCard check={check} />}
         <LookupPicker label={t('role')} required type="project-staff-roles" value={role} onValue={setRole} error={errors.role_id} disabled={refused} fieldClass="span-2" />
@@ -362,7 +380,7 @@ export function BureauStaff({ bureauId }: { bureauId: number }) {
     { key: 'keu', label: 'KEU', width: '9%', bold: true, ltr: true, render: (s) => s.engineer.keu_id },
     { key: 'name', label: t('fullName'), width: '24%', render: (s) => <NameCell s={s} /> },
     { key: 'field', label: t('field'), width: '12%', render: (s) => lookups.label('fields', s.engineer.field_id) },
-    { key: 'project', label: w('project'), width: '24%', render: (s) => <button type="button" className="linkish" onClick={() => openProject(s.project_id, 'staff')}>{s.project.name}</button> },
+    { key: 'project', label: w('project'), width: '24%', render: (s) => <button type="button" className="linkish" onClick={() => openProject(s.project_id, 'staff')}><Code c={s.project.code} /> {s.project.name}</button> },
     { key: 'role', label: t('role'), width: '11%', render: (s) => lookups.label('project-staff-roles', s.role_id) },
     { key: 'from', label: w('from'), width: '10%', render: (s) => <ContractDate value={s.starts_on} /> },
     now
@@ -417,7 +435,7 @@ export function EngineerProjects({ rows }: { rows: ProjectStaff[] }) {
   const w = useStaffText();
   const lookups = useLookups();
   const columns: Column<ProjectStaff>[] = [
-    { key: 'project', label: w('project'), width: '25%', bold: true, render: (s) => s.project.name },
+    { key: 'project', label: w('project'), width: '25%', render: (s) => <><Code c={s.project.code} /> <b>{s.project.name}</b></> },
     { key: 'bureau', label: t('bureau'), width: '24%', render: (s) => <span><span className="muted ltr">{s.bureau.keu_id}</span> · {s.bureau.name}</span> },
     { key: 'role', label: t('role'), width: '12%', render: (s) => lookups.label('project-staff-roles', s.role_id) },
     { key: 'from', label: w('from'), width: '12%', render: (s) => <ContractDate value={s.starts_on} /> },

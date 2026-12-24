@@ -19,6 +19,10 @@ import { today, useMoney } from './common';
 import { PaymentTypesDialog } from './PaymentTypesDialog';
 import { useEngineerFees } from '../fees/feesApi';
 import { calculateTax, ratesOf, useAreaTaxTables, type TaxKind } from '../../lib/areaTax';
+import { Code } from '../projects/common';
+import { Similar } from '../projects/NewProject';
+import { projectCodeIn } from '../projects/projectScan';
+import { projectMessage, useProjectText } from '../projects/projectText';
 import { AreaInput, TaxBreakdown } from '../projects/Taxes';
 import { useTaxText } from '../projects/taxText';
 import { useEngineerDialog } from '../engineers/EngineerDialog';
@@ -88,7 +92,8 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
 
 /* ---- The new payment form ----------------------------------------------- */
 
-type ProjectChoice = { id: number; name: string; currency: 'IQD' | 'USD'; tax_kind: TaxKind; size_m2: string | null; tax: string | null; paid: string; remaining: string | null };
+/** A work of a project (GET /payments/projects); the work is null when the project has none yet. */
+type ProjectChoice = { id: number; code: string; name: string; owner_name: string; work_id: number | null; bureau: BureauRef | null; currency: 'IQD' | 'USD'; tax_kind: TaxKind | null; size_m2: string | null; /** Without the work's own area. */ project_size_m2: string | null; tax: string | null; paid: string; remaining: string | null };
 type Values = {
   payer: 'engineer' | 'bureau';
   engineer: { id: number; ref: EngineerRef } | null;
@@ -162,7 +167,11 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     setErrors((e) => ({ ...e, ...Object.fromEntries(Object.keys(change).map((k) => [`new_project.${k}`, ''])), project_id: '', amount: '' }));
   };
   const isNewProject = !!areaKind && v.project_id === '';
-  const newTax = isNewProject && rates ? calculateTax(Number(added.size_m2) || 0, rates) : null;
+  const pt = useProjectText();
+  /** An existing project, found by its code, that has no work with this tax yet: the payment adds it. */
+  const [attached, setAttached] = useState<ProjectChoice | null>(null);
+  const newArea = Number(attached?.project_size_m2 ?? added.size_m2) || 0;
+  const newTax = isNewProject && rates ? calculateTax(newArea, rates) : null;
   const newTaxDue = newTax?.tax ?? 0;
   useEffect(() => {
     if (isNewProject) setV((old) => ({ ...old, currency: 'IQD', amount: newTaxDue > 0 ? plain(newTaxDue) : '' }));
@@ -283,7 +292,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const taxLeft = isNewProject ? newTaxDue : project?.remaining ? Number(project.remaining) : Infinity;
   // A saved record keeps its own prices (or was typed by hand), so its table is shown only when today's prices give the same tax.
   const areaSaved = areaKind && project?.size_m2 && rates && calculateTax(Number(project.size_m2), rates).tax === Number(project.tax) ? Number(project.size_m2) : 0;
-  const areaShown = isNewProject ? Number(added.size_m2) || 0 : areaSaved;
+  const areaShown = isNewProject ? newArea : areaSaved;
 
   // Renewal: start on the oldest year that still has something to pay, else this year
   // (unless the dialog was opened for a year).
@@ -318,6 +327,30 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     setV((old) => ({ ...old, currency: project.currency, amount: project.remaining && Number(project.remaining) > 0 ? plain(project.remaining) : old.amount }));
   }, [project]);
 
+  /** Takes the project with this code (typed, scanned, or from the similar ones): its bureau and what is left of this tax. */
+  const [code, setCode] = useState('');
+  const findProject = async (text: string) => {
+    const wanted = projectCodeIn(text, true) ?? text.trim();
+    if (wanted === '') return;
+    try {
+      const rows = (await api.get<Single<ProjectChoice[]>>('/payments/projects', { code: wanted })).data;
+      if (rows.length === 0) return setErrors((e) => ({ ...e, code: pt('notFound') }));
+      const row = rows.find((x) => x.tax_kind === taxKind);
+      setErrors({});
+      setCode(rows[0].code);
+      if (row?.bureau) {
+        if (v.bureau && v.bureau.id !== row.bureau.id) toast(`${pt('otherBureau')} ${row.bureau.keu_id} · ${row.bureau.name}`);
+        setAttached(null);
+        setV((old) => ({ ...old, bureau: row.bureau, project_id: String(row.id) }));
+      } else if (areaKind) {
+        setAttached(rows[0]);
+        set('project_id', '');
+      } else setErrors({ code: pt('noSupervision') });
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : t('error'), 'bad');
+    }
+  };
+
   const switchPayer = (payer: Values['payer']) => setV((old) => ({ ...old, payer, type_id: '', subscription_id: '', installment_no: '', project_id: '' }));
 
   const save = async () => {
@@ -326,7 +359,9 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     if (v.payer === 'bureau' && !v.bureau) e.bureau = t('payRequired');
     if (!v.type_id) e.type_id = t('payRequired');
     if (isProject && !v.project_id && !areaKind) e.project_id = t('payRequired');
-    if (isNewProject) {
+    if (isNewProject && attached) {
+      if (newArea <= 0) e['new_project.size_m2'] = pt('needArea');
+    } else if (isNewProject) {
       if (added.name.trim() === '') e['new_project.name'] = t('payRequired');
       if (added.owner_name.trim() === '') e['new_project.owner_name'] = t('payRequired');
       if (!(Number(added.size_m2) > 0)) e['new_project.size_m2'] = t('payRequired');
@@ -350,7 +385,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
       installment_no: null,
       ...(opensYear ? { year_amount: amountNumber(v.year_amount) } : {}),
       project_id: isProject && v.project_id ? Number(v.project_id) : null,
-      ...(isNewProject ? { new_project: { name: added.name.trim(), owner_name: added.owner_name.trim(), size_m2: Number(added.size_m2), tax: newTaxDue } } : {}),
+      ...(isNewProject ? { new_project: attached ? { project_id: attached.id, size_m2: newArea, tax: newTaxDue } : { name: added.name.trim(), owner_name: added.owner_name.trim(), size_m2: Number(added.size_m2), tax: newTaxDue } } : {}),
       for_year: isProject ? Number(v.paid_on.slice(0, 4)) : isYearly ? v.years[0] : Number(v.for_year),
       ...(isYearly ? { years: v.years, ...(partPay ? { part: true } : {}) } : {}),
       amount: amountNumber(v.amount),
@@ -386,6 +421,10 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
           const field = key.startsWith('years') || key === 'reason' ? 'years' : key === 'engineer_id' ? (v.payer === 'engineer' ? 'engineer' : 'bureau') : key === 'bureau_id' ? 'bureau' : key === 'subscription_id' ? 'for_year' : key;
           map[field] = key === 'receipt_no' && /already used/i.test(message) ? t('payDuplicate') : message;
         }
+        // The project it would be added to: the message belongs to the project field.
+        const attach = map['new_project.project_id'] ?? map.new_project;
+        if (attach) map.code = projectMessage(attach, pt);
+        if (map.bureau) map.bureau = projectMessage(map.bureau, pt);
         if (map['new_project.tax']) {
           // The Super Admin changed the prices while this form was open: show the new amount.
           map.amount = w('ratesChanged');
@@ -468,16 +507,16 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
 
           {group(t('pfWhat'), 'money', <>
             <LookupPicker label={t('payType')} type="payment-types" required value={v.type_id} filter={typeFilter} error={errors.type_id}
-              onValue={(id) => setV((old) => {
+              onValue={(id) => { setAttached(null); setCode(''); setV((old) => {
                 // A type with a default amount fills it in; subscriptions and projects then set their own.
                 const chosen = types.find((e) => String(e.id) === id);
                 const fill = chosen?.default_amount && id !== old.type_id ? { amount: plain(chosen.default_amount), currency: chosen.default_currency ?? old.currency } : {};
                 return { ...old, ...fill, type_id: id, subscription_id: '', installment_no: '', project_id: id === old.type_id ? old.project_id : '' };
-              })} />
+              }); }} />
             {isProject ? (
               <SelectField label={t('project')} required value={v.project_id} error={errors.project_id} placeholder={areaKind ? w('newProject') : t('payChooseProject')} disabled={!v.bureau}
-                onValue={(id) => set('project_id', id)}
-                options={(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.remaining !== null ? `\u2068${p.name}\u2069 — ${t('payRemaining')}: ${number(Number(p.remaining))} ${p.currency}` : `\u2068${p.name}\u2069` }))} />
+                onValue={(id) => { set('project_id', id); setAttached(null); setCode(''); }}
+                options={(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.remaining !== null ? `\u2066${p.code}\u2069 · \u2068${p.name}\u2069 — ${t('payRemaining')}: ${number(Number(p.remaining))} ${p.currency}` : `\u2066${p.code}\u2069 · \u2068${p.name}\u2069` }))} />
             ) : isRenewal ? (
               <SelectField label={t('payRenewalYear')} required value={v.for_year} error={errors.for_year} disabled={!v.bureau}
                 onValue={(y) => setV((old) => ({ ...old, for_year: y, year_amount: '' }))}
@@ -487,11 +526,37 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
             ) : (
               <SelectField label={t('forYear')} value={v.for_year} onValue={(y) => set('for_year', y)} options={years.map((y) => ({ value: String(y), label: String(y) }))} />
             )}
-            {isNewProject && <>
+            {isProject && (
+              <Field label={pt('findCode')} error={errors.code} className="span-2">
+                {(id) => (
+                  <div className="row" style={{ gap: 8 }}>
+                    <input id={id} dir={code ? 'ltr' : undefined} className={`input ${errors.code ? 'invalid' : ''}`} maxLength={200} placeholder={pt('findCodeHint')} value={code}
+                      onChange={(e) => { setCode(e.target.value); setErrors((old) => ({ ...old, code: '' })); }}
+                      onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey) { e.preventDefault(); void findProject(code); } }} />
+                    <Button icon="search" onClick={() => void findProject(code)}>{pt('find')}</Button>
+                  </div>
+                )}
+              </Field>
+            )}
+            {isNewProject && attached && (
+              <div className="span-2 col" style={{ gap: 6 }}>
+                <div className="owner-card" style={{ padding: '10px 14px' }}>
+                  <Icon name="project" size={18} />
+                  <span className="col grow" style={{ gap: 2, minWidth: 0 }}>
+                    <span><Code c={attached.code} /> <b>{attached.name}</b> · {attached.owner_name}</span>
+                    <span className="muted small">{pt('addsWork')}: {pt(areaKind!)}{newArea > 0 && <> · <span className="ltr">{number(newArea)}</span> {w('sqm')}</>}</span>
+                  </span>
+                  <Button size="sm" icon="x" aria-label={t('clear')} title={t('clear')} onClick={() => { setAttached(null); setCode(''); }} />
+                </div>
+                {attached.project_size_m2 === null && <AreaInput value={added.size_m2} error={errors['new_project.size_m2']} onValue={(size_m2) => setNew({ size_m2 })} />}
+              </div>
+            )}
+            {isNewProject && !attached && <>
               {v.bureau && projects.data?.some((p) => Number(p.remaining) > 0) && <div className="span-2">{box(<><Icon name="info" size={15} className="c-amber" /><span className="grow">{w('unpaidFirst')}</span></>)}</div>}
               <TextField label={t('projectName')} required maxLength={200} value={added.name} error={errors['new_project.name']} onValue={(name) => setNew({ name })} />
               <TextField label={t('projectOwner')} required maxLength={200} value={added.owner_name} error={errors['new_project.owner_name']} onValue={(owner_name) => setNew({ owner_name })} />
               <AreaInput id="pay-area" value={added.size_m2} error={errors['new_project.size_m2']} onValue={(size_m2) => setNew({ size_m2 })} />
+              <div className="span-2"><Similar values={added} path="/payments/similar-projects" action={pt('useThis')} onOpen={(x) => void findProject(x.code)} /></div>
             </>}
             {rates && areaShown > 0 && <div className="tx-frame span-2"><TaxBreakdown area={areaShown} rates={rates} short /></div>}
             {isYearly && v.engineer && (
@@ -621,7 +686,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
               <dt>{t('payAfterThis')}</dt><dd>{yearPrice > 0 && afterThis === 0 ? <b className="c-green">{t('payFullyRenewed')}</b> : <b className="ltr c-amber">{money(afterThis, v.currency)}</b>}</dd>
             </>}
             {newTax && newTax.tax > 0 && <>
-              <dt>{w('areaShort')}</dt><dd><span className="ltr">{number(Number(added.size_m2))}</span> {w('sqm')}</dd>
+              <dt>{w('areaShort')}</dt><dd><span className="ltr">{number(newArea)}</span> {w('sqm')}</dd>
               <dt>{w('price')}</dt><dd className="ltr">{money(newTax.total, 'IQD')}</dd>
               <dt>{w('due')}</dt><dd className="ltr">{money(newTax.tax, 'IQD')}</dd>
               {amountNow > 0 && amountNow < newTax.tax && <><dt>{w('left')}</dt><dd className="ltr c-amber">{money(newTax.tax - amountNow, 'IQD')}</dd></>}

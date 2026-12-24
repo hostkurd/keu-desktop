@@ -1,18 +1,20 @@
 import { searchParams } from '../lib/search';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, type Page } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useI18n, type Key } from '../lib/i18n';
 import { fold } from '../lib/text';
 import { recentEngineers } from '../lib/recent';
-import type { EngineerRow } from '../lib/types';
+import type { EngineerRow, ProjectRow } from '../lib/types';
 import { Icon, type IconName } from '../ui/Icon';
 import { Dialog } from '../ui/popups';
 import { useDocs } from './docs';
 import { useEngineerDialog } from '../pages/engineers/EngineerDialog';
 import { useSettingsDialog } from '../pages/SettingsDialog';
 import { isQrAddress, qrCodeIn, useQrScan } from '../pages/engineers/qrScan';
+import { useProjectDialog } from '../pages/projects/ProjectDialog';
+import { isProjectAddress, projectCodeIn, useProjectScan } from '../pages/projects/projectScan';
 
 type Item = { id: string; icon: IconName; label: string; sub?: string; run: () => void };
 
@@ -29,7 +31,7 @@ const COMMANDS: { label: Key; icon: IconName; path: string; permission?: string;
   { label: 'settings', icon: 'gear', path: '/settings' },
 ];
 
-/** Ctrl+K: jump to a screen or find an engineer by name, KEU number or phone. */
+/** Ctrl+K: jump to a screen or find an engineer (name, KEU number, phone) or a project (code, name, owner). */
 export function CommandPalette({ onClose }: { onClose: () => void }) {
   const { t } = useI18n();
   const { can } = useAuth();
@@ -39,9 +41,16 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [active, setActive] = useState(0);
-  // A scanned personal QR code or membership card opens that engineer's profile.
+  const openProject = useProjectDialog();
+  // A scanned personal QR code or membership card opens that engineer's profile; a project's QR or its code opens the project.
   const scan = useQrScan();
-  const scanned = async (text: string) => { if (can('engineers.view') && qrCodeIn(text) && await scan(text)) { onClose(); return true; } return false; };
+  const scanProject = useProjectScan(useCallback((p: { id: number }) => openProject(p.id), [openProject]));
+  const isCode = (text: string) => !!(qrCodeIn(text) || projectCodeIn(text));
+  const scanned = async (text: string) => {
+    const found = (can('supervision.view') && projectCodeIn(text) && await scanProject(text)) || (can('engineers.view') && qrCodeIn(text) && await scan(text));
+    if (found) onClose();
+    return !!found;
+  };
 
   useEffect(() => {
     const id = setTimeout(() => setDebounced(q.trim()), 250);
@@ -51,7 +60,12 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const engineers = useQuery({
     queryKey: ['palette', debounced],
     queryFn: () => api.get<Page<EngineerRow>>('/engineers', { ...searchParams(debounced, 'all'), per_page: 8 }),
-    enabled: debounced.length >= 2 && can('engineers.view') && !qrCodeIn(debounced),
+    enabled: debounced.length >= 2 && can('engineers.view') && !isCode(debounced),
+  });
+  const projects = useQuery({
+    queryKey: ['palette', 'projects', debounced],
+    queryFn: () => api.get<Page<ProjectRow>>('/projects', { q: debounced, per_page: 5 }),
+    enabled: debounced.length >= 2 && can('supervision.view') && !qrCodeIn(debounced),
   });
 
   const items = useMemo<Item[]>(() => {
@@ -71,8 +85,11 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       id: 'e' + e.id, icon: (debounced.length >= 2 ? 'user' : 'clock') as IconName, label: e.full_name,
       sub: debounced.length >= 2 ? `KEU ${e.keu_id}` : `${t('recent')} · KEU ${e.keu_id}`, run: edit(e.id),
     }));
-    return [...people, ...commands];
-  }, [q, engineers.data, can, t, open, onClose, openEngineer, openSettings]);
+    const works = (debounced.length >= 2 ? projects.data?.data ?? [] : []).map((p) => ({
+      id: 'p' + p.id, icon: 'project' as IconName, label: [p.name, p.owner_name].filter(Boolean).join(' · '), sub: p.code, run: () => { onClose(); openProject(p.id); },
+    }));
+    return [...people, ...works, ...commands];
+  }, [q, debounced, engineers.data, projects.data, openProject, can, t, open, onClose, openEngineer, openSettings]);
 
   useEffect(() => setActive(0), [items.length, debounced]);
 
@@ -86,13 +103,13 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           value={q}
           placeholder={t('commandSearch')}
           aria-label={t('commandSearch')}
-          onChange={(e) => { setQ(e.target.value); if (isQrAddress(e.target.value)) void scanned(e.target.value); }}
+          onChange={(e) => { setQ(e.target.value); if (isQrAddress(e.target.value) || isProjectAddress(e.target.value)) void scanned(e.target.value); }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(items.length - 1, a + 1)); }
             if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
             if (e.key === 'Enter') {
               e.preventDefault();
-              if (qrCodeIn(q)) void scanned(q).then((done) => { if (!done) items[active]?.run(); });
+              if (isCode(q)) void scanned(q).then((done) => { if (!done) items[active]?.run(); });
               else items[active]?.run();
             }
           }}

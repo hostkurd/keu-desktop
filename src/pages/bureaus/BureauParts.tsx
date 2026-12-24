@@ -8,10 +8,11 @@ import { fieldError } from '../../lib/errors';
 import { priceFor, usePrices } from '../../lib/prices';
 import { useDocs } from '../../shell/docs';
 import { useProjectDialog } from '../projects/ProjectDialog';
-import { TaxChip } from '../projects/ProjectsPage';
+import { Code, Money, PayChip } from '../projects/common';
+import { useProjectText } from '../projects/projectText';
 import { TaxKindChip } from '../projects/Taxes';
 import { useTaxText } from '../projects/taxText';
-import type { Bureau, BureauMember, Payment, ProjectRow, Subscription } from '../../lib/types';
+import type { Bureau, BureauMember, Payment, ProjectRow, ProjectWork, Subscription } from '../../lib/types';
 import { RoleCell, WorkTimeCell } from './members';
 import { useMembersManager } from './MembersManager';
 import { Button, Chip, Empty, SelectField, Spinner, TextArea, TextField } from '../../ui/controls';
@@ -217,8 +218,10 @@ function SubscriptionDialog({ bureauId, sub, nextYear, onClose }: { bureauId: nu
 
 /* ---- Projects, payments, documents ---------------------------------------- */
 
+/** This bureau's works, one row each: a bureau can do the design and the supervision of the same project. */
 export function BureauProjects({ bureauId }: { bureauId: number }) {
-  const { t, number } = useI18n();
+  const { t } = useI18n();
+  const p = useProjectText();
   const { can } = useAuth();
   const openProject = useProjectDialog();
   const w = useTaxText();
@@ -229,17 +232,17 @@ export function BureauProjects({ bureauId }: { bureauId: number }) {
   });
   const data = useQuery({
     queryKey: ['bureau', bureauId, 'projects'],
-    queryFn: () => api.get<Page<ProjectRow>>('/projects', { 'filter[bureau_id]': bureauId, per_page: 200, sort: '-created_at' }),
+    queryFn: () => api.get<Page<ProjectRow>>('/projects', { bureau_id: bureauId, per_page: 1000 }),
   });
-  const rows = data.data?.data ?? [];
+  const rows = (data.data?.data ?? []).flatMap((project) => project.works.filter((work) => work.bureau.id === bureauId).map((work) => ({ project, work })));
   const ref = bureau.data ? { id: bureau.data.id, keu_id: bureau.data.keu_id, name: bureau.data.name } : undefined;
-  const columns: Column<ProjectRow>[] = [
-    { key: 'kind', label: w('kind'), width: '20%', render: (p) => <TaxKindChip kind={p.tax_kind} /> },
-    { key: 'name', label: t('projectName'), width: '24%', render: (p) => p.name },
-    { key: 'owner', label: t('projectOwner'), width: '16%', render: (p) => p.owner_name },
-    { key: 'date', label: t('startDate'), width: '12%', ltr: true, render: (p) => p.start_date },
-    { key: 'tax', label: w('due'), width: '16%', ltr: true, render: (p) => (p.tax === null ? '—' : `${number(Number(p.tax))} ${p.currency}`) },
-    { key: 'rem', label: t('taxState'), width: '12%', render: (p) => <TaxChip p={p} /> },
+  const columns: Column<{ project: ProjectRow; work: ProjectWork }>[] = [
+    { key: 'code', label: p('code'), width: '12%', render: (r) => <Code c={r.project.code} /> },
+    { key: 'name', label: t('projectName'), width: '20%', render: (r) => r.project.name },
+    { key: 'owner', label: t('projectOwner'), width: '17%', render: (r) => r.project.owner_name },
+    { key: 'kind', label: w('kind'), width: '19%', render: (r) => <TaxKindChip kind={r.work.tax_kind} /> },
+    { key: 'tax', label: w('due'), width: '18%', ltr: true, render: (r) => <Money v={r.work.tax} c={r.work.currency} /> },
+    { key: 'rem', label: t('taxState'), width: '14%', render: (r) => <PayChip w={r.work} /> },
   ];
   return (
     <>
@@ -249,7 +252,7 @@ export function BureauProjects({ bureauId }: { bureauId: number }) {
         <Button icon="project" onClick={() => open('/projects')}>{t('openProjectsScreen')}</Button>
       </Bar>
       {data.isLoading ? <Spinner /> : rows.length === 0 ? <Empty>{t('noProjects')}</Empty> : (
-        <Framed><DataTable columns={columns} rows={rows} rowKey={(p) => p.id} label={t('supervisionProjects')} onOpen={(p) => openProject(p.id)} /></Framed>
+        <Framed><DataTable columns={columns} rows={rows} rowKey={(r) => r.work.id} label={t('supervisionProjects')} onOpen={(r) => openProject(r.project.id, r.work.tax_kind)} /></Framed>
       )}
     </>
   );
@@ -260,17 +263,18 @@ export function BureauPayments({ bureauId }: { bureauId: number }) {
 }
 
 /** Payments of one record (bureau, project), newest first; voided ones dimmed. */
-export function PaymentsList({ queryKey, load, showYear = true }: { queryKey: unknown[]; load: () => Promise<Page<Payment>>; showYear?: boolean }) {
+export function PaymentsList({ queryKey, load, showYear = true, showBureau = false }: { queryKey: unknown[]; load: () => Promise<Page<Payment>>; showYear?: boolean; /** On a project: which bureau paid. */ showBureau?: boolean }) {
   const { t, number } = useI18n();
   const lookups = useLookups();
   const data = useQuery({ queryKey, queryFn: load });
   const columns: Column<Payment>[] = [
     { key: 'date', label: t('paidOn'), width: '13%', ltr: true, render: (p) => p.paid_on },
     { key: 'type', label: t('type'), width: '20%', render: (p) => lookups.label('payment-types', p.type_id) },
+    ...(showBureau ? [{ key: 'bureau', label: t('bureau'), width: '24%', render: (p: Payment) => <><span className="muted ltr">{p.payer_no}</span> · {p.payer_name}</> }] : []),
     ...(showYear ? [{ key: 'year', label: t('forYear'), width: '9%', render: (p: Payment) => p.for_year }] : []),
     { key: 'amount', label: t('amount'), width: '17%', ltr: true, bold: true, render: (p) => `${number(Number(p.amount))} ${p.currency}` },
     { key: 'receipt', label: t('receiptNo'), width: '11%', ltr: true, render: (p) => p.receipt_no },
-    { key: 'by', label: t('paidBy'), width: '18%', render: (p) => p.paid_by_name },
+    ...(showBureau ? [] : [{ key: 'by', label: t('paidBy'), width: '18%', render: (p: Payment) => p.paid_by_name }]),
     { key: 'st', label: t('status'), width: '12%', render: (p) => (p.voided ? <Chip tone="bad">{t('voided')}</Chip> : <Chip tone="ok">{t('recorded')}</Chip>) },
   ];
   if (data.isLoading) return <Spinner />;

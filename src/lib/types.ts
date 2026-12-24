@@ -135,6 +135,7 @@ export type Payment = {
   engineer_id: number | null;
   bureau_id: number | null;
   project_id: number | null;
+  work_id: number | null;
   subscription_id: number | null;
   type_id: number;
   for_year: number | null;
@@ -154,6 +155,7 @@ export type Payment = {
   payer: 'engineer' | 'bureau';
   payer_no: number | null;
   payer_name: string | null;
+  project_code: string | null;
   project_name: string | null;
   created_by_name: string | null;
   voided_by_name: string | null;
@@ -284,42 +286,94 @@ export type Subscription = {
   status: SubscriptionStatus;
 };
 
-/** One tax of one bureau: a project worked on by several bureaus has a record at each. */
+/** One work of a project: a tax with its own bureau and payments. The taxes are never added together. */
+export type ProjectWork = {
+  id: number;
+  tax_kind: TaxKind;
+  bureau: BureauRef;
+  /** Since when this bureau has the work. */
+  started_on: string | null;
+  /** Only when this work has another area than the project. */
+  size_m2: string | null;
+  tax: string | null;
+  currency: 'IQD' | 'USD';
+  paid: string;
+  remaining: string | null;
+};
+
+/** A work in GET /projects/{id}. */
+export type ProjectWorkFull = ProjectWork & {
+  /** Design and Design checking: the total price, and the prices the tax was calculated with (null when typed by hand). */
+  tax_base: string | null;
+  tax_rates: AreaRates | null;
+  tax_reason: string | null;
+  project_cost: string | null;
+  supervision_fee: string | null;
+  fee_rate: string | null;
+  installments: number | null;
+  payments_count: number;
+  created_at: string;
+  /** The bureaus that had this work before it moved, newest first. */
+  past_bureaus: { bureau: BureauRef; from: string | null; to: string; note: string | null }[];
+};
+
+export type ProjectAttention = 'tax_due' | 'no_staff' | 'contract_expired';
+
+/** A project, known by its permanent code (PROJ-0125): many projects share a name. */
 export type ProjectRow = {
   id: number;
-  bureau_id: number;
-  tax_kind: TaxKind;
+  code: string;
   name: string;
   type_id: number | null;
   status_id: number | null;
   owner_name: string;
+  owner_phone: string | null;
   location: string | null;
   size_m2: string | null;
   start_date: string | null;
   end_date: string | null;
   created_at: string;
-  tax: string | null;
-  currency: 'IQD' | 'USD';
-  paid: string;
-  remaining: string | null;
   staff_count: number;
-  bureau: BureauRef | null;
+  attention: ProjectAttention[];
+  works: ProjectWork[];
 };
 
+/** A project without its numbers, in the lists of similar and possibly repeated projects. */
+export type ProjectBrief = Omit<ProjectRow, 'staff_count' | 'attention' | 'owner_phone' | 'end_date'>;
+
+export type ProjectEvent = {
+  on: string;
+  event: 'registered' | 'work_added' | 'work_moved' | 'staff_added' | 'staff_ended' | 'payment' | 'status' | 'joined';
+  work?: TaxKind | null;
+  bureau?: BureauRef;
+  from_bureau?: BureauRef;
+  engineer?: EngineerRef;
+  role_id?: number;
+  amount?: string;
+  currency?: string;
+  receipt_no?: string | null;
+  status_id?: number;
+  code?: string;
+  note?: string | null;
+};
+
+/** GET /projects/{id}/qr */
+export type ProjectQr = { project_id: number; code: string; check_code: string; verify_url: string; made_at: string | null };
+
 /** Why an engineer cannot work for a bureau: they already work for another one. */
-export type StaffConflict = { state: 'member_elsewhere' | 'staff_elsewhere'; bureau: BureauRef; project: { id: number; name: string } | null; since: string | null };
+export type StaffConflict = { state: 'member_elsewhere' | 'staff_elsewhere'; bureau: BureauRef; project: { id: number; code: string; name: string } | null; since: string | null };
 
 /** GET /engineers/{id}/staff-check */
 export type StaffCheck = {
   state: 'free' | 'own_member' | 'already' | 'deceased' | StaffConflict['state'];
-  bureau: BureauRef | null; project: { id: number; name: string } | null; since: string | null;
+  bureau: BureauRef | null; project: { id: number; code: string; name: string } | null; since: string | null;
   /** The engineer's projects at this bureau. */
-  projects: { id: number; name: string }[];
+  projects: { id: number; code: string; name: string }[];
 };
 
 /** An engineer on a supervision project, by contract. Ended ones stay as history. */
 export type ProjectStaff = {
-  id: number; project_id: number; engineer_id: number; role_id: number; note: string | null;
+  id: number; project_id: number; work_id: number; engineer_id: number; role_id: number; note: string | null;
   /** The agreed contract dates; null = not specified. */
   starts_on: string | null; ends_on: string | null;
   /** The day the work really ended. */
@@ -328,31 +382,25 @@ export type ProjectStaff = {
   working: boolean;
   /** Still working after the contract end date. */
   expired: boolean;
-  /** Also a member of the project's bureau. */
+  /** Also a member of the bureau they work for here. */
   member: boolean;
   /** Works for another bureau too (records from before the rules). */
   problem: StaffConflict | null;
   engineer: EngineerRef & { field_id: number | null; phone: string | null };
-  project: { id: number; name: string };
+  project: { id: number; code: string; name: string };
+  /** The bureau they work or worked for on this project. */
   bureau: BureauRef;
 };
 
-export type Project = Omit<ProjectRow, 'staff_count' | 'bureau'> & {
-  /** Design and Design checking: the total price, and the prices the tax was calculated with (null when typed by hand). */
-  tax_base: string | null;
-  tax_rates: AreaRates | null;
-  tax_reason: string | null;
-  /** The records of the same project at other bureaus. */
-  same_project: { id: number; tax_kind: TaxKind; bureau: BureauRef }[];
-  project_cost: string | null;
-  supervision_fee: string | null;
-  fee_rate: string | null;
-  installments: number | null;
+/** GET /projects/{id} */
+export type Project = Omit<ProjectRow, 'staff_count' | 'works'> & {
+  works: ProjectWorkFull[];
   note: string | null;
-  payments_count: number;
   updated_at: string | null;
   staff: ProjectStaff[];
-  bureau: BureauRef;
+  /** The codes of records joined into this project; they still open it. */
+  joined_codes: string[];
+  counts: { bureaus: number; bureaus_now: number; engineers: number; engineers_now: number; payments: number; days: number };
 };
 
 export type DocumentRow = {
