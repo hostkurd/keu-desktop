@@ -18,6 +18,9 @@ import { formatAmount } from './amount';
 import { today, useMoney } from './common';
 import { PaymentTypesDialog } from './PaymentTypesDialog';
 import { useEngineerFees } from '../fees/feesApi';
+import { calculateTax, ratesOf, useAreaTaxTables, type TaxKind } from '../../lib/areaTax';
+import { AreaInput, TaxBreakdown } from '../projects/Taxes';
+import { useTaxText } from '../projects/taxText';
 import { useEngineerDialog } from '../engineers/EngineerDialog';
 
 /* ---- Opening the payment dialogs from anywhere -------------------------- */
@@ -85,7 +88,7 @@ export function PaymentsProvider({ children }: { children: ReactNode }) {
 
 /* ---- The new payment form ----------------------------------------------- */
 
-type ProjectChoice = { id: number; name: string; currency: 'IQD' | 'USD'; tax: string | null; paid: string; remaining: string | null };
+type ProjectChoice = { id: number; name: string; currency: 'IQD' | 'USD'; tax_kind: TaxKind; size_m2: string | null; tax: string | null; paid: string; remaining: string | null };
 type Values = {
   payer: 'engineer' | 'bureau';
   engineer: { id: number; ref: EngineerRef } | null;
@@ -146,6 +149,24 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const typeFilter = (e: LookupEntry) => e.is_active && e.system_key !== 'engineer_promotion' && (v.payer === 'engineer' ? e.applies_to === 'engineer' : e.applies_to === 'bureau' || e.applies_to === 'project');
   const type = types.find((e) => String(e.id) === v.type_id) ?? null;
   const isProject = type?.applies_to === 'project';
+  /** A tax payment is only for a project record of the same tax. */
+  const taxKind = isProject && type?.system_key?.startsWith('tax_') ? (type.system_key.slice(4) as TaxKind) : null;
+  /** Design and Design checking tax: the amount comes from the area; a project not on the list yet is added with the payment. */
+  const areaKind = taxKind === 'design' || taxKind === 'checking' ? taxKind : null;
+  const w = useTaxText();
+  const taxTables = useAreaTaxTables();
+  const rates = areaKind ? ratesOf(taxTables.data, areaKind) : null;
+  const [added, setAdded] = useState({ name: '', owner_name: '', size_m2: '' });
+  const setNew = (change: Partial<typeof added>) => {
+    setAdded((old) => ({ ...old, ...change }));
+    setErrors((e) => ({ ...e, ...Object.fromEntries(Object.keys(change).map((k) => [`new_project.${k}`, ''])), project_id: '', amount: '' }));
+  };
+  const isNewProject = !!areaKind && v.project_id === '';
+  const newTax = isNewProject && rates ? calculateTax(Number(added.size_m2) || 0, rates) : null;
+  const newTaxDue = newTax?.tax ?? 0;
+  useEffect(() => {
+    if (isNewProject) setV((old) => ({ ...old, currency: 'IQD', amount: newTaxDue > 0 ? plain(newTaxDue) : '' }));
+  }, [isNewProject, newTaxDue]);
   /** The engineer yearly fee: paid by years, priced by rank. */
   const isYearly = v.payer === 'engineer' && type?.system_key === 'engineer_yearly';
   const fees = useEngineerFees(isYearly ? v.engineer?.id : null);
@@ -177,8 +198,8 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const prices = usePrices();
   const tablePrice = priceFor(prices.data, bureauInfo.data?.type_id, bureauInfo.data?.fields.length ?? 0);
   const projects = useQuery({
-    queryKey: ['payment-projects', v.bureau?.id],
-    queryFn: () => api.get<Single<ProjectChoice[]>>('/payments/projects', { bureau_id: v.bureau!.id }).then((r) => r.data),
+    queryKey: ['payment-projects', v.bureau?.id, taxKind],
+    queryFn: () => api.get<Single<ProjectChoice[]>>('/payments/projects', { bureau_id: v.bureau!.id, tax_kind: taxKind ?? undefined }).then((r) => r.data),
     enabled: v.payer === 'bureau' && !!v.bureau && isProject,
   });
   const last = useQuery({
@@ -247,8 +268,8 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keyType]);
 
-  // Opened from a project: start on the supervision tax type.
-  const projectType = types.find((e) => e.is_active && e.applies_to === 'project');
+  // Opened from a project without its tax type (above): start on a project type.
+  const projectType = keyType ? undefined : types.find((e) => e.is_active && e.applies_to === 'project' && (!e.system_key || e.system_key === 'tax_supervision'));
   useEffect(() => {
     if (preset.projectId && projectType && !v.type_id) set('type_id', String(projectType.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -258,6 +279,11 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   /** Renewal for a year the bureau doesn't have yet: it opens with this payment. */
   const opensYear = isRenewal && !!subs.data && !sub;
   const project = projects.data?.find((p) => String(p.id) === v.project_id) ?? null;
+  /** The most an area tax payment may be: what is left of the tax. */
+  const taxLeft = isNewProject ? newTaxDue : project?.remaining ? Number(project.remaining) : Infinity;
+  // A saved record keeps its own prices (or was typed by hand), so its table is shown only when today's prices give the same tax.
+  const areaSaved = areaKind && project?.size_m2 && rates && calculateTax(Number(project.size_m2), rates).tax === Number(project.tax) ? Number(project.size_m2) : 0;
+  const areaShown = isNewProject ? Number(added.size_m2) || 0 : areaSaved;
 
   // Renewal: start on the oldest year that still has something to pay, else this year
   // (unless the dialog was opened for a year).
@@ -299,7 +325,13 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
     if (v.payer === 'engineer' && !v.engineer) e.engineer = t('payRequired');
     if (v.payer === 'bureau' && !v.bureau) e.bureau = t('payRequired');
     if (!v.type_id) e.type_id = t('payRequired');
-    if (isProject && !v.project_id) e.project_id = t('payRequired');
+    if (isProject && !v.project_id && !areaKind) e.project_id = t('payRequired');
+    if (isNewProject) {
+      if (added.name.trim() === '') e['new_project.name'] = t('payRequired');
+      if (added.owner_name.trim() === '') e['new_project.owner_name'] = t('payRequired');
+      if (!(Number(added.size_m2) > 0)) e['new_project.size_m2'] = t('payRequired');
+    }
+    if (areaKind && amountNumber(v.amount) > taxLeft) e.amount = w('tooMuch');
     if (isYearly && v.years.length === 0 && exempt.length === 0) e.years = t('feeChooseYears');
     if (isYearly && exempt.length > 0 && reason.trim() === '') e.reason = t('payRequired');
     if (!exemptOnly) {
@@ -318,6 +350,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
       installment_no: null,
       ...(opensYear ? { year_amount: amountNumber(v.year_amount) } : {}),
       project_id: isProject && v.project_id ? Number(v.project_id) : null,
+      ...(isNewProject ? { new_project: { name: added.name.trim(), owner_name: added.owner_name.trim(), size_m2: Number(added.size_m2), tax: newTaxDue } } : {}),
       for_year: isProject ? Number(v.paid_on.slice(0, 4)) : isYearly ? v.years[0] : Number(v.for_year),
       ...(isYearly ? { years: v.years, ...(partPay ? { part: true } : {}) } : {}),
       amount: amountNumber(v.amount),
@@ -353,8 +386,13 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
           const field = key.startsWith('years') || key === 'reason' ? 'years' : key === 'engineer_id' ? (v.payer === 'engineer' ? 'engineer' : 'bureau') : key === 'bureau_id' ? 'bureau' : key === 'subscription_id' ? 'for_year' : key;
           map[field] = key === 'receipt_no' && /already used/i.test(message) ? t('payDuplicate') : message;
         }
+        if (map['new_project.tax']) {
+          // The Super Admin changed the prices while this form was open: show the new amount.
+          map.amount = w('ratesChanged');
+          void queryClient.invalidateQueries({ queryKey: ['area-tax-rates'] });
+        }
         setErrors(map);
-        if (map.receipt_no) idempotency.current = crypto.randomUUID();
+        if (map.receipt_no || map['new_project.tax']) idempotency.current = crypto.randomUUID();
       } else {
         toast(err instanceof ApiError ? err.message : t('error'), 'bad');
       }
@@ -365,7 +403,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
 
   const years = Array.from({ length: 8 }, (_, i) => THIS_YEAR + 1 - i);
   const box = (content: ReactNode) => <div className="pay-box">{content}</div>;
-  const lockedCurrency = !!sub || !!project || isYearly;
+  const lockedCurrency = !!areaKind || !!sub || !!project || isYearly;
   // Renewal: the year's price, what was paid, and where this payment leaves it.
   const yearPrice = sub ? Number(sub.amount_due) : opensYear ? amountNumber(v.year_amount) : 0;
   const paidBefore = sub ? Number(sub.paid) : 0;
@@ -396,7 +434,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
 
   return (
     <Dialog
-      title={t('payNew')} subtitle={t('payNewSub')} icon="money" iconTone="green" width={1060} height={720} bare closeOnOverlay={false} onClose={onClose}
+      title={t('payNew')} subtitle={t('payNewSub')} icon="money" iconTone="green" width={1060} height={760} bare closeOnOverlay={false} onClose={onClose}
       onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void save(); } }}
       footer={
         <>
@@ -437,7 +475,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
                 return { ...old, ...fill, type_id: id, subscription_id: '', installment_no: '', project_id: id === old.type_id ? old.project_id : '' };
               })} />
             {isProject ? (
-              <SelectField label={t('project')} required value={v.project_id} error={errors.project_id} placeholder={t('payChooseProject')} disabled={!v.bureau}
+              <SelectField label={t('project')} required value={v.project_id} error={errors.project_id} placeholder={areaKind ? w('newProject') : t('payChooseProject')} disabled={!v.bureau}
                 onValue={(id) => set('project_id', id)}
                 options={(projects.data ?? []).map((p) => ({ value: String(p.id), label: p.remaining !== null ? `\u2068${p.name}\u2069 — ${t('payRemaining')}: ${number(Number(p.remaining))} ${p.currency}` : `\u2068${p.name}\u2069` }))} />
             ) : isRenewal ? (
@@ -449,6 +487,13 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
             ) : (
               <SelectField label={t('forYear')} value={v.for_year} onValue={(y) => set('for_year', y)} options={years.map((y) => ({ value: String(y), label: String(y) }))} />
             )}
+            {isNewProject && <>
+              {v.bureau && projects.data?.some((p) => Number(p.remaining) > 0) && <div className="span-2">{box(<><Icon name="info" size={15} className="c-amber" /><span className="grow">{w('unpaidFirst')}</span></>)}</div>}
+              <TextField label={t('projectName')} required maxLength={200} value={added.name} error={errors['new_project.name']} onValue={(name) => setNew({ name })} />
+              <TextField label={t('projectOwner')} required maxLength={200} value={added.owner_name} error={errors['new_project.owner_name']} onValue={(owner_name) => setNew({ owner_name })} />
+              <AreaInput id="pay-area" value={added.size_m2} error={errors['new_project.size_m2']} onValue={(size_m2) => setNew({ size_m2 })} />
+            </>}
+            {rates && areaShown > 0 && <div className="tx-frame span-2"><TaxBreakdown area={areaShown} rates={rates} short /></div>}
             {isYearly && v.engineer && (
               <Field label={t('feeYearsLabel')} required error={errors.years} className="span-2">
                 {() => (
@@ -515,7 +560,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
               <TextField label={t('payYearPrice')} required ltr className="amount-input" value={v.year_amount} error={errors.year_amount} inputMode="decimal"
                 hint={tablePrice ? t('payYearPriceHint') : t('payNoTablePrice')} onValue={(x) => set('year_amount', formatAmount(x))} />
             )}
-            {isProject && v.bureau && projects.data?.length === 0 && <div className="span-2">{box(<span className="muted">{t('payNoProjects')}</span>)}</div>}
+            {isProject && !areaKind && v.bureau && projects.data?.length === 0 && <div className="span-2">{box(<span className="muted">{t('payNoProjects')}</span>)}</div>}
             {v.payer === 'engineer' && v.engineer && type && !isYearly && last.isSuccess && (
               <Field label={t('payLast')} className="span-2">
                 {() => box(last.data
@@ -532,7 +577,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
               onValue={(x) => set('receipt_no', x)} />
             <DateField label={t('paidOn')} required value={v.paid_on} error={errors.paid_on} onValue={(x) => set('paid_on', x)} />
             <TextField label={t('amount')} required ltr className="amount-input" value={v.amount} error={errors.amount} inputMode="decimal"
-              readOnly={isYearly && !partPay} hint={isYearly ? (partPay ? t('feePayPartHint') : t('feeYearsTotal')) : isRenewal ? t('payAnyAmount') : undefined} onValue={(x) => set('amount', formatAmount(x))} />
+              readOnly={isYearly && !partPay} hint={isYearly ? (partPay ? t('feePayPartHint') : t('feeYearsTotal')) : areaKind ? w('partAllowed') : isRenewal ? t('payAnyAmount') : undefined} onValue={(x) => set('amount', formatAmount(x))} />
             <Field label={t('currency')} hint={sub ? t('paySameCurrency') : project ? t('paySameCurrencyProject') : undefined}>
               {() => (
                 <div className="seg" role="radiogroup" aria-label={t('currency')}>
@@ -574,6 +619,12 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
               <dt>{t('payYearPrice')}</dt><dd className="ltr">{yearPrice > 0 ? money(yearPrice, v.currency) : '—'}</dd>
               <dt>{t('payPaid')}</dt><dd className="ltr">{money(paidBefore, v.currency)}</dd>
               <dt>{t('payAfterThis')}</dt><dd>{yearPrice > 0 && afterThis === 0 ? <b className="c-green">{t('payFullyRenewed')}</b> : <b className="ltr c-amber">{money(afterThis, v.currency)}</b>}</dd>
+            </>}
+            {newTax && newTax.tax > 0 && <>
+              <dt>{w('areaShort')}</dt><dd><span className="ltr">{number(Number(added.size_m2))}</span> {w('sqm')}</dd>
+              <dt>{w('price')}</dt><dd className="ltr">{money(newTax.total, 'IQD')}</dd>
+              <dt>{w('due')}</dt><dd className="ltr">{money(newTax.tax, 'IQD')}</dd>
+              {amountNow > 0 && amountNow < newTax.tax && <><dt>{w('left')}</dt><dd className="ltr c-amber">{money(newTax.tax - amountNow, 'IQD')}</dd></>}
             </>}
             {project && <>
               <dt>{t('taxDue')}</dt><dd className="ltr">{money(project.tax, project.currency)}</dd>

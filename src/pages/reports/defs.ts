@@ -1,4 +1,5 @@
 import { api, type Page, type Single } from '../../lib/api';
+import { TAX_KINDS, type TaxKind } from '../../lib/areaTax';
 import type { LookupType } from '../../lib/types';
 import { fetchDoc } from '../documents/docs';
 import type { Block, Cell, ReportDoc } from './model';
@@ -100,13 +101,15 @@ type EngineerRow = {
   rank_id: number | null; university_id: number | null; work_type_id: number | null; graduation_year: number | null; join_date_suly: string | null; deceased: boolean;
 };
 type Project = {
-  id: number; name: string; bureau: { keu_id: number; name: string } | null; type_id: number | null; status_id: number | null; owner_name: string | null;
+  id: number; name: string; tax_kind: TaxKind; created_at: string; tax_base?: string | null; tax_reason?: string | null; bureau: { keu_id: number; name: string } | null; type_id: number | null; status_id: number | null; owner_name: string | null;
   location: string | null; start_date: string | null; end_date: string | null; tax: string | null; paid: string; remaining: string | null; currency: string;
   size_m2?: string | null; project_cost?: string | null; supervision_fee?: string | null; fee_rate?: string | null; installments?: number | null; staff_count?: number;
   staff?: { engineer_id: number; role_id: number | null; engineer: { keu_id: number; full_name: string } }[];
 };
 
 const BIG = { per_page: 5000 };
+const TAX_NAMES: Record<TaxKind, L> = { design: l('باجی دیزاین', 'Design tax'), checking: l('باجی چێککردنی دیزاین', 'Design checking tax'), supervision: l('باجی سەرپەرشتی', 'Supervision tax') };
+const taxName = (c: Ctx, kind: TaxKind) => c.w(TAX_NAMES[kind].ku, TAX_NAMES[kind].en);
 const paymentsQuery = (from: string, to: string, payer: string, extra: [string, string | undefined][] = []) => ({
   ...BIG, sort: 'paid_on', ...filterParams([['paid_on][gte', from], ['paid_on][lte', to], ...extra]), ...(payer && payer !== 'all' ? { payer } : {}),
 });
@@ -554,23 +557,26 @@ export function catalog(c: Ctx): ReportGroup[] {
       ],
     },
     {
-      key: 'projects', name: l('پڕۆژەکانی سەرپەرشتی', 'Supervision projects'), icon: 'project', reports: [
+      key: 'projects', name: l('پڕۆژەکان', 'Projects'), icon: 'project', reports: [
         {
           key: 'project-list', name: l('لیستی پڕۆژەکان و باج', 'Projects and tax'), hint: l('باج، دراو و ماوە', 'Tax, paid and remaining'), needs: ['supervision.view'],
           filters: [
-            { key: 'from', label: l('دەستپێک لە', 'Started from'), kind: 'date', def: 'yearStart' },
+            { key: 'from', label: l('لە بەرواری', 'From'), kind: 'date', def: 'yearStart' },
             { key: 'to', label: l('بۆ', 'To'), kind: 'date', def: 'today' },
+            { key: 'kind', label: l('جۆری باج', 'Tax type'), kind: 'select', def: 'all', options: [{ value: 'all', label: l('هەموو', 'All') }, ...TAX_KINDS.map((k) => ({ value: k, label: TAX_NAMES[k] }))] },
             { key: 'status', label: l('دۆخ', 'Status'), kind: 'lookup', type: 'project-statuses' },
             { key: 'bureau', label: l('نووسینگە', 'Bureau'), kind: 'bureau' },
             { key: 'owing', label: l('تەنها ئەوانەی باجیان ماوە', 'Only with tax remaining'), kind: 'check', def: false },
           ],
           async build(v) {
-            let rows = (await api.get<Page<Project>>('/projects', { ...BIG, sort: 'start_date', ...filterParams([['status_id', v.status], ['bureau_id', v.bureau]]) })).data;
-            rows = rows.filter((p) => (!v.from || (p.start_date ?? '') >= v.from) && (!v.to || (p.start_date ?? '') <= v.to) && (!yes(v.owing) || num(p.remaining) > 0));
+            let rows = (await api.get<Page<Project>>('/projects', { ...BIG, sort: 'start_date', ...filterParams([['tax_kind', v.kind === 'all' ? '' : v.kind], ['status_id', v.status], ['bureau_id', v.bureau]]) })).data;
+            // Design and checking records added with their payment have no start date: they count from the day they were added.
+            const day = (p: Project) => p.start_date ?? (p.tax_kind === 'supervision' ? '' : p.created_at.slice(0, 10));
+            rows = rows.filter((p) => (!v.from || day(p) >= v.from) && (!v.to || day(p) <= v.to) && (!yes(v.owing) || num(p.remaining) > 0)).sort((a, b) => day(a).localeCompare(day(b)));
             const cur = byCurrency(rows, (p) => p.currency, (p) => num(p.tax));
             return {
-              title: c.w('پڕۆژەکانی سەرپەرشتی و باج', 'Supervision projects and tax'), orientation: 'landscape',
-              subtitle: [`${v.from || '…'} → ${v.to || '…'}`, v.status ? c.label('project-statuses', Number(v.status)) : '', yes(v.owing) ? c.w('باجیان ماوە', 'Tax remaining') : '', `${c.number(rows.length)} ${c.w('پڕۆژە', 'projects')}`].filter(Boolean).join(' · '),
+              title: c.w('پڕۆژەکان و باج', 'Projects and tax'), orientation: 'landscape',
+              subtitle: [`${v.from || '…'} → ${v.to || '…'}`, v.kind && v.kind !== 'all' ? taxName(c, v.kind as TaxKind) : '', v.status ? c.label('project-statuses', Number(v.status)) : '', yes(v.owing) ? c.w('باجیان ماوە', 'Tax remaining') : '', `${c.number(rows.length)} ${c.w('پڕۆژە', 'projects')}`].filter(Boolean).join(' · '),
               fileName: 'projects-and-tax',
               blocks: [
                 { kind: 'cards', items: cur.flatMap(([k]) => [
@@ -580,9 +586,9 @@ export function catalog(c: Ctx): ReportGroup[] {
                 ]).slice(0, 4) },
                 {
                   kind: 'table',
-                  columns: [{ label: '#', kind: 'num', width: '4%' }, { label: c.w('پڕۆژە', 'Project'), bold: true }, { label: c.w('نووسینگە', 'Bureau') }, { label: c.w('خاوەنی پڕۆژە', 'Project owner') }, { label: c.w('شوێن', 'Location') }, { label: c.w('دەستپێک', 'Start'), kind: 'ltr' }, { label: c.w('باج', 'Tax'), kind: 'num' }, { label: c.w('دراو', 'Paid'), kind: 'num' }, { label: c.w('ماوە', 'Remaining'), kind: 'num' }],
-                  rows: rows.map((p, i) => [i + 1, p.name, p.bureau ? `${p.bureau.keu_id} · ${p.bureau.name}` : '', p.owner_name, p.location, p.start_date, p.tax ? money(c, p.tax, p.currency) : '—', money(c, p.paid, p.currency), num(p.remaining) > 0 ? { v: money(c, p.remaining, p.currency), tone: 'bad' } : '—']),
-                  foot: cur.length === 1 ? ['', c.w('کۆ', 'Total'), '', '', '', '', money(c, cur[0][1].total, cur[0][0]), money(c, sum(rows.map((p) => num(p.paid))), cur[0][0]), money(c, sum(rows.map((p) => num(p.remaining))), cur[0][0])] : undefined,
+                  columns: [{ label: '#', kind: 'num', width: '4%' }, { label: c.w('جۆری باج', 'Tax type') }, { label: c.w('پڕۆژە', 'Project'), bold: true }, { label: c.w('نووسینگە', 'Bureau') }, { label: c.w('خاوەنی پڕۆژە', 'Project owner') }, { label: c.w('شوێن', 'Location') }, { label: c.w('بەروار', 'Date'), kind: 'ltr' }, { label: c.w('باج', 'Tax'), kind: 'num' }, { label: c.w('دراو', 'Paid'), kind: 'num' }, { label: c.w('ماوە', 'Remaining'), kind: 'num' }],
+                  rows: rows.map((p, i) => [i + 1, taxName(c, p.tax_kind), p.name, p.bureau ? `${p.bureau.keu_id} · ${p.bureau.name}` : '', p.owner_name, p.location, day(p), p.tax ? money(c, p.tax, p.currency) : '—', money(c, p.paid, p.currency), num(p.remaining) > 0 ? { v: money(c, p.remaining, p.currency), tone: 'bad' } : '—']),
+                  foot: cur.length === 1 ? ['', c.w('کۆ', 'Total'), '', '', '', '', '', money(c, cur[0][1].total, cur[0][0]), money(c, sum(rows.map((p) => num(p.paid))), cur[0][0]), money(c, sum(rows.map((p) => num(p.remaining))), cur[0][0])] : undefined,
                   empty: c.w('هیچ پڕۆژەیەک نییە', 'No projects'),
                 },
               ],
@@ -604,17 +610,18 @@ export function catalog(c: Ctx): ReportGroup[] {
                   [c.w('دەستپێک', 'Start'), ltr(p.start_date)], [c.w('کۆتایی', 'End'), ltr(p.end_date)],
                 ],
               },
-              { kind: 'heading', text: c.w('باج', 'Tax') },
+              { kind: 'heading', text: taxName(c, p.tax_kind) },
               {
                 kind: 'kv', box: true, items: [
+                  ...((p.tax_kind !== 'supervision' ? [[c.w('نرخی گشتی', 'Total price'), ltr(p.tax_base ? money(c, p.tax_base, p.currency) : '')], p.tax_reason ? [c.w('هۆکاری نووسین بە دەست', 'Typed by hand because'), p.tax_reason] : ['', '']] : [
                   [c.w('تێچووی پڕۆژە', 'Project cost'), ltr(p.project_cost ? money(c, p.project_cost, p.currency) : '')], [c.w('کرێی سەرپەرشتی', 'Supervision fee'), ltr(p.supervision_fee ? money(c, p.supervision_fee, p.currency) : '')],
-                  [c.w('ڕێژە', 'Rate'), ltr(p.fee_rate ? `${num(p.fee_rate)}%` : '')], [c.w('قیست', 'Installments'), p.installments],
+                  [c.w('ڕێژە', 'Rate'), ltr(p.fee_rate ? `${num(p.fee_rate)}%` : '')], [c.w('قیست', 'Installments'), p.installments]]) as [string, Cell][]),
                   [c.w('باج', 'Tax'), { v: p.tax ? money(c, p.tax, p.currency) : '—', ltr: true, bold: true }], [c.w('دراو', 'Paid'), { v: money(c, p.paid, p.currency), ltr: true, tone: 'ok' }],
                   [c.w('ماوە', 'Remaining'), { v: money(c, p.remaining, p.currency), ltr: true, tone: num(p.remaining) > 0 ? 'bad' : undefined }], ['', ''],
                 ],
               },
               {
-                kind: 'table', title: c.w('ستافی سەرپەرشتی', 'Supervision staff'),
+                kind: 'table', title: c.w('ستافی پڕۆژە', 'Project staff'),
                 columns: [{ label: c.w('ژمارە', 'KEU no.'), kind: 'ltr', width: '12%' }, { label: c.w('ناو', 'Name'), bold: true }, { label: c.w('ڕۆڵ', 'Role') }],
                 rows: (p.staff ?? []).map((s) => [s.engineer.keu_id, s.engineer.full_name, c.label('project-staff-roles', s.role_id)]),
                 empty: c.w('هیچ کەسێک نییە', 'Nobody'),
@@ -625,7 +632,7 @@ export function catalog(c: Ctx): ReportGroup[] {
               blocks.push(paymentsTable(c, c.w('پارەدانەکان', 'Payments'), pays.filter((x) => !x.voided), false));
             }
             if (p.note) blocks.push({ kind: 'note', text: p.note });
-            return { title: p.name, subtitle: c.w('زانیاری پڕۆژەی سەرپەرشتی', 'Supervision project profile'), fileName: `project-${p.id}`, blocks };
+            return { title: p.name, subtitle: c.w('زانیاری پڕۆژە', 'Project profile'), fileName: `project-${p.id}`, blocks };
           },
         },
       ],

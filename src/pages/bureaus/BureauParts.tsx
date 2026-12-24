@@ -9,6 +9,8 @@ import { priceFor, usePrices } from '../../lib/prices';
 import { useDocs } from '../../shell/docs';
 import { useProjectDialog } from '../projects/ProjectDialog';
 import { TaxChip } from '../projects/ProjectsPage';
+import { TaxKindChip } from '../projects/Taxes';
+import { useTaxText } from '../projects/taxText';
 import type { Bureau, BureauMember, Payment, ProjectRow, Subscription } from '../../lib/types';
 import { RoleCell, WorkTimeCell } from './members';
 import { useMembersManager } from './MembersManager';
@@ -218,8 +220,8 @@ function SubscriptionDialog({ bureauId, sub, nextYear, onClose }: { bureauId: nu
 export function BureauProjects({ bureauId }: { bureauId: number }) {
   const { t, number } = useI18n();
   const { can } = useAuth();
-  const lookups = useLookups();
   const openProject = useProjectDialog();
+  const w = useTaxText();
   const { open } = useDocs();
   const bureau = useQuery({
     queryKey: ['bureau', bureauId],
@@ -227,22 +229,22 @@ export function BureauProjects({ bureauId }: { bureauId: number }) {
   });
   const data = useQuery({
     queryKey: ['bureau', bureauId, 'projects'],
-    queryFn: () => api.get<Page<ProjectRow>>('/projects', { 'filter[bureau_id]': bureauId, per_page: 200, sort: '-start_date' }),
+    queryFn: () => api.get<Page<ProjectRow>>('/projects', { 'filter[bureau_id]': bureauId, per_page: 200, sort: '-created_at' }),
   });
   const rows = data.data?.data ?? [];
   const ref = bureau.data ? { id: bureau.data.id, keu_id: bureau.data.keu_id, name: bureau.data.name } : undefined;
   const columns: Column<ProjectRow>[] = [
-    { key: 'name', label: t('projectName'), width: '30%', render: (p) => p.name },
-    { key: 'owner', label: t('projectOwner'), width: '18%', render: (p) => p.owner_name },
-    { key: 'type', label: t('type'), width: '12%', render: (p) => lookups.label('project-types', p.type_id) },
+    { key: 'kind', label: w('kind'), width: '20%', render: (p) => <TaxKindChip kind={p.tax_kind} /> },
+    { key: 'name', label: t('projectName'), width: '24%', render: (p) => p.name },
+    { key: 'owner', label: t('projectOwner'), width: '16%', render: (p) => p.owner_name },
     { key: 'date', label: t('startDate'), width: '12%', ltr: true, render: (p) => p.start_date },
-    { key: 'tax', label: t('supervisionTax'), width: '16%', ltr: true, render: (p) => (p.tax === null ? '—' : `${number(Number(p.tax))} ${p.currency}`) },
+    { key: 'tax', label: w('due'), width: '16%', ltr: true, render: (p) => (p.tax === null ? '—' : `${number(Number(p.tax))} ${p.currency}`) },
     { key: 'rem', label: t('taxState'), width: '12%', render: (p) => <TaxChip p={p} /> },
   ];
   return (
     <>
       <Bar>
-        <Button icon="plus" variant="primary" disabled={!can('supervision.edit') || !ref} onClick={() => openProject('new', undefined, ref)}>{t('newProject')}</Button>
+        <Button icon="plus" variant="primary" disabled={!can('supervision.edit') || !ref} onClick={() => openProject('new', undefined, { bureau: ref })}>{t('newProject')}</Button>
         <span className="muted small grow">{data.data?.meta.total ?? 0} {t('projectsWord')}</span>
         <Button icon="project" onClick={() => open('/projects')}>{t('openProjectsScreen')}</Button>
       </Bar>

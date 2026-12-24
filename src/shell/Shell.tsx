@@ -43,10 +43,10 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
         <SettingsDialogProvider>
           <FieldsDialogProvider>
           <EngineerDialogProvider>
+          <PaymentsProvider>
           <ProjectDialogProvider>
           <MembersManagerProvider>
           <BureauDialogProvider>
-          <PaymentsProvider>
           <FeesProvider>
           <ReportViewerProvider>
           <LetterDialogProvider>
@@ -56,10 +56,10 @@ export function Shell({ routes }: { routes: RouteObject[] }) {
           </LetterDialogProvider>
           </ReportViewerProvider>
           </FeesProvider>
-          </PaymentsProvider>
           </BureauDialogProvider>
           </MembersManagerProvider>
           </ProjectDialogProvider>
+          </PaymentsProvider>
           </EngineerDialogProvider>
           </FieldsDialogProvider>
         </SettingsDialogProvider>

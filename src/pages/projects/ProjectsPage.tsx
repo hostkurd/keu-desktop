@@ -25,6 +25,10 @@ import { NavItem, Pane, PaneTitle } from '../../ui/layout';
 import { Menu, useMenu, useToast, MessageBox } from '../../ui/popups';
 import { useBureauDialog } from '../bureaus/BureauDialog';
 import { useProjectDialog, type ProjectSection } from './ProjectDialog';
+import { TAX_KINDS, type TaxKind } from '../../lib/areaTax';
+import { useSettingsDialog } from '../SettingsDialog';
+import { CalculatorDialog, TaxKindChip } from './Taxes';
+import { SHORT, useTaxText } from './taxText';
 import { FileManagerDialog } from '../documents/FileManager';
 
 type View = 'all' | 'unpaid' | 'partly_paid' | 'paid' | 'none';
@@ -53,50 +57,58 @@ export function ProjectsPage() {
   const queryClient = useQueryClient();
   const menu = useMenu();
   const report = useReportViewer();
+  const w = useTaxText();
+  const openSettings = useSettingsDialog();
+  const [calculator, setCalculator] = useState(false);
   useDocument(t('supervisionProjects'), 'project');
 
   const search = useListSearch({ storageKey: 'keu.projectSearchScope' });
   const debouncedQ = search.text;
   const [view, setView] = useState<View>('all');
+  const [kind, setKind] = useState<TaxKind | ''>('');
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [sort, setSort] = useState('-start_date');
+  const [sort, setSort] = useState('-created_at');
   const [page, setPage] = useState(1);
   const [showFilters, setShowFilters] = useState(true);
   const [showPreview, setShowPreview] = useState(true);
   const [deleting, setDeleting] = useState<ProjectRow | null>(null);
   const [docsFor, setDocsFor] = useState<ProjectRow | null>(null);
 
-  useEffect(() => setPage(1), [debouncedQ, view, filters, sort]);
+  useEffect(() => setPage(1), [debouncedQ, view, kind, filters, sort]);
 
   const query: Query = useMemo(() => ({
     q: debouncedQ,
     sort,
     tax: view === 'all' ? undefined : view,
+    'filter[tax_kind]': kind || undefined,
     year: filters.year || undefined,
     'filter[type_id]': filters.type || undefined,
     'filter[status_id]': filters.status || undefined,
     'filter[bureau_id]': filters.bureau?.id,
-  }), [debouncedQ, sort, view, filters]);
+  }), [debouncedQ, sort, view, kind, filters]);
 
   const money = (v: string | null, c: string) => (v === null ? '—' : `${number(Number(v))} ${c}`);
   const taxText = (p: ProjectRow) => (p.tax === null || Number(p.tax) === 0 ? t('noTax') : Number(p.remaining) <= 0 ? t('taxPaid') : Number(p.paid) > 0 ? t('taxPartly') : t('taxUnpaid'));
   const iqd = (v: (p: ProjectRow) => string | null) => (p: ProjectRow) => (p.currency === 'IQD' ? Number(v(p) ?? 0) : 0);
   const allColumns: Column<ProjectRow>[] = [
-    { key: 'name', label: t('projectName'), width: '30%', sort: 'name', text: (p) => p.name, render: (p) => <span className="row"><span className="project-ico"><Icon name="project" size={14} /></span><Highlight text={p.name} q={search.text} /></span> },
-    { key: 'bureau', label: t('bureau'), width: '22%', text: (p) => (p.bureau ? `${p.bureau.keu_id} · ${p.bureau.name}` : ''), render: (p) => p.bureau && <span><span className="muted ltr">{p.bureau.keu_id}</span> · {p.bureau.name}</span> },
+    { key: 'kind', label: w('kind'), width: '18%', text: (p) => w(p.tax_kind), render: (p) => <TaxKindChip kind={p.tax_kind} /> },
+    { key: 'name', label: t('projectName'), width: '21%', sort: 'name', text: (p) => p.name, render: (p) => <span className="row"><span className="project-ico"><Icon name="project" size={14} /></span><Highlight text={p.name} q={search.text} /></span> },
+    { key: 'bureau', label: t('bureau'), width: '21%', text: (p) => (p.bureau ? `${p.bureau.keu_id} · ${p.bureau.name}` : ''), render: (p) => p.bureau && <span><span className="muted ltr">{p.bureau.keu_id}</span> · {p.bureau.name}</span> },
     { key: 'owner', label: t('projectOwner'), width: '16%', hidden: true, text: (p) => p.owner_name, render: (p) => <Highlight text={p.owner_name} q={search.text} /> },
     { key: 'type', label: t('type'), width: '11%', hidden: true, text: (p) => lookups.label('project-types', p.type_id), render: (p) => lookups.label('project-types', p.type_id) },
     { key: 'status', label: t('status'), width: '10%', hidden: true, text: (p) => lookups.label('project-statuses', p.status_id), render: (p) => lookups.label('project-statuses', p.status_id) },
     { key: 'location', label: t('location'), width: '14%', hidden: true, text: (p) => p.location ?? '', render: (p) => p.location ?? '' },
-    { key: 'start', label: t('startDate'), width: '11%', sort: 'start_date', ltr: true, text: (p) => p.start_date ?? '', render: (p) => p.start_date },
+    { key: 'area', label: t('sizeM2'), width: '10%', ltr: true, groupable: false, text: (p) => (p.size_m2 ? Number(p.size_m2) : null), render: (p) => (p.size_m2 ? number(Number(p.size_m2)) : '—') },
+    { key: 'added', label: w('added'), width: '11%', sort: 'created_at', ltr: true, hidden: true, text: (p) => p.created_at?.slice(0, 10) ?? '', render: (p) => p.created_at?.slice(0, 10) },
+    { key: 'start', label: t('startDate'), width: '11%', hidden: true, sort: 'start_date', ltr: true, text: (p) => p.start_date ?? '', render: (p) => p.start_date },
     { key: 'startYear', label: t('startYear'), width: '8%', ltr: true, hidden: true, text: (p) => p.start_date?.slice(0, 4) ?? '', render: (p) => p.start_date?.slice(0, 4) ?? '' },
     { key: 'end', label: t('endDate'), width: '11%', ltr: true, hidden: true, text: (p) => p.end_date ?? '', render: (p) => p.end_date ?? '' },
-    { key: 'tax', label: t('supervisionTax'), width: '14%', ltr: true, bold: true, groupable: false, text: (p) => money(p.tax, p.currency), render: (p) => money(p.tax, p.currency) },
-    { key: 'taxIqd', label: `${t('supervisionTax')} IQD`, width: '12%', ltr: true, hidden: true, groupable: false, text: (p) => iqd((x) => x.tax)(p) || null, sum: iqd((x) => x.tax), render: (p) => (iqd((x) => x.tax)(p) ? number(iqd((x) => x.tax)(p)) : '') },
+    { key: 'tax', label: w('due'), width: '14%', ltr: true, bold: true, groupable: false, text: (p) => money(p.tax, p.currency), render: (p) => money(p.tax, p.currency) },
+    { key: 'taxIqd', label: `${w('due')} IQD`, width: '12%', ltr: true, hidden: true, groupable: false, text: (p) => iqd((x) => x.tax)(p) || null, sum: iqd((x) => x.tax), render: (p) => (iqd((x) => x.tax)(p) ? number(iqd((x) => x.tax)(p)) : '') },
     { key: 'paidIqd', label: `${t('paidAmount')} IQD`, width: '12%', ltr: true, hidden: true, groupable: false, text: (p) => iqd((x) => x.paid)(p) || null, sum: iqd((x) => x.paid), render: (p) => (iqd((x) => x.paid)(p) ? <span className="c-green">{number(iqd((x) => x.paid)(p))}</span> : '') },
     { key: 'remainingIqd', label: `${t('remaining')} IQD`, width: '12%', ltr: true, hidden: true, groupable: false, text: (p) => iqd((x) => x.remaining)(p) || null, sum: iqd((x) => x.remaining), render: (p) => (iqd((x) => x.remaining)(p) ? <b>{number(iqd((x) => x.remaining)(p))}</b> : '') },
     { key: 'staff', label: t('rbStaff'), width: '7%', ltr: true, hidden: true, text: (p) => p.staff_count, sum: (p) => p.staff_count, render: (p) => number(p.staff_count) },
-    { key: 'state', label: t('taxState'), width: '13%', text: taxText, render: (p) => <TaxChip p={p} /> },
+    { key: 'state', label: t('taxState'), width: '16%', text: taxText, render: (p) => <TaxChip p={p} /> },
   ];
   const grid = useGrid('projects', allColumns);
   const { list, rows, total, lastPage, loadAll } = useListRows({ queryKey: 'projects', path: '/projects', query, page, perPage: PER_PAGE, grid });
@@ -111,12 +123,12 @@ export function ProjectsPage() {
       { label: can('supervision.edit') ? t('openEdit') : t('open'), icon: 'edit', shortcut: 'Enter', onSelect: () => openRow(p) },
       { label: t('rbStaff'), icon: 'users', onSelect: () => openRow(p, 'staff') },
       { label: t('payments'), icon: 'money', disabled: !can('payments.bureaus.view'), onSelect: () => openRow(p, 'payments') },
-      { label: t('payNew'), icon: 'money', tone: 'green', disabled: !can('payments.bureaus.create') || !p.bureau, onSelect: () => p.bureau && payments.newPayment({ bureau: p.bureau, projectId: p.id }) },
+      { label: t('payNew'), icon: 'money', tone: 'green', disabled: !can('payments.bureaus.create') || !p.bureau, onSelect: () => p.bureau && payments.newPayment({ bureau: p.bureau, projectId: p.id, systemKey: `tax_${p.tax_kind}` }) },
       { label: t('documents'), icon: 'folder', disabled: !can('documents.projects.view'), onSelect: () => setDocsFor(p) },
       { label: t('rbReport'), icon: 'print', disabled: !can('reports.view'), onSelect: () => report('project-profile', { project: String(p.id), project__label: p.name }) },
       { separator: true },
       { label: t('rbBureau'), icon: 'building', disabled: !p.bureau, onSelect: () => openBureau(p.bureau_id) },
-      { label: t('newProjectSameBureau'), icon: 'plus', disabled: !can('supervision.edit') || !p.bureau, onSelect: () => openProject('new', undefined, p.bureau ?? undefined) },
+      { label: t('newProjectSameBureau'), icon: 'plus', disabled: !can('supervision.edit') || !p.bureau, onSelect: () => openProject('new', undefined, { bureau: p.bureau ?? undefined, kind: p.tax_kind }) },
       { separator: true },
       { label: t('copyName'), icon: 'copy', tone: 'gray', onSelect: () => { void copyText(p.name); toast(t('copied')); } },
       { separator: true },
@@ -124,7 +136,7 @@ export function ProjectsPage() {
     ],
   });
 
-  useShortcut(keys.ctrl('n'), () => openProject('new'), can('supervision.edit'));
+  useShortcut(keys.ctrl('n'), () => openProject('new', undefined, { kind: kind || undefined }), can('supervision.edit'));
   useShortcut(keys.plain('F5'), () => void list.refetch());
   useShortcut(keys.plain('F2'), () => chosen && openRow(chosen), !!chosen);
   useShortcut(keys.ctrl('f'), search.focus);
@@ -153,7 +165,7 @@ export function ProjectsPage() {
   const viewLabel: Record<View, string> = { all: t('all'), unpaid: t('taxUnpaid'), partly_paid: t('taxPartly'), paid: t('taxPaid'), none: t('noTax') };
   /** Every project of the list as filtered now, for Excel and PDF. */
   const source = () => ({
-    title: `${t('supervisionProjects')} · ${viewLabel[view]}`,
+    title: [t('supervisionProjects'), kind && w(kind), viewLabel[view]].filter(Boolean).join(' · '),
     fileName: lang === 'en' ? 'projects' : 'پرۆژەکان',
     subtitle: describeFilters(t('search'), search.text, chips),
     grid, total, rows: loadAll,
@@ -163,8 +175,12 @@ export function ProjectsPage() {
   return (
     <>
       <Ribbon>
+        <RibbonGroup label={w('newRecord')}>
+          <RibbonColumn>
+            {TAX_KINDS.map((k) => <RibbonSmall key={k} changes icon="plus" tone="green" label={w(SHORT[k])} onClick={() => openProject('new', undefined, { kind: k })} disabled={!can('supervision.edit')} />)}
+          </RibbonColumn>
+        </RibbonGroup>
         <RibbonGroup label={t('record')}>
-          <RibbonButton changes icon="project" label={t('rbAdd')} onClick={() => openProject('new')} disabled={!can('supervision.edit')} shortcut="Ctrl+N" />
           <RibbonButton icon="edit" label={t('rbEdit')} onClick={() => chosen && openRow(chosen)} disabled={!chosen} shortcut="Enter" />
           <RibbonButton icon="trash" tone="red" label={t('rbDelete')} onClick={() => chosen && setDeleting(chosen)} disabled={!chosen || !can('supervision.edit')} shortcut="Del" />
         </RibbonGroup>
@@ -176,7 +192,9 @@ export function ProjectsPage() {
             <RibbonSmall icon="folder" label={t('rbDocs')} onClick={() => chosen && setDocsFor(chosen)} disabled={!chosen || !can('documents.projects.view')} />
           </RibbonColumn>
         </RibbonGroup>
-        <RibbonGroup label={t('supervisionTax')}>
+        <RibbonGroup label={w('taxes')}>
+          <RibbonButton icon="chart" tone="green" label={w('rbCalculator')} onClick={() => setCalculator(true)} />
+          {can('taxes.rates') && <RibbonButton icon="money" tone="green" label={w('rbRates')} onClick={() => openSettings('tax-rates')} />}
           <RibbonButton icon="alert" tone="red" label={t('rbTaxUnpaid')} onClick={() => setView('unpaid')} />
         </RibbonGroup>
         <RibbonGroup label={t('data')}>
@@ -194,9 +212,14 @@ export function ProjectsPage() {
 
       {showFilters && (
         <Pane width={236}>
-          <PaneTitle>{t('views')}</PaneTitle>
+          <PaneTitle>{w('byKind')}</PaneTitle>
           <div style={{ padding: '0 6px' }} className="col">
-            <NavItem icon="list" label={t('allProjects')} active={view === 'all'} onClick={() => setView('all')} />
+            <NavItem icon="list" label={w('all')} active={kind === ''} onClick={() => setKind('')} />
+            {TAX_KINDS.map((k) => <NavItem key={k} icon={k === 'design' ? 'edit' : k === 'checking' ? 'check' : 'eye'} label={w(k)} active={kind === k} onClick={() => setKind(k)} />)}
+          </div>
+          <PaneTitle>{w('byPayment')}</PaneTitle>
+          <div style={{ padding: '0 6px' }} className="col">
+            <NavItem icon="list" label={w('all')} active={view === 'all'} onClick={() => setView('all')} />
             <NavItem icon="alert" label={t('rbTaxUnpaid')} active={view === 'unpaid'} onClick={() => setView('unpaid')} />
             <NavItem icon="clock" label={t('taxPartly')} active={view === 'partly_paid'} onClick={() => setView('partly_paid')} />
             <NavItem icon="check" label={t('taxPaid')} active={view === 'paid'} onClick={() => setView('paid')} />
@@ -236,6 +259,7 @@ export function ProjectsPage() {
         </Pane>
       )}
 
+      {calculator && <CalculatorDialog onClose={() => setCalculator(false)} onNew={can('supervision.edit') ? (k, area) => { setCalculator(false); openProject('new', undefined, { kind: k, area }); } : undefined} />}
       <Menu state={menu.state} onClose={menu.close} />
       {docsFor && <FileManagerDialog owner={{ owner: 'project', id: docsFor.id, name: docsFor.name, no: docsFor.id }} onClose={() => setDocsFor(null)} />}
       {deleting && (
@@ -251,6 +275,7 @@ export function ProjectsPage() {
 }
 
 function Preview({ row, onOpen, onBureau }: { row: ProjectRow; onOpen: (section?: ProjectSection) => void; onBureau: () => void }) {
+  const w = useTaxText();
   const { t, number } = useI18n();
   const lookups = useLookups();
   const money = (v: string | null, c: string) => <span className="ltr">{v === null ? '—' : `${number(Number(v))} ${c}`}</span>;
@@ -259,6 +284,7 @@ function Preview({ row, onOpen, onBureau }: { row: ProjectRow; onOpen: (section?
     [t('projectOwner'), row.owner_name],
     [t('location'), row.location],
     [t('type'), lookups.label('project-types', row.type_id)],
+    [t('sizeM2'), row.size_m2 && <span className="ltr">{number(Number(row.size_m2))}</span>],
     [t('startDate'), <span className="ltr">{row.start_date}</span>],
     [t('endDate'), <span className="ltr">{row.end_date}</span>],
     [t('projectStaff'), `${number(row.staff_count)} ${t('engineersWord')}`],
@@ -279,7 +305,7 @@ function Preview({ row, onOpen, onBureau }: { row: ProjectRow; onOpen: (section?
         ))}
       </dl>
       <div style={{ margin: '0 18px', padding: 12, border: '1px solid var(--line)', borderRadius: 8, display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5 }}>
-        <div className="row"><b className="grow">{t('supervisionTax')}</b><TaxChip p={row} /></div>
+        <div className="row"><b className="grow">{w(row.tax_kind)}</b><TaxChip p={row} /></div>
         <div className="row"><span className="muted grow">{t('taxDue')}</span><span>{money(row.tax, row.currency)}</span></div>
         <div className="row"><span className="muted grow">{t('paidAmount')}</span><span className="c-green">{money(row.paid, row.currency)}</span></div>
         <div className="row"><span className="muted grow">{t('remaining')}</span><b>{money(row.remaining, row.currency)}</b></div>

@@ -60,7 +60,7 @@ export function ConnectionBar() {
  * Shown over a record form whose record could not be loaded: the fields stay
  * on screen, locked, and the record opens by itself when the server answers.
  */
-export function LoadFailed({ error, onRetry, onClose }: { error: unknown; onRetry: () => void; onClose: () => void }) {
+export function LoadFailed({ error, onRetry, onClose }: { error: unknown; onRetry: () => void; onClose?: () => void }) {
   const { t } = useI18n();
   const c = useConnection();
   const conn = isConnectionError(error);
@@ -72,7 +72,7 @@ export function LoadFailed({ error, onRetry, onClose }: { error: unknown; onRetr
         <span>{conn ? (c.status === 'no-internet' ? t('loadFailedNet') : t('loadFailedServer')) : error instanceof Error ? error.message : t('error')}</span>
       </div>
       <Button size="sm" icon="refresh" onClick={onRetry}>{t('tryAgain')}</Button>
-      <Button size="sm" onClick={onClose}>{t('close')}</Button>
+      {onClose && <Button size="sm" onClick={onClose}>{t('close')}</Button>}
     </div>
   );
 }
