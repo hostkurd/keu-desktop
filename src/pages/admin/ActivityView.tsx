@@ -22,10 +22,11 @@ import { shortTime } from './UsersView';
 import { KINDS, useStatusKinds, type Kind } from '../bureaus/status/data';
 
 type Period = 'today' | 'week' | 'month' | 'all' | 'custom';
-const ACTIONS = ['create', 'update', 'delete', 'void', 'link', 'renew', 'status', 'move', 'join', 'login', 'logout'];
+const ACTIONS = ['create', 'update', 'delete', 'void', 'correct', 'link', 'renew', 'status', 'move', 'join', 'login', 'logout'];
 const SUBJECTS = ['engineers', 'registrations', 'bureaus', 'bureau_members', 'bureau_subscriptions', 'projects', 'project_works', 'payments', 'documents', 'users', 'roles'];
 const ACTION_ICON: Record<string, [IconName, string]> = {
   create: ['plus', 'c-green'], update: ['edit', 'c-blue'], delete: ['trash', 'c-red'], void: ['void', 'c-red'],
+  correct: ['edit', 'c-amber'],
   login: ['key', 'c-gray'], logout: ['logout', 'c-gray'], link: ['link', 'c-violet'], renew: ['refresh', 'c-green'],
   status: ['pause', 'c-amber'], move: ['building', 'c-amber'], join: ['link', 'c-violet'], qr_renew: ['qr', 'c-violet'],
   print: ['print', 'c-blue'], register: ['userplus', 'c-green'], reject: ['void', 'c-red'], reopen: ['refresh', 'c-blue'],
@@ -52,14 +53,15 @@ const FIELDS: Record<string, [string, string]> = {
   amount: ['بڕ', 'Amount'], currency: ['دراو', 'Currency'], receipt_no: ['ژمارەی پسوڵە', 'Receipt no.'], payer_id: ['پارەدەر', 'Payer'],
   hold_years: ['ساڵانی هەڵپەساردن', 'Years on hold'], starts_on: ['لە بەرواری', 'From'], ends_on: ['تا بەرواری', 'Until'], last_year: ['دوایین ساڵ کە ئەژمار دەکرێت', 'Last year counted'],
   doc_no: ['ژمارەی نووسراو', 'Document no.'], reason: ['هۆکار', 'Reason'],
-  year: ['ساڵ', 'Year'], voided_reason: ['هۆی هەڵوەشاندنەوە', 'Void reason'], bureau_id: ['نووسینگە', 'Bureau'], engineer_id: ['ئەندازیار', 'Engineer'],
+  year: ['ساڵ', 'Year'], years: ['ساڵەکان', 'Years'], exempt_years: ['ساڵە لێخۆشبووەکان', 'Exempt years'], old_receipts: ['وەسڵە کۆنەکان', 'Old receipts'], paid_on: ['بەرواری پارەدان', 'Paid on'], paid_by_name: ['ناوی هێنەر', 'Handed in by'], voided_reason: ['هۆی هەڵوەشاندنەوە', 'Void reason'], bureau_id: ['نووسینگە', 'Bureau'], engineer_id: ['ئەندازیار', 'Engineer'],
   is_active: ['چالاک', 'Active'], sort_order: ['ڕیزبەندی', 'Sort order'], job_title: ['ناونیشانی کار', 'Job title'], note: ['تێبینی', 'Note'],
 };
 
-/** A logged value as text: null as —, lists and objects as JSON. */
+/** A logged value as text: null and empty lists as —, objects as JSON. */
 function show(v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v === 'boolean') return v ? '✓' : '✗';
+  if (Array.isArray(v) && v.every((x) => typeof x !== 'object')) return v.length ? v.join(', ') : '—';
   if (typeof v === 'object') return JSON.stringify(v);
   return String(v);
 }

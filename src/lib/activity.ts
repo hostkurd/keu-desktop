@@ -5,6 +5,7 @@ const ACTIONS: Record<string, [string, string]> = {
   update: ['گۆڕانکاری کرد لە', 'changed'],
   delete: ['سڕییەوە', 'deleted'],
   void: ['هەڵیوەشاندەوە', 'voided'],
+  correct: ['ڕاستیکردەوە', 'corrected'],
   link: ['بەستییەوە', 'linked'],
   renew: ['نوێی کردەوە', 'renewed'],
   status: ['دۆخی گۆڕی لە', 'changed the status of'],

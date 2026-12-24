@@ -17,9 +17,10 @@ type Mark = 'this' | 'old' | 'other' | 'exempt' | 'open' | 'gap';
 const WORD: Record<Mark, EditWord> = { this: 'thisReceipt', old: 'oldReceipt', other: 'otherReceipt', exempt: 'exempt', open: 'notPaid', gap: 'covered' };
 const TONE: Record<Mark, 'ok' | 'warn' | 'bad' | 'mute'> = { this: 'ok', old: 'ok', other: 'ok', exempt: 'warn', open: 'bad', gap: 'mute' };
 
-function markOf(y: FeeYear, paymentId: number): Mark | null {
+function markOf(y: FeeYear, payment: Payment): Mark | null {
+  if (payment.years?.includes(y.year)) return 'this';
   if (y.state === 'joined' || y.state === 'not_member') return null;
-  if (y.payment) return y.payment.payment_id === paymentId ? 'this' : 'other';
+  if (y.payment) return 'other';
   if (y.state === 'old') return 'old';
   if (y.state === 'exempt') return 'exempt';
   return y.state === 'unrecorded' ? 'gap' : 'open';
@@ -53,9 +54,9 @@ export function EditPaymentDialog({ payment, onClose }: { payment: Payment; onCl
   const thisYear = new Date().getFullYear();
 
   const rows = useMemo(() => (fees.data?.years ?? [])
-    .map((y) => ({ y, now: markOf(y, payment.id) }))
+    .map((y) => ({ y, now: markOf(y, payment) }))
     .filter((r): r is { y: FeeYear; now: Mark } => r.now !== null)
-    .sort((a, b) => b.y.year - a.y.year), [fees.data, payment.id]);
+    .sort((a, b) => b.y.year - a.y.year), [fees.data, payment]);
   const chosen = (r: { y: FeeYear; now: Mark }) => picked[r.y.year] ?? r.now;
   // Years before the last old receipt are not owed only because of it: they open when it goes.
   const lastOld = Math.max(0, ...rows.filter((r) => chosen(r) === 'old').map((r) => r.y.year));
@@ -68,7 +69,7 @@ export function EditPaymentDialog({ payment, onClose }: { payment: Payment; onCl
   const anchor = Math.max(0, ...rows.filter((r) => r.now === 'old').map((r) => r.y.year));
 
   // A year this payment already paid keeps the amount it was paid with.
-  const feeOf = (r: { y: FeeYear; now: Mark }) => Number((r.now === 'this' ? r.y.payment?.amount : r.y.fee) ?? 0);
+  const feeOf = (r: { y: FeeYear; now: Mark }) => Number((r.now === 'this' ? payment.year_amounts?.[r.y.year] : r.y.fee) ?? 0);
   const amount = rows.filter((r) => after(r) === 'this').reduce((sum, r) => sum + feeOf(r), 0);
   const owed = rows.filter((r) => after(r) === 'open' && r.y.year <= thisYear).reduce((sum, r) => sum + Number(r.y.fee ?? 0), 0);
   const amountChanged = !!fees.data && Math.abs(amount - Number(payment.amount)) > 0.005;
@@ -86,9 +87,11 @@ export function EditPaymentDialog({ payment, onClose }: { payment: Payment; onCl
   };
   const options = (r: { y: FeeYear; now: Mark }): Mark[] => {
     if (r.now === 'gap') return after(r) === 'gap' ? [] : ['exempt', 'open'];
-    if (r.now === 'other') return [];
+    if (r.now === 'other' || (r.now === 'exempt' && !canExempt)) return [];
     if (r.now === 'old') return ['old', 'exempt', 'open'];
-    return r.y.year > thisYear ? ['this', 'open'] : ['this', 'exempt', 'open'];
+    // Another receipt paid part of this year too: it cannot be exempt.
+    if (r.now === 'this' && (r.y.payment?.payments ?? 1) > 1) return ['this', 'open'];
+    return r.y.year > thisYear && r.now !== 'exempt' ? ['this', 'open'] : ['this', 'exempt', 'open'];
   };
 
   const save = async () => {
@@ -102,7 +105,7 @@ export function EditPaymentDialog({ payment, onClose }: { payment: Payment; onCl
     setBusy(true);
     try {
       await api.put<Single<Payment>>(`/payments/${payment.id}`, {
-        years: years('this'), exempt: changed.filter((r) => after(r) === 'exempt').map((r) => r.y.year), open: changed.filter((r) => after(r) === 'open').map((r) => r.y.year),
+        old_years: payment.years, years: years('this'), exempt: changed.filter((r) => after(r) === 'exempt').map((r) => r.y.year), open: changed.filter((r) => after(r) === 'open').map((r) => r.y.year),
         amount, receipt_no: receipt.trim(), paid_on: paidOn, paid_by_name: handed.trim() || null, note: note.trim() || null, reason: reason.trim(),
       });
       await queryClient.invalidateQueries();
@@ -111,8 +114,10 @@ export function EditPaymentDialog({ payment, onClose }: { payment: Payment; onCl
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {
         const found = Object.fromEntries(Object.keys(err.errors).map((k) => [k.split('.')[0], err.field(k) ?? '']));
+        if (found.exempt || found.amount || found.id) found.years = found.exempt || found.amount || found.id;
         setErrors(/already used/i.test(found.receipt_no ?? '') ? { ...found, receipt_no: t('payDuplicate') } : found);
-      } else toast(err instanceof ApiError ? err.message : t('error'), 'bad');
+      } else if (err instanceof ApiError && err.status === 409) toast(w('changed'), 'bad');
+      else toast(err instanceof ApiError ? err.message : t('error'), 'bad');
     } finally {
       setBusy(false);
     }
@@ -120,11 +125,11 @@ export function EditPaymentDialog({ payment, onClose }: { payment: Payment; onCl
 
   return (
     <Dialog title={w('title')} subtitle={w('sub')} icon="edit" width={1060} height={760} bare closeOnOverlay={false} onClose={onClose}
-      onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (dirty) void save(); } }}
+      onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); if (dirty && fees.data && amount > 0) void save(); } }}
       footer={<>
         <span className="grow" />
         <Button onClick={onClose}>{t('cancel')}</Button>
-        <Button variant="primary" icon="save" busy={busy} disabled={!dirty} shortcut="Ctrl+Enter" onClick={() => void save()}>{w('save')}</Button>
+        <Button variant="primary" icon="save" busy={busy} disabled={!dirty || !fees.data || amount <= 0} shortcut="Ctrl+Enter" onClick={() => void save()}>{w('save')}</Button>
       </>}>
       <div className="payf">
         <div className="payf-main">
@@ -158,7 +163,7 @@ export function EditPaymentDialog({ payment, onClose }: { payment: Payment; onCl
                           <div className="seg small payf-mark" role="radiogroup" aria-label={String(r.y.year)}>
                             {list.map((m) => (
                               <button key={m} type="button" role="radio" aria-checked={mark === m} className={mark === m ? `on ${m}` : ''}
-                                disabled={(m === 'exempt' && !canExempt) || (m === 'this' && !r.y.fee)} onClick={() => set(r.y.year, m)}>{w(WORD[m])}</button>
+                                disabled={(m === 'exempt' && !canExempt) || (m === 'this' && r.now !== 'this' && !r.y.fee)} onClick={() => set(r.y.year, m)}>{w(WORD[m])}</button>
                             ))}
                           </div>
                         )}</td>
@@ -168,6 +173,7 @@ export function EditPaymentDialog({ payment, onClose }: { payment: Payment; onCl
                   })}
                 </tbody>
               </table></div>
+              {fees.data && amount <= 0 && <span className="c-red small">{w('atLeastOne')}</span>}
               {errors.years && <span className="c-red small">{errors.years}</span>}
             </div>
           </section>
