@@ -19,6 +19,7 @@ import { Button, Chip, Empty, SelectField, Spinner, TextArea, TextField } from '
 import { DataTable, type Column } from '../../ui/DataTable';
 import { Icon } from '../../ui/Icon';
 import { Dialog, useToast } from '../../ui/popups';
+import { useAccount } from './status/data';
 
 
 /** A table inside a dialog section, with a frame. */
@@ -98,7 +99,8 @@ export function Stat({ label, value, sub, tone }: { label: ReactNode; value: Rea
 }
 
 export function BureauSubscriptions({ bureauId }: { bureauId: number }) {
-  const { t, number } = useI18n();
+  const { t, number, lang } = useI18n();
+  const hold = useAccount(bureauId).data?.row.hold_years ?? [];
   const { can } = useAuth();
   const [editing, setEditing] = useState<Subscription | 'new' | null>(null);
   const data = useQuery({
@@ -115,7 +117,7 @@ export function BureauSubscriptions({ bureauId }: { bureauId: number }) {
     { key: 'inst', label: t('installments'), width: '14%', render: (s) => (s.installments === 1 ? t('oneInstallment') : `${s.installments} × ${number(Number(s.installment_amount))}`) },
     { key: 'paid', label: t('paidAmount'), width: '18%', ltr: true, render: (s) => <span className="c-green">{money(s.paid, s.currency)}</span> },
     { key: 'rem', label: t('remaining'), width: '18%', ltr: true, bold: true, render: (s) => money(s.remaining, s.currency) },
-    { key: 'st', label: t('status'), width: '12%', render: (s) => <Chip tone={STATUS_CHIP[s.status].tone}>{t(STATUS_CHIP[s.status].key)}</Chip> },
+    { key: 'st', label: t('status'), width: '12%', render: (s) => (s.status === 'unpaid' && hold.includes(s.year) ? <Chip tone="info">{lang === 'ku' ? 'هەڵپەسێردراو' : 'On hold'}</Chip> : <Chip tone={STATUS_CHIP[s.status].tone}>{t(STATUS_CHIP[s.status].key)}</Chip>) },
     { key: 'n', label: t('payments'), width: '10%', render: (s) => s.payments_count },
   ];
 

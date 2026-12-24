@@ -19,14 +19,15 @@ import type { ActivityFocus } from './AdminPage';
 import { useAdminText } from './text';
 import type { ActivityRow, StaffUser } from './types';
 import { shortTime } from './UsersView';
+import { KINDS, useStatusKinds, type Kind } from '../bureaus/status/data';
 
 type Period = 'today' | 'week' | 'month' | 'all' | 'custom';
-const ACTIONS = ['create', 'update', 'delete', 'void', 'link', 'renew', 'move', 'join', 'login', 'logout'];
+const ACTIONS = ['create', 'update', 'delete', 'void', 'link', 'renew', 'status', 'move', 'join', 'login', 'logout'];
 const SUBJECTS = ['engineers', 'registrations', 'bureaus', 'bureau_members', 'bureau_subscriptions', 'projects', 'project_works', 'payments', 'documents', 'users', 'roles'];
 const ACTION_ICON: Record<string, [IconName, string]> = {
   create: ['plus', 'c-green'], update: ['edit', 'c-blue'], delete: ['trash', 'c-red'], void: ['void', 'c-red'],
   login: ['key', 'c-gray'], logout: ['logout', 'c-gray'], link: ['link', 'c-violet'], renew: ['refresh', 'c-green'],
-  move: ['building', 'c-amber'], join: ['link', 'c-violet'], qr_renew: ['qr', 'c-violet'],
+  status: ['pause', 'c-amber'], move: ['building', 'c-amber'], join: ['link', 'c-violet'], qr_renew: ['qr', 'c-violet'],
   print: ['print', 'c-blue'], register: ['userplus', 'c-green'], reject: ['void', 'c-red'], reopen: ['refresh', 'c-blue'],
 };
 
@@ -49,6 +50,8 @@ const FIELDS: Record<string, [string, string]> = {
   role: ['ڕۆڵ', 'Role'], status: ['دۆخ', 'Status'], status_id: ['دۆخ', 'Status'], type_id: ['جۆر', 'Type'], level: ['پلە', 'Level'],
   permissions: ['دەسەڵاتەکان', 'Permissions'], can_sign_in: ['دەتوانێت بچێتە ژوورەوە', 'Can sign in'], password: ['وشەی نهێنی', 'Password'],
   amount: ['بڕ', 'Amount'], currency: ['دراو', 'Currency'], receipt_no: ['ژمارەی پسوڵە', 'Receipt no.'], payer_id: ['پارەدەر', 'Payer'],
+  hold_years: ['ساڵانی هەڵپەساردن', 'Years on hold'], starts_on: ['لە بەرواری', 'From'], ends_on: ['تا بەرواری', 'Until'], last_year: ['دوایین ساڵ کە ئەژمار دەکرێت', 'Last year counted'],
+  doc_no: ['ژمارەی نووسراو', 'Document no.'], reason: ['هۆکار', 'Reason'],
   year: ['ساڵ', 'Year'], voided_reason: ['هۆی هەڵوەشاندنەوە', 'Void reason'], bureau_id: ['نووسینگە', 'Bureau'], engineer_id: ['ئەندازیار', 'Engineer'],
   is_active: ['چالاک', 'Active'], sort_order: ['ڕیزبەندی', 'Sort order'], job_title: ['ناونیشانی کار', 'Job title'], note: ['تێبینی', 'Note'],
 };
@@ -229,6 +232,9 @@ function EventPreview({ row, onOpen }: { row: ActivityRow; onOpen: (() => void) 
   const a = useAdminText();
   const [icon, tone] = ACTION_ICON[row.action.replace('legacy:', '')] ?? ['doc', 'c-gray'];
   const changes = Object.entries(row.changes ?? {});
+  // A bureau's status is logged by its kind (hold, frozen, …): show the name staff know.
+  const kinds = useStatusKinds();
+  const value = (field: string, v: unknown) => (row.action === 'status' && field === 'status' && KINDS.includes(v as Kind) ? kinds.label(v as Kind) : show(v));
   return (
     <>
       <div className="col" style={{ padding: '18px 18px 12px', gap: 8, borderBottom: '1px solid var(--line-2)' }}>
@@ -258,8 +264,8 @@ function EventPreview({ row, onOpen }: { row: ActivityRow; onOpen: (() => void) 
               {changes.map(([field, v]) => (
                 <tr key={field} style={{ borderTop: '1px solid var(--line-2)', verticalAlign: 'top' }}>
                   <td style={{ padding: '5px 6px', overflowWrap: 'anywhere' }} title={field}>{FIELDS[field]?.[lang === 'ku' ? 0 : 1] ?? <span className="ltr" style={{ fontFamily: 'Consolas, monospace' }}>{field}</span>}</td>
-                  <td dir="auto" style={{ padding: '5px 6px', color: '#b42318', overflowWrap: 'anywhere', textAlign: 'start' }}><s style={{ textDecorationColor: '#f4a7a1' }}>{show(v.old)}</s></td>
-                  <td dir="auto" style={{ padding: '5px 6px', color: '#1f7a3a', overflowWrap: 'anywhere', textAlign: 'start' }}>{show(v.new)}</td>
+                  <td dir="auto" style={{ padding: '5px 6px', color: '#b42318', overflowWrap: 'anywhere', textAlign: 'start' }}><s style={{ textDecorationColor: '#f4a7a1' }}>{value(field, v.old)}</s></td>
+                  <td dir="auto" style={{ padding: '5px 6px', color: '#1f7a3a', overflowWrap: 'anywhere', textAlign: 'start' }}>{value(field, v.new)}</td>
                 </tr>
               ))}
             </tbody>

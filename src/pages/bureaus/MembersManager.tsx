@@ -11,6 +11,7 @@ import { Icon, type IconName } from '../../ui/Icon';
 import { Dialog, Menu, useMenu } from '../../ui/popups';
 import { useEngineerDialog } from '../engineers/EngineerDialog';
 import { BureauHistoryDialog } from './BureauHistory';
+import { StatusChip } from './status/BureauStatus';
 import { ChooseHead, FieldHeads, RoleCell, WorkTimeCell, useMemberActions } from './members';
 
 /**
@@ -160,7 +161,7 @@ function MembersManager({ bureauId, firstMember, onClose }: { bureauId: number; 
       subtitle={b && (
         <span className="row" style={{ gap: 6 }}>
           <span>{t('bureauNo')} {b.keu_id}</span>
-          <Chip tone={b.status_id === 1 ? 'ok' : 'mute'}>{lookups.label('bureau-statuses', b.status_id)}</Chip>
+          <StatusChip id={b.status_id} />
           <span className="muted">· {lookups.label('bureau-types', b.type_id)}</span>
         </span>
       )}

@@ -101,6 +101,7 @@ const VERBS: Record<string, [string, string]> = {
   void: ['هەڵیوەشاندەوە', 'voided'],
   link: ['بەستییەوە', 'linked'],
   renew: ['نوێی کردەوە', 'renewed'],
+  status: ['دۆخی گۆڕی', 'changed the status of'],
   block: ['ڕایگرت', 'blocked'],
   unblock: ['چالاکی کردەوە', 'unblocked'],
   approve: ['ڕەزامەندی دا', 'approved'],

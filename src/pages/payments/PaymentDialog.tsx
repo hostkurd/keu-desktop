@@ -22,6 +22,7 @@ import { calculateTax, ratesOf, useAreaTaxTables, type TaxKind } from '../../lib
 import { Code } from '../projects/common';
 import { Similar } from '../projects/NewProject';
 import { projectCodeIn } from '../projects/projectScan';
+import { owes, useAccount } from '../bureaus/status/data';
 import { projectMessage, useProjectText } from '../projects/projectText';
 import { AreaInput, TaxBreakdown } from '../projects/Taxes';
 import { useTaxText } from '../projects/taxText';
@@ -297,12 +298,16 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   // Renewal: start on the oldest year that still has something to pay, else this year
   // (unless the dialog was opened for a year).
   const subsReady = subs.data;
+  // Years on hold, and years after a closed bureau's last one, have no fee to pay.
+  const account = useAccount(isRenewal ? v.bureau?.id : null).data?.row;
+  const lastYear = account?.periods.find((p) => p.kind === 'closed')?.last_year ?? Infinity;
+  const noFee = (y: number) => { const state = account?.years.find((x) => x.year === y)?.state; return state !== 'paid' && state !== 'partly_paid' && (!!account?.hold_years.includes(y) || y > lastYear); };
   useEffect(() => {
     if (!subsReady || !isRenewal || preset.renewalYear) return;
-    const open = [...subsReady].sort((a, b) => a.year - b.year).find((s) => Number(s.remaining) > 0);
-    set('for_year', String(open?.year ?? THIS_YEAR));
+    const open = [...subsReady].sort((a, b) => a.year - b.year).find((s) => Number(s.remaining) > 0 && !noFee(s.year));
+    set('for_year', String(open?.year ?? account?.years.find(owes)?.year ?? THIS_YEAR));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [subsReady, isRenewal]);
+  }, [subsReady, isRenewal, account]);
 
   // The renewal year sets the currency and starts the amount on what is left
   // (any amount may be paid: the year is partly paid until its price is reached).
@@ -447,7 +452,7 @@ function PaymentDialog({ preset, onClose, onSaved }: { preset: PaymentPreset; on
   const yearPrice = sub ? Number(sub.amount_due) : opensYear ? amountNumber(v.year_amount) : 0;
   const paidBefore = sub ? Number(sub.paid) : 0;
   const afterThis = Math.max(0, yearPrice - paidBefore - (amountNumber(v.amount) || 0));
-  const renewalYears = Array.from(new Set([...years, ...(subs.data ?? []).map((s) => s.year)])).sort((a, b) => b - a);
+  const renewalYears = Array.from(new Set([...years, ...(subs.data ?? []).map((s) => s.year)])).filter((y) => !noFee(y)).sort((a, b) => b - a);
   const yearLabel = (y: number) => {
     const s = subs.data?.find((x) => x.year === y);
     if (!s) return `${y} — ${t('payYearNotOpen')}`;

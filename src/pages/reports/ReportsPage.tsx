@@ -3,13 +3,18 @@ import { useI18n } from '../../lib/i18n';
 import { keys, useDocument, useShortcut } from '../../shell/docs';
 import { Ribbon, RibbonButton, RibbonColumn, RibbonGroup, RibbonSmall } from '../../shell/ribbon';
 import { StatusText } from '../../shell/StatusText';
-import { Button, SearchBox, Spinner } from '../../ui/controls';
+import { SearchBox, Spinner } from '../../ui/controls';
 import { Icon } from '../../ui/Icon';
 import { Pane } from '../../ui/layout';
 import { defaults, type Values } from './defs';
-import { findReport, missing, ReportFilters, useCatalog, useMeta, useReportCtx, useReportDoc, useReportOutput } from './common';
+import { findReport, missing, FilterLine, keepOrientation, orientationOf, useCatalog, useMeta, useReportCtx, useReportDoc, useReportOutput } from './common';
 import { ReportPages, type PageSetup } from './Pages';
 import { useReportViewer } from './ReportViewer';
+import { Menu, useMenu } from '../../ui/popups';
+import { useBureauDialog } from '../bureaus/BureauDialog';
+import { useBureauStatus } from '../bureaus/status/BureauStatus';
+import { useStatusKinds } from '../bureaus/status/data';
+import { usePayments } from '../payments/PaymentDialog';
 
 /** The Reports section: the list of reports, the chosen report's filters and its pages. */
 export function ReportsPage() {
@@ -43,12 +48,33 @@ export function ReportsPage() {
   };
   // Show the first report straight away when nothing must be chosen first.
   useEffect(() => { if (def && run === 0 && !missing(def, values).length) setRun(1); }, [def?.key]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (doc) setSetup((s) => ({ ...s, orientation: doc.orientation ?? 'portrait' })); }, [doc]);
+  useEffect(() => { if (doc && def) setSetup((s) => ({ ...s, orientation: orientationOf(def.key, doc) })); }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const turn = (orientation: PageSetup['orientation']) => { setSetup({ ...setup, orientation }); if (def) keepOrientation(def.key, orientation); };
 
   const canShow = !!def && missing(def, values).length === 0 && !loading;
   const show = () => canShow && setRun((r) => r + 1);
   useShortcut(keys.plain('F5'), show);
   useShortcut(keys.ctrl('p'), () => doc && void out.print(pagesRef.current, setup));
+
+  // A row of a bureau report: right-click for what staff do next.
+  const menu = useMenu();
+  const openBureau = useBureauDialog();
+  const changeStatus = useBureauStatus();
+  const payments = usePayments();
+  const kinds = useStatusKinds();
+  const bureauOf = (e: React.MouseEvent) => { const id = Number((e.target as HTMLElement).closest('tr[data-ref]')?.getAttribute('data-ref')); return id ? doc?.bureaus?.find((b) => b.id === id) : undefined; };
+  const again = () => setRun((r) => r + 1);
+  const rowMenu = (e: React.MouseEvent) => {
+    const b = bureauOf(e);
+    if (!b) return;
+    e.preventDefault();
+    menu.open({ x: e.clientX, y: e.clientY, head: `${b.keu_id} · ${b.name}`, items: [
+      { label: ctx.w('کردنەوە', 'Open'), icon: 'edit', onSelect: () => openBureau(b.id) },
+      { label: ctx.w('کەشفی حساب', 'Statement'), icon: 'print', onSelect: () => openViewer('bureau-statement', { bureau: String(b.id), bureau__label: b.name, bureau__no: String(b.keu_id) }) },
+      { label: ctx.w('پارەدان', 'Payment'), icon: 'money', tone: 'green', disabled: !ctx.can('payments.bureaus.create'), onSelect: () => payments.newPayment({ bureau: { id: b.id, keu_id: b.keu_id, name: b.name }, renewalYear: b.owes, onSaved: again }) },
+      { label: ctx.w('گۆڕینی دۆخ', 'Status'), icon: 'pause', disabled: !ctx.can('bureaus.edit') || kinds.kindOf(b.status_id) === 'closed', onSelect: () => changeStatus(b.id, again) },
+    ] });
+  };
 
   const k = q.trim().toLowerCase();
   const shown = useMemo(() => groups.map((g) => ({ ...g, reports: g.reports.filter((r) => !k || L(r.name).toLowerCase().includes(k) || L(r.hint).toLowerCase().includes(k)) })).filter((g) => g.reports.length), [groups, k]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -70,8 +96,8 @@ export function ReportsPage() {
         </RibbonGroup>
         <RibbonGroup label={ctx.w('پەڕە', 'Page')}>
           <RibbonColumn>
-            <RibbonSmall icon="portrait" label={ctx.w('ستوونی', 'Portrait')} pressed={setup.orientation === 'portrait'} onClick={() => setSetup({ ...setup, orientation: 'portrait' })} />
-            <RibbonSmall icon="landscape" label={ctx.w('ئاسۆیی', 'Landscape')} pressed={setup.orientation === 'landscape'} onClick={() => setSetup({ ...setup, orientation: 'landscape' })} />
+            <RibbonSmall icon="portrait" label={ctx.w('ستوونی', 'Portrait')} pressed={setup.orientation === 'portrait'} onClick={() => turn('portrait')} />
+            <RibbonSmall icon="landscape" label={ctx.w('ئاسۆیی', 'Landscape')} pressed={setup.orientation === 'landscape'} onClick={() => turn('landscape')} />
           </RibbonColumn>
           <RibbonColumn>
             <RibbonSmall icon="zoomin" label={ctx.w('گەورەتر', 'Zoom in')} onClick={() => setZoom(Math.min(200, zoom + 10))} />
@@ -100,13 +126,9 @@ export function ReportsPage() {
       </Pane>
 
       <div className="col grow" style={{ minWidth: 0 }}>
-        <div className="toolbar rp-filters" onKeyDown={(e) => { if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'BUTTON') show(); }}>
-          <ReportFilters def={def} values={values} onValues={setValues} ctx={ctx} />
-          <span className="grow" />
-          {loading && <Spinner size={16} />}
-          <Button variant="primary" icon="eye" disabled={!canShow} onClick={show}>{ctx.w('پیشاندان', 'Show')}</Button>
-        </div>
-        <div className="rp-stage">
+        <FilterLine def={def} values={values} onValues={setValues} ctx={ctx} loading={loading && <Spinner size={16} />} disabled={!canShow} onShow={show} />
+        <div className="rp-stage" onContextMenu={rowMenu} onDoubleClick={(e) => { const b = bureauOf(e); if (b) openBureau(b.id); }}>
+          <Menu state={menu.state} onClose={menu.close} />
           {doc && <ReportPages ref={pagesRef} doc={doc} setup={setup} meta={meta} zoom={zoom} onPages={setPages} />}
           {!doc && (
             <div className="rv-state">

@@ -1,17 +1,20 @@
 import { api, type Page, type Single } from '../../lib/api';
 import { TAX_KINDS, type TaxKind } from '../../lib/areaTax';
-import type { LookupType, Project, ProjectQr, ProjectRow } from '../../lib/types';
+import type { LookupEntry, LookupType, Project, ProjectQr, ProjectRow } from '../../lib/types';
 import { fetchDoc } from '../documents/docs';
-import type { Block, Cell, ReportDoc } from './model';
+import type { Block, Cell, Column, ReportDoc, Tone } from './model';
+import { cash, feeOf, fetchAccount, fetchLedger, owes, spanOf, unpriced, type LedgerYear, type Period, type YearState } from '../bureaus/status/data';
 
 /** A Kurdish and an English wording. */
 export type L = { ku: string; en: string };
 export const l = (ku: string, en: string): L => ({ ku, en });
 
-export type FilterDef = { key: string; label: L } & (
+export type FilterDef = { key: string; label: L; /** Shown only when this is true. */ when?: (v: Values) => boolean; wide?: boolean } & (
   | { kind: 'select'; options: { value: string; label: L }[]; def: string }
   | { kind: 'lookup'; type: LookupType }
   | { kind: 'year' }
+  /** One year, a range or all years: sets `${key}` (one, range, all), year, from and to. */
+  | { kind: 'years' }
   | { kind: 'date'; def: 'today' | 'monthStart' | 'yearStart' }
   | { kind: 'check'; def: boolean }
   | { kind: 'engineer' | 'bureau' | 'project' }
@@ -22,6 +25,7 @@ export type Ctx = {
   w: (ku: string, en: string) => string;
   /** A lookup entry's name in the current language. */
   label: (type: LookupType, id: number | null | undefined) => string;
+  list: (type: LookupType) => LookupEntry[];
   number: (v: number) => string;
   can: (permission: string) => boolean;
   /** Lookups are loaded (names can be shown). */
@@ -53,12 +57,17 @@ export function defaultValue(f: FilterDef): string {
     case 'select': return f.def;
     case 'check': return f.def ? '1' : '';
     case 'year': return String(now.getFullYear());
+    case 'years': return 'one';
     case 'date': return f.def === 'today' ? ymd(now) : f.def === 'monthStart' ? ymd(new Date(now.getFullYear(), now.getMonth(), 1)) : `${now.getFullYear()}-01-01`;
     default: return '';
   }
 }
 export const defaults = (def: ReportDef, given: Values = {}): Values =>
-  Object.fromEntries(def.filters.map((f) => [f.key, given[f.key] ?? defaultValue(f)]));
+{
+  const now = new Date().getFullYear();
+  const years: Values = def.filters.some((f) => f.kind === 'years') ? { year: given.year ?? String(now), from: given.from ?? String(now - 3), to: given.to ?? String(now) } : {};
+  return { ...years, ...Object.fromEntries(def.filters.map((f) => [f.key, given[f.key] ?? defaultValue(f)])) };
+};
 
 const ltr = (v: string | number | null | undefined): Cell => ({ v: v ?? '', ltr: true });
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? 0 : Number(v));
@@ -100,6 +109,12 @@ type EngineerRow = {
   id: number; keu_id: number; full_name: string; gender: number | null; phone: string | null; branch_id: number | null; field_id: number | null;
   rank_id: number | null; university_id: number | null; work_type_id: number | null; graduation_year: number | null; join_date_suly: string | null; deceased: boolean;
 };
+/** What the renewals report can show. */
+const RENEWALS: Record<string, L> = {
+  owing: l('قەرزار', 'Payment not done'), unpaid: l('ساڵانەیان نوێ نەکردۆتەوە', 'Not renewed'), partly_paid: l('بەشێکی پارەدانی ماوە', 'Partly paid'),
+  paid: l('ساڵانەیان نوێ کردۆتەوە', 'Renewed'), hold: l('هەڵپەسێردراو (لێخۆشبوو)', 'On hold (no fee)'), all: l('هەموو', 'All'),
+};
+const isTotals = (v: Values) => v.period !== 'one' && v.layout === 'totals';
 const BIG = { per_page: 5000 };
 const TAX_NAMES: Record<TaxKind, L> = { design: l('باجی دیزاین', 'Design tax'), checking: l('باجی چێککردنی دیزاین', 'Design checking tax'), supervision: l('باجی سەرپەرشتی', 'Supervision tax') };
 const WORK_NAMES: Record<TaxKind, L> = { design: l('دیزاین', 'Design'), checking: l('چێککردنی دیزاین', 'Design checking'), supervision: l('سەرپەرشتی', 'Supervision') };
@@ -488,49 +503,187 @@ export function catalog(c: Ctx): ReportGroup[] {
           },
         },
         {
-          key: 'subscriptions', name: l('نوێکردنەوەی ساڵانەی نووسینگەکان', 'Yearly bureau renewals'), hint: l('نوێکراوە، بەشێکی ماوە، نوێ نەکراوە', 'Renewed, partly paid, not renewed'), needs: ['bureaus.view'],
+          key: 'subscriptions', name: l('نوێکردنەوەی ساڵانەی نووسینگەکان', 'Yearly bureau renewals'), hint: l('یەک ساڵ، چەند ساڵێک یان هەموو ساڵەکان', 'One year, a range or all years'), needs: ['bureaus.view'],
           filters: [
-            { key: 'year', label: l('ساڵ', 'Year'), kind: 'year' },
-            { key: 'status', label: l('پیشاندان', 'Show'), kind: 'select', def: 'unpaid', options: [{ value: 'paid', label: l('ساڵانەیان نوێ کردۆتەوە', 'Renewed') }, { value: 'partly_paid', label: l('بەشێکی پارەدانی ماوە', 'Partly paid') }, { value: 'unpaid', label: l('ساڵانەیان نوێ نەکردۆتەوە', 'Not renewed') }, { value: 'all', label: l('هەموو', 'All') }] },
+            { key: 'period', label: l('ساڵەکان', 'Years'), kind: 'years' },
+            { key: 'status', label: l('پیشاندان', 'Show'), kind: 'select', def: 'owing', wide: true, when: (v) => !isTotals(v), options: Object.entries(RENEWALS).map(([value, label]) => ({ value, label })) },
+            { key: 'layout', label: l('شێوازی ڕاپۆرت', 'Layout'), kind: 'select', def: 'owed', when: (v) => v.period !== 'one', options: [{ value: 'owed', label: l('ساڵە قەرزەکان', 'Years owed') }, { value: 'grid', label: l('ساڵ بە ساڵ', 'Year by year') }, { value: 'totals', label: l('کۆی ساڵەکان', 'Totals by year') }] },
+            { key: 'atLeast', label: l('لانیکەم قەرزاری', 'Owes at least'), kind: 'select', def: '1', when: (v) => v.period !== 'one' && !isTotals(v) && (v.status === 'owing' || v.status === 'unpaid'), options: [{ value: '1', label: l('1 ساڵ', '1 year') }, { value: '2', label: l('2 ساڵ', '2 years') }, { value: '3', label: l('3 ساڵ', '3 years') }] },
             { key: 'bureauStatus', label: l('دۆخی نووسینگە', 'Bureau status'), kind: 'lookup', type: 'bureau-statuses' },
+            { key: 'type', label: l('جۆری نووسینگە', 'Bureau type'), kind: 'lookup', type: 'bureau-types' },
+            { key: 'sort', label: l('ڕیزکردن', 'Sort by'), kind: 'select', def: 'no', when: (v) => !isTotals(v), options: [{ value: 'no', label: l('ژمارەی نووسینگە', 'Bureau number') }, { value: 'amount', label: l('زۆرترین قەرز', 'Most owed') }, { value: 'years', label: l('زۆرترین ساڵ', 'Most years owed') }] },
           ],
-          required: ['year'],
           async build(v) {
-            // Not renewed also lists bureaus whose year isn't opened (opened false; due = price-table price or null).
-            type Sub = { bureau_id: number; bureau: { keu_id: number; name: string }; amount_due: string | null; currency: string; paid: string; remaining: string | null; status: 'paid' | 'partly_paid' | 'unpaid'; installments: number; opened: boolean };
-            type Summary = { bureaus: number; not_opened: number; currencies: { currency: string; paid: number; partly_paid: number; unpaid: number; due: string; received: string; remaining: string }[] };
-            const [subs, summary, bureaus] = await Promise.all([
-              api.get<Page<Sub>>('/bureau-subscriptions', { ...BIG, year: v.year, ...(v.status !== 'all' ? { status: v.status } : {}), ...(v.bureauStatus ? { bureau_status_id: v.bureauStatus } : {}) }),
-              api.get<Single<Summary>>('/reports/subscriptions', { year: v.year }),
-              api.get<Page<Bureau>>('/bureaus', BIG),
-            ]);
-            const byId = new Map(bureaus.data.map((b) => [b.id, b]));
-            const word = v.status === 'paid' ? c.w('ساڵانەیان نوێ کردۆتەوە', 'Renewed') : v.status === 'partly_paid' ? c.w('بەشێکی پارەدانی ماوە', 'Partly paid') : v.status === 'unpaid' ? c.w('ساڵانەیان نوێ نەکردۆتەوە', 'Not renewed') : all(c);
-            const status = (s: Sub): Cell => s.status === 'paid' ? { v: c.w('نوێکراوەتەوە', 'Renewed'), tone: 'ok' } : s.status === 'partly_paid' ? { v: c.w('بەشێکی ماوە', 'Partly paid') } : { v: c.w('نوێ نەکراوەتەوە', 'Not renewed'), tone: 'bad' };
-            const cur0 = summary.data.currencies;
-            const cards: Block = {
-              kind: 'cards', items: [
-                { label: c.w('نوێکراوەتەوە', 'Renewed'), value: c.number(sum(cur0.map((x) => x.paid))), tone: 'ok' as const },
-                { label: c.w('بەشێکی ماوە', 'Partly paid'), value: c.number(sum(cur0.map((x) => x.partly_paid))) },
-                { label: c.w('نوێ نەکراوەتەوە', 'Not renewed'), value: c.number(sum(cur0.map((x) => x.unpaid)) + summary.data.not_opened), tone: 'bad' as const },
-                ...cur0.map((x) => ({ label: `${c.w('ماوە', 'Remaining')} ${x.currency}`, value: money(c, x.remaining, x.currency), ltr: true, tone: 'bad' as const })),
-              ].slice(0, 4),
+            const { meta } = await fetchLedger({ rows: 0 });
+            const one = v.period === 'one';
+            const [from, to] = one ? [Number(v.year), Number(v.year)] : v.period === 'all' ? [meta.first_year, meta.this_year] : [Number(v.from), Number(v.to)].sort((a, b) => a - b);
+            const { rows: ledger } = await fetchLedger({ from: Math.min(from, meta.first_year), to: Math.max(to, meta.this_year) });
+            const years = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+            const inList = ledger
+              .filter((r) => (!v.bureauStatus || r.bureau.status_id === Number(v.bureauStatus)) && (!v.type || r.bureau.type_id === Number(v.type)))
+              .map((r) => ({ ...r, all: r.years, years: r.years.filter((y) => y.year >= from && y.year <= to) }));
+            type Row = (typeof inList)[number];
+
+            const match = (y: LedgerYear) => (v.status === 'owing' ? owes(y) : v.status === 'all' ? y.state !== 'none' : y.state === v.status);
+            const owing = v.status === 'owing' || v.status === 'unpaid';
+            /** The years that make up the debt shown: only the kind of debt that was asked for. */
+            const debts = (r: Row) => r.years.filter((y) => owes(y) && (!(v.status === 'unpaid' || v.status === 'partly_paid') || isTotals(v) || match(y)));
+            const debt = (r: Row) => sum(debts(r).map((y) => y.remaining ?? 0));
+            const total = (rs: Row[]) => cash(rs.flatMap(debts), 'remaining', c.number);
+            const amount = (ys: LedgerYear[], what: 'due' | 'paid' | 'remaining') => cash(ys, what, c.number);
+
+            const period = one ? `${c.w('ساڵی', '')} ${from}`.trim() : v.period === 'all' ? c.w('هەموو ساڵەکان', 'all years') : `${from} - ${to}`;
+            const narrowed = chosen(c, [[c.w('دۆخی نووسینگە', 'Bureau status'), v.bureauStatus ? c.label('bureau-statuses', Number(v.bureauStatus)) : ''], [c.w('جۆر', 'Type'), v.type ? c.label('bureau-types', Number(v.type)) : '']]);
+            const file = `renewals-${from === to ? from : `${from}-${to}`}-${isTotals(v) ? 'totals' : v.status}`;
+            /** Unpaid years with no price in the price list are named, but cannot be in the amounts. */
+            const noPrice = (rs: Row[]): Block[] => {
+              const n = unpriced(rs.flatMap(debts));
+              return n ? [{ kind: 'note', text: c.w(`* ${c.number(n)} ساڵی نەدراو نرخی بۆ دانەنراوە، بۆیە لە بڕی قەرزدا نییە. نرخەکان لە «نووسینگەکان > نرخەکان» دابنێ.`, `* ${c.number(n)} unpaid years have no price, so they are not in the amounts. Set the prices in Bureaus > Prices.`) }] : [];
             };
-            const cur = byCurrency(subs.data, (s) => s.currency, (s) => num(s.remaining));
+
+            if (isTotals(v)) {
+              const per = years.map((year) => {
+                const ys = inList.flatMap((r) => r.years.filter((y) => y.year === year && y.state !== 'none'));
+                const n = (s: YearState) => ys.filter((y) => y.state === s).length;
+                return { year, ys, due: ys.length - n('hold'), paid: n('paid'), part: n('partly_paid'), unpaid: n('unpaid'), hold: n('hold') };
+              });
+              const ys = per.flatMap((x) => x.ys);
+              // Shares are of the amounts in IQD: currencies are never added together.
+              const iqd = (list: LedgerYear[], what: 'due' | 'paid' | 'remaining') => sum(list.filter((y) => y.currency === 'IQD').map((y) => y[what] ?? 0));
+              // No share when some of the amounts are not known.
+              const share = (part: LedgerYear[]) => (unpriced(ys) ? '—' : `${pct(iqd(part, 'remaining'), iqd(ys, 'remaining'))}%`);
+              const collected = (of: LedgerYear[]) => (unpriced(of) || !iqd(of, 'due') ? '—' : `${pct(iqd(of, 'paid'), iqd(of, 'due'))}%`);
+              const group = (label: string, rs: Row[]): Cell[] => { const d = rs.flatMap(debts); return [label, c.number(rs.length), amount(d, 'remaining'), share(d)]; };
+              const debtors = inList.filter((r) => debts(r).length);
+              const columns = (first: string): Column[] => [{ label: first, bold: true }, { label: c.w('نووسینگە', 'Bureaus'), kind: 'num' }, { label: c.w('ماوە', 'Still owed'), kind: 'num' }, { label: c.w('بەشی لە کۆی قەرز', 'Share of the debt'), kind: 'num' }];
+              const statuses = [...new Set(debtors.map((r) => r.bureau.status_id))].map((id) => ({ id, rows: debtors.filter((r) => r.bureau.status_id === id) })).sort((a, b) => b.rows.length - a.rows.length);
+              const byCount = [...new Set(debtors.map((r) => debts(r).length))].sort((a, b) => a - b);
+              return {
+                title: `${c.w('کۆی نوێکردنەوەی نووسینگەکان', 'Bureau renewals, totals by year')} · ${period}`, orientation: 'landscape', subtitle: narrowed || `${c.number(inList.length)} ${c.w('نووسینگە', 'bureaus')}`, fileName: file,
+                blocks: [
+                  { kind: 'cards', items: [
+                    { label: c.w('داواکراو', 'Fee due'), value: cash(ys, 'due', c.number), ltr: true }, { label: c.w('وەرگیراو', 'Collected'), value: cash(ys, 'paid', c.number), ltr: true, tone: 'ok' },
+                    { label: c.w('ماوە', 'Still owed'), value: cash(ys, 'remaining', c.number), ltr: true, tone: 'bad' }, { label: c.w('ڕێژەی وەرگرتن', 'Collected share'), value: collected(ys), ltr: true }] },
+                  { kind: 'table', title: c.w('ساڵ بە ساڵ', 'Year by year'),
+                    columns: [{ label: c.w('ساڵ', 'Year'), kind: 'ltr', bold: true }, { label: c.w('دەبێت نوێ بکەنەوە', 'Must renew'), kind: 'num' }, { label: c.w('نوێکراوەتەوە', 'Renewed'), kind: 'num' }, { label: c.w('بەشێکی ماوە', 'Partly paid'), kind: 'num' }, { label: c.w('نوێ نەکراوەتەوە', 'Not renewed'), kind: 'num' }, { label: c.w('هەڵپەسێردراو', 'On hold'), kind: 'num' }, { label: c.w('داواکراو', 'Fee due'), kind: 'num' }, { label: c.w('وەرگیراو', 'Collected'), kind: 'num' }, { label: c.w('ماوە', 'Still owed'), kind: 'num' }, { label: '%', kind: 'num' }],
+                    rows: per.map((x) => [x.year, c.number(x.due), { v: c.number(x.paid), tone: 'ok' }, { v: c.number(x.part), tone: x.part ? 'warn' : undefined }, { v: c.number(x.unpaid), tone: x.unpaid ? 'bad' : undefined }, x.hold ? c.number(x.hold) : '—', cash(x.ys, 'due', c.number), cash(x.ys, 'paid', c.number), { v: cash(x.ys, 'remaining', c.number), tone: x.ys.some(owes) ? 'bad' : undefined }, collected(x.ys)]),
+                    foot: [c.w('کۆ', 'Total'), '', '', '', '', '', cash(ys, 'due', c.number), cash(ys, 'paid', c.number), cash(ys, 'remaining', c.number), collected(ys)] },
+                  { kind: 'table', title: c.w('نووسینگەکان بەپێی ژمارەی ساڵە قەرزەکان', 'Bureaus by number of years owed'), columns: columns(c.w('قەرزاری', 'Owes')),
+                    rows: byCount.map((n) => group(c.w(`${n} ساڵ`, `${n} year${n > 1 ? 's' : ''}`), debtors.filter((r) => debts(r).length === n))), empty: c.w('هیچ قەرزێک نییە', 'Nothing is owed') },
+                  { kind: 'table', title: c.w('قەرز بەپێی دۆخی نووسینگە', 'Debt by bureau status'), columns: columns(c.w('دۆخ', 'Status')), rows: statuses.map((s) => group(c.label('bureau-statuses', s.id), s.rows)), empty: c.w('هیچ قەرزێک نییە', 'Nothing is owed') },
+                  ...noPrice(inList),
+                ],
+              };
+            }
+
+            let rows = inList.filter((r) => r.years.some(match));
+            if (!one && owing) rows = rows.filter((r) => r.years.filter(match).length >= Number(v.atLeast || 1));
+            const owedYears = (r: Row) => r.years.filter(owes).length;
+            if (v.sort === 'amount') rows = [...rows].sort((a, b) => debt(b) - debt(a) || owedYears(b) - owedYears(a));
+            if (v.sort === 'years') rows = [...rows].sort((a, b) => owedYears(b) - owedYears(a) || debt(b) - debt(a));
+            const shown = RENEWALS[v.status] ?? RENEWALS.all;
+            /** For the right-click menu: a payment opens on the oldest year owed. */
+            const doc = { orientation: 'landscape' as const, bureaus: rows.map((r) => ({ id: r.bureau.id, keu_id: r.bureau.keu_id, name: r.bureau.name, status_id: r.bureau.status_id, owes: (one ? r.years : r.all).find(owes)?.year })) };
+            const rowRefs = rows.map((r) => r.bureau.id);
+            const status = (r: Row): Cell => ({ v: c.label('bureau-statuses', r.bureau.status_id), tone: r.kind === 'active' ? undefined : r.kind === 'hold' ? 'mute' : 'warn' });
+            const first = (r: Row, i: number): Cell[] => [i + 1, r.bureau.keu_id, r.bureau.name];
+            const firstColumns: Column[] = [{ label: '#', kind: 'num', width: '4%' }, { label: c.w('ژمارە', 'No.'), kind: 'ltr', width: '6%' }, { label: c.w('نووسینگە', 'Bureau'), bold: true }];
+            // Two numbers in one field go under each other, so the column stays narrow.
+            const phone = (r: Row) => { const all = (r.bureau.phone ?? '').split(/\s*[-/،,]\s*/); return all.every((x) => x.replace(/\D/g, '').length >= 7) ? all.join(',\n') : r.bureau.phone; };
+            const who = (r: Row): Cell[] => [r.bureau.owner, `${c.label('bureau-types', r.bureau.type_id)} · ${r.bureau.fields}`, phone(r), status(r)];
+            const whoColumns: Column[] = [{ label: c.w('خاوەن', 'Owner') }, { label: c.w('جۆر · بوار', 'Type · fields'), width: '11%' }, { label: c.w('تەلەفۆن', 'Phone'), kind: 'ltr' }, { label: c.w('دۆخ', 'Status') }];
+            const empty = c.w('هیچ نووسینگەیەک نییە', 'No bureaus');
+            const count = `${c.number(rows.length)} ${c.w('نووسینگە', 'bureaus')}`;
+
+            if (one) {
+              const n = (s: YearState) => inList.filter((r) => r.years[0]?.state === s).length;
+              const held = v.status === 'hold';
+              const word: Record<YearState, Cell> = { paid: { v: c.w('دراوە', 'Paid'), tone: 'ok' }, partly_paid: { v: c.w('بەشێک', 'Partly'), tone: 'warn' }, unpaid: { v: c.w('نەدراوە', 'Not paid'), tone: 'bad' }, hold: { v: c.w('لێخۆشبوو', 'No fee'), tone: 'mute' }, none: '—' };
+              const others = (r: Row): Cell => { const ys = r.all.filter((y) => y.year !== from && owes(y)).map((y) => String(y.year)); return ys.length ? { v: ys.join('، '), chips: ys.map((y) => ({ v: y, tone: 'bad' as const })) } : '—'; };
+              return {
+                ...doc, title: `${c.w('نوێکردنەوەی', 'Renewals')} ${period} · ${c.w(shown.ku, shown.en)}`, subtitle: [narrowed, count].filter(Boolean).join(' · '), fileName: file,
+                blocks: [
+                  { kind: 'cards', items: [
+                    { label: c.w('نوێکراوەتەوە', 'Renewed'), value: c.number(n('paid')), tone: 'ok' },
+                    { label: c.w(`قەرزار (${n('unpaid')} نەدراو + ${n('partly_paid')} بەشێکی ماوە)`, `Payment not done (${n('unpaid')} not paid + ${n('partly_paid')} partly)`), value: c.number(n('unpaid') + n('partly_paid')), tone: 'bad' },
+                    { label: c.w('هەڵپەسێردراو، پارەی لێ وەرناگیرێت', 'On hold, no fee'), value: c.number(n('hold')) },
+                    { label: c.w('کۆی قەرز', 'Total owed'), value: cash(inList.flatMap((r) => r.years.filter(owes)), 'remaining', c.number), ltr: true, tone: 'bad' }] },
+                  { kind: 'table', rowRefs, empty,
+                    columns: [...firstColumns, ...whoColumns,
+                      ...(held ? [{ label: c.w('ساڵانی هەڵپەساردن', 'Years on hold'), kind: 'ltr' as const }] : [{ label: c.w('نرخی ساڵ', "Year's price"), kind: 'num' as const }, { label: c.w('دراو', 'Paid'), kind: 'num' as const }, { label: c.w('ماوە', 'Remaining'), kind: 'num' as const }]),
+                      { label: c.w('نوێکردنەوە', 'Renewal') }, { label: c.w('ساڵی تری قەرز', 'Other years owed'), width: '13%' }],
+                    rows: rows.map((r, i) => {
+                      const y = r.years[0];
+                      const amounts: Cell[] = held ? [r.hold_years.join(', ')] : y.state === 'hold' ? ['—', '—', '—'] : [amount([y], 'due'), y.paid ? amount([y], 'paid') : '—', y.remaining ? { v: amount([y], 'remaining'), tone: 'bad' } : '—'];
+                      return [...first(r, i), ...who(r), ...amounts, word[y.state], others(r)];
+                    }),
+                    foot: held || !rows.length ? undefined : ['', '', c.w('کۆ', 'Total'), '', '', '', '', ...(['due', 'paid', 'remaining'] as const).map((what) => cash(rows.flatMap((r) => r.years), what, c.number)), '', ''] },
+                  ...(held ? [] : noPrice(rows)),
+                ],
+              };
+            }
+
+            const cards: Block = { kind: 'cards', items: [
+              { label: c.w('نووسینگە لەم لیستەدا', 'Bureaus in this list'), value: c.number(rows.length) },
+              { label: c.w('کۆی ساڵە قەرزەکان', 'Years owed in total'), value: c.number(sum(rows.map(owedYears))), tone: 'bad' },
+              { label: c.w('قەرزاری 3 ساڵ یان زیاتر', 'Owe 3 years or more'), value: c.number(rows.filter((r) => owedYears(r) >= 3).length), tone: 'bad' },
+              { label: c.w('کۆی قەرز', 'Total owed'), value: total(rows), ltr: true, tone: 'bad' }] };
+            const title = `${c.w('نوێکردنەوەی نووسینگەکان', 'Bureau renewals')} · ${period} · ${c.w(shown.ku, shown.en)}`;
+            const subtitle = [narrowed, owing && Number(v.atLeast) > 1 ? c.w(`لانیکەم ${v.atLeast} ساڵ`, `at least ${v.atLeast} years`) : '', count].filter(Boolean).join(' · ');
+            const owed = (r: Row): Cell => (debts(r).length ? { v: amount(debts(r), 'remaining'), bold: true } : '—');
+
+            if (v.layout === 'grid') {
+              const cell = (y: LedgerYear | undefined): Cell => {
+                if (!y || y.state === 'none') return { v: '—', tone: 'mute' };
+                if (y.state === 'paid') return { v: c.w('دراوە', 'Paid'), tone: 'ok' };
+                if (y.state === 'hold') return { v: c.w('هەڵپەسێردراو', 'On hold'), tone: 'mute' };
+                if (y.state === 'partly_paid') return { v: `${c.number(y.remaining ?? 0)} ${c.w('بەشێک', 'part')}`, tone: 'warn' };
+                return y.remaining === null ? { v: c.w('نەدراوە', 'Not paid'), tone: 'bad', ltr: true } : { v: c.number(y.remaining), tone: 'bad', ltr: true };
+              };
+              const inYear = (year: number) => rows.flatMap((r) => r.years.filter((y) => y.year === year && owes(y)));
+              return { ...doc, title, subtitle, fileName: `${file}-grid`, blocks: [cards, {
+                kind: 'table', rowRefs, empty,
+                columns: [...firstColumns, { label: c.w('تەلەفۆن', 'Phone'), kind: 'ltr' }, { label: c.w('دۆخ', 'Status') }, ...years.map((y) => ({ label: String(y) })), { label: c.w('ساڵ', 'Years'), kind: 'num' }, { label: c.w('کۆی قەرز', 'Total owed'), kind: 'num' }],
+                rows: rows.map((r, i) => [...first(r, i), phone(r), status(r), ...years.map((y) => cell(r.years.find((x) => x.year === y))), owedYears(r) || '—', owed(r)]),
+                foot: rows.length ? ['', '', c.w('کۆی قەرز', 'Total owed'), '', '', ...years.map((y) => ({ v: cash(inYear(y), 'remaining', c.number).replace(/ IQD$/, ''), ltr: true })), c.number(sum(rows.map(owedYears))), total(rows)] : undefined,
+              }, { kind: 'note', text: c.w('ژمارەی سوور: هیچی نەداوە · بەشێک: بەشێکی داوە و ئەوەندەی ماوە · هەڵپەسێردراو: ئەو ساڵە پارەی لێ وەرناگیرێت · —: ئەو ساڵە پارەی لەسەر نییە', 'Red: nothing paid · part: part paid, this much is left · On hold: no fee that year · —: no fee due that year') }, ...noPrice(rows)] };
+            }
+
+            const TONES: Partial<Record<YearState, Tone>> = { unpaid: 'bad', partly_paid: 'warn', paid: 'ok' };
+            const chip = (y: LedgerYear) => ({ v: y.state === 'partly_paid' ? `${y.year} ${c.w('بەشێک', 'part')}` : String(y.year), tone: TONES[y.state] ?? ('mute' as Tone) });
+            const debtList = owing || v.status === 'partly_paid';
+            return { ...doc, title, subtitle, fileName: file, blocks: [cards, {
+              kind: 'table', rowRefs, empty,
+              columns: [...firstColumns, ...whoColumns, { label: debtList ? c.w('قەرزاری ساڵەکانی', 'Owes') : c.w('ساڵەکان', 'Years'), width: '22%' }, { label: c.w('ساڵ', 'Years'), kind: 'num' }, { label: c.w('کۆی قەرز', 'Total owed'), kind: 'num' }],
+              rows: rows.map((r, i) => { const chips = r.years.filter(match).map(chip); return [...first(r, i), ...who(r), { v: chips.map((x) => x.v).join(' - '), chips }, chips.length, owed(r)]; }),
+              foot: rows.length ? ['', '', c.w('کۆ', 'Total'), '', '', '', '', '', c.number(sum(rows.map((r) => r.years.filter(match).length))), total(rows)] : undefined,
+            }, ...(debtList ? [{ kind: 'note' as const, text: c.w('بەشێک: بەشێکی ئەو ساڵەی داوە و بەشێکی ماوە. ساڵی هەڵپەسێردراو لەم لیستەدا نییە، چونکە پارەی لێ وەرناگیرێت.', 'part: some of that year is paid, the rest is owed. Years on hold are not listed, because no fee is due for them.') }] : []), ...noPrice(rows)] };
+          },
+        },
+        {
+          key: 'bureau-statement', name: l('کەشفی حسابی نووسینگە', 'Bureau account statement'), hint: l('هەموو ساڵەکان، پارەدانەکان و دۆخەکان', 'Every year, payments and status periods'), needs: ['bureaus.view'],
+          filters: [{ key: 'bureau', label: l('نووسینگە', 'Bureau'), kind: 'bureau' }],
+          required: ['bureau'],
+          async build(v) {
+            const { row: r } = await fetchAccount(Number(v.bureau));
+            const ys = r.years.filter((y) => y.state !== 'none').reverse();
+            const debts = ys.filter(owes);
+            const cell = (y: LedgerYear, what: 'due' | 'paid' | 'remaining') => (y[what] ? money(c, y[what], y.currency) : '—');
+            const word: Record<YearState, Cell> = { paid: { v: c.w('دراوە', 'Paid'), tone: 'ok' }, partly_paid: { v: c.w('بەشێکی ماوە', 'Partly paid'), tone: 'warn' }, unpaid: { v: c.w('نەدراوە', 'Not paid'), tone: 'bad' }, hold: { v: c.w('هەڵپەسێردراو، لێخۆشبوو', 'On hold, no fee'), tone: 'mute' }, none: '—' };
+            const kind = (p: Period) => c.label('bureau-statuses', c.list('bureau-statuses').find((e) => e.kind === p.kind)?.id);
             return {
-              title: `${c.w('نوێکردنەوەی ساڵی', 'Renewals')} ${v.year} · ${word}`, orientation: 'landscape',
-              subtitle: [v.bureauStatus ? `${c.w('دۆخی نووسینگە', 'Bureau status')}: ${c.label('bureau-statuses', Number(v.bureauStatus))}` : '', `${c.number(subs.data.length)} ${c.w('نووسینگە', 'bureaus')}`].filter(Boolean).join(' · '),
-              fileName: `subscriptions-${v.year}-${v.status}`,
-              blocks: [cards, {
-                kind: 'table',
-                columns: [{ label: '#', kind: 'num', width: '4%' }, { label: c.w('ژمارە', 'No.'), kind: 'ltr', width: '6%' }, { label: c.w('نووسینگە', 'Bureau'), bold: true }, { label: c.w('خاوەن', 'Owner') }, { label: c.w('جۆر', 'Type') }, { label: c.w('بوار', 'Fields'), kind: 'num' }, { label: c.w('تەلەفۆن', 'Phone'), kind: 'ltr' }, { label: c.w('نرخی ساڵ', "Year's price"), kind: 'num' }, { label: c.w('دراو', 'Paid'), kind: 'num' }, { label: c.w('ماوە', 'Remaining'), kind: 'num' }, { label: c.w('بار', 'Bureau status') }, { label: c.w('نوێکردنەوە', 'Renewal') }],
-                rows: subs.data.map((s, i) => {
-                  const b = byId.get(s.bureau_id);
-                  return [i + 1, s.bureau.keu_id, s.bureau.name, b?.owner?.full_name ?? b?.owner_name, c.label('bureau-types', b?.type_id), b?.fields.length, b?.phone, s.amount_due === null ? '—' : money(c, s.amount_due, s.currency), money(c, s.paid, s.currency), s.remaining === null ? '—' : money(c, s.remaining, s.currency), c.label('bureau-statuses', b?.status_id), status(s)];
-                }),
-                foot: cur.length === 1 ? ['', '', c.w('کۆ', 'Total'), '', '', '', '', money(c, sum(subs.data.map((s) => num(s.amount_due))), cur[0][0]), money(c, sum(subs.data.map((s) => num(s.paid))), cur[0][0]), money(c, cur[0][1].total, cur[0][0]), '', ''] : undefined,
-                empty: c.w('هیچ نووسینگەیەک نییە', 'No bureaus'),
-              }],
+              title: `${c.w('کەشفی حسابی نووسینگەی', 'Account statement')} ${r.bureau.name} · ${r.bureau.keu_id}`, subtitle: c.w('نوێکردنەوەی ساڵانە', 'Yearly renewals'), fileName: `statement-${r.bureau.keu_id}`,
+              blocks: [
+                { kind: 'kv', box: true, items: [[c.w('خاوەن', 'Owner'), { v: r.bureau.owner, bold: true }], [c.w('تەلەفۆن', 'Phone'), ltr(r.bureau.phone)], [c.w('جۆر', 'Type'), c.label('bureau-types', r.bureau.type_id)], [c.w('بوار', 'Fields'), r.bureau.fields], [c.w('دۆخ', 'Status'), c.label('bureau-statuses', r.bureau.status_id)], [c.w('بەرواری تۆمارکردن', 'Registered'), ltr(r.bureau.registered)]] },
+                { kind: 'cards', items: [{ label: c.w('ساڵە قەرزەکان', 'Years owed'), value: debts.map((y) => y.year).reverse().join(' - ') || '—', ltr: true, tone: debts.length ? 'bad' : 'ok' }, { label: c.w('کۆی دراو', 'Total paid'), value: cash(ys, 'paid', c.number), ltr: true, tone: 'ok' }, { label: c.w('کۆی قەرز', 'Total owed'), value: cash(debts, 'remaining', c.number), ltr: true, tone: debts.length ? 'bad' : 'ok' }] },
+                { kind: 'table', title: c.w('ساڵ بە ساڵ', 'Year by year'), columns: [{ label: c.w('ساڵ', 'Year'), kind: 'ltr', bold: true }, { label: c.w('دۆخی ساڵەکە', 'State') }, { label: c.w('نرخی ساڵ', "Year's price"), kind: 'num' }, { label: c.w('دراو', 'Paid'), kind: 'num' }, { label: c.w('ماوە', 'Remaining'), kind: 'num' }, { label: c.w('ژمارەی وەسڵ', 'Receipt no.'), kind: 'ltr' }, { label: c.w('بەرواری پارەدان', 'Paid on'), kind: 'ltr' }],
+                  rows: ys.map((y) => [y.year, word[y.state], cell(y, 'due'), cell(y, 'paid'), { v: cell(y, 'remaining'), tone: y.remaining ? 'bad' : undefined }, y.receipt_no ?? '—', y.paid_on ?? '—']),
+                  foot: ys.length ? [c.w('کۆ', 'Total'), '', cash(ys, 'due', c.number), cash(ys, 'paid', c.number), cash(ys, 'remaining', c.number), '', ''] : undefined, empty: c.w('هێشتا هیچ ساڵێکی لەسەر نییە', 'No year is due yet') },
+                ...(unpriced(debts) ? [{ kind: 'note' as const, text: c.w('* ساڵی نەدراو نرخی بۆ دانەنراوە، بۆیە لە بڕی قەرزدا نییە. نرخەکان لە «نووسینگەکان > نرخەکان» دابنێ.', '* The unpaid years have no price, so they are not in the amounts. Set the prices in Bureaus > Prices.') }] : []),
+                { kind: 'table', title: c.w('مێژووی دۆخەکان', 'Status history'), columns: [{ label: c.w('دۆخ', 'Status'), bold: true }, { label: c.w('لە', 'From'), kind: 'ltr' }, { label: c.w('تا', 'Until'), kind: 'ltr' }, { label: c.w('کرێی ساڵانە', 'Yearly fee') }, { label: c.w('ژ. نووسراو', 'Document no.'), kind: 'ltr' }],
+                  rows: r.periods.map((p) => [kind(p), ...spanOf(p), feeOf(p, c.w), p.doc_no]), empty: c.w('هەمیشە کارا بووە', 'Always active') },
+                { kind: 'sign', labels: [c.w('ژمێریار', 'Accountant'), c.w('خاوەنی نووسینگە', 'Bureau owner')] },
+              ],
             };
           },
         },
