@@ -12,6 +12,7 @@ import { Chip, Spinner } from '../../ui/controls';
 import { Icon, type IconName } from '../../ui/Icon';
 import { FileManagerDialog } from '../documents/FileManager';
 import { useDocs as useOwnerDocs } from '../documents/docs';
+import { useEditText } from '../payments/editText';
 import { useFees } from '../fees/EngineerFees';
 import { useEngineerFees, type EngineerFeesData, type FeeYear } from '../fees/feesApi';
 import { useLetterDialog } from '../letters/LetterDialog';
@@ -60,6 +61,7 @@ export function EngineerProfilePage() {
   const openCard = useCardDialog();
   const payments = usePayments();
   const fees = useFees();
+  const w = useEditText();
   const report = useReportViewer();
   const [files, setFiles] = useState(false);
 
@@ -219,6 +221,7 @@ export function EngineerProfilePage() {
                       <span className="ltr muted" style={{ width: 82 }}>{ymd(x.paid_on)}</span>
                       <span className="grow">{typeName(x)}{x.years?.length ? <span className="muted ltr"> · {x.years.join(', ')}</span> : null}</span>
                       <b className="ltr">{money(x.amount, x.currency)}</b>
+                      {can('payments.engineers.edit') && !x.voided && !!x.years?.length && <button type="button" className="linkbtn" onClick={() => payments.editPayment(x)}>{w('edit')}</button>}
                     </li>
                   ))}
                 </ul>

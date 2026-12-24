@@ -24,6 +24,7 @@ import { useEngineerDialog } from '../engineers/EngineerDialog';
 import { Code } from '../projects/common';
 import { useProjectDialog } from '../projects/ProjectDialog';
 import { usePayments } from './PaymentDialog';
+import { useEditText } from './editText';
 import { periodAt, shiftPeriod, timeOf, today, useMoney, usePaymentDetail, usePaymentType, type Period } from './common';
 
 type Payer = 'all' | 'engineer' | 'bureau';
@@ -50,6 +51,9 @@ export function PaymentsPage() {
   const canBureaus = can('payments.bureaus.view');
   const canCreate = can('payments.engineers.create') || can('payments.bureaus.create');
   const canVoid = can('payments.void');
+  const w = useEditText();
+  /** Only yearly fee payments of engineers can be corrected; others are voided and entered again. */
+  const canEdit = (p: Payment) => can('payments.engineers.edit') && !p.voided && p.payer === 'engineer' && !!p.years?.length;
 
   const [period, setPeriod] = useState<Period>(() => periodAt('month'));
   const [payer, setPayer] = useState<Payer>('all');
@@ -150,6 +154,7 @@ export function PaymentsPage() {
       ...(p.project_id ? [{ label: t('payOpenProject'), icon: 'project' as const, disabled: !can('supervision.view'), onSelect: () => openProject(p.project_id!) }] : []),
       { label: t('payNew'), icon: 'money', tone: 'green', disabled: !canNewFor(p), onSelect: () => samePayer(p) },
       { separator: true },
+      { label: w('editDots'), icon: 'edit', disabled: !canEdit(p), onSelect: () => payments.editPayment(p) },
       { label: t('payVoidDots'), icon: 'void', danger: true, disabled: !canVoid || p.voided, onSelect: () => payments.voidPayment(p) },
     ],
   });
@@ -201,6 +206,7 @@ export function PaymentsPage() {
         <RibbonGroup label={t('rbPayment')}>
           <RibbonButton icon="money" tone="green" label={t('payRbNew')} onClick={() => payments.newPayment()} disabled={!canCreate} shortcut="Ctrl+N" />
           <RibbonButton icon="receipt" label={t('payRbReceipt')} onClick={() => chosen && payments.receipt(chosen)} disabled={!chosen} shortcut="Ctrl+P" />
+          <RibbonButton icon="edit" label={w('edit')} onClick={() => chosen && payments.editPayment(chosen)} disabled={!chosen || !canEdit(chosen)} />
           <RibbonButton icon="void" tone="red" label={t('payRbVoid')} onClick={() => chosen && payments.voidPayment(chosen)} disabled={!chosen || chosen.voided || !canVoid} />
           <RibbonButton icon="tag" label={t('payRbTypes')} onClick={() => payments.paymentTypes()} />
         </RibbonGroup>
@@ -290,7 +296,7 @@ export function PaymentsPage() {
       {showPreview && (
         <Pane width={270} side="end">
           {chosen ? (
-            <Preview p={chosen} canVoid={canVoid} onReceipt={() => payments.receipt(chosen)} onVoid={() => payments.voidPayment(chosen)} onPayer={() => openPayer(chosen)} />
+            <Preview p={chosen} canVoid={canVoid} onEdit={canEdit(chosen) ? () => payments.editPayment(chosen) : undefined} onReceipt={() => payments.receipt(chosen)} onVoid={() => payments.voidPayment(chosen)} onPayer={() => openPayer(chosen)} />
           ) : <div className="empty">{t('selectARow')}</div>}
         </Pane>
       )}
@@ -310,10 +316,11 @@ export function PaymentsPage() {
   );
 }
 
-function Preview({ p, canVoid, onReceipt, onVoid, onPayer }: { p: Payment; canVoid: boolean; onReceipt: () => void; onVoid: () => void; onPayer: () => void }) {
+function Preview({ p, canVoid, onEdit, onReceipt, onVoid, onPayer }: { p: Payment; canVoid: boolean; onEdit?: () => void; onReceipt: () => void; onVoid: () => void; onPayer: () => void }) {
   const { t } = useI18n();
   const money = useMoney();
   const typeName = usePaymentType();
+  const w = useEditText();
   const facts: [string, ReactNode][] = [
     [t('payPayer'), <button type="button" className="linkish" onClick={onPayer}><span className="ltr">{p.payer_no}</span> · {p.payer_name}</button>],
     [t('type'), typeName(p)],
@@ -324,6 +331,7 @@ function Preview({ p, canVoid, onReceipt, onVoid, onPayer }: { p: Payment; canVo
     [t('payRecordedBy'), p.created_by_name ?? t('payUnknownUser')],
     ...(p.paid_by_name ? [[t('payHandedBy'), p.paid_by_name] as [string, ReactNode]] : []),
     ...(p.note ? [[t('note'), <span style={{ whiteSpace: 'pre-wrap' }}>{p.note}</span>] as [string, ReactNode]] : []),
+    ...(p.correction ? [[w('correctedBy'), `${p.correction.by_name ?? ''} · ${p.correction.at.slice(0, 10)}`] as [string, ReactNode], [w('oldAmount'), <span className="ltr">{money(p.correction.old_amount, p.currency)}</span>] as [string, ReactNode], [t('payVoidReason'), p.correction.reason] as [string, ReactNode]] : []),
     ...(p.voided ? [[t('payVoidedBy'), `${p.voided_by_name ?? ''} · ${p.voided_at?.slice(0, 10) ?? ''}`] as [string, ReactNode], [t('payVoidReason'), <span className="c-red">{p.void_reason}</span>] as [string, ReactNode]] : []),
   ];
   return (
@@ -331,7 +339,7 @@ function Preview({ p, canVoid, onReceipt, onVoid, onPayer }: { p: Payment; canVo
       <div className="col" style={{ padding: '18px 16px 12px', alignItems: 'center', gap: 6, borderBottom: '1px solid var(--line-2)' }}>
         <span className="muted small">{t('payColReceipt')}</span>
         <span className="ltr" style={{ fontSize: 22, fontWeight: 700 }}>{p.receipt_no ?? '—'}</span>
-        {p.voided ? <Chip tone="bad">{t('payVoided')}</Chip> : <Chip tone="ok">{t('payRecorded')}</Chip>}
+        {p.voided ? <Chip tone="bad">{t('payVoided')}</Chip> : p.correction ? <Chip tone="info">{w('corrected')}</Chip> : <Chip tone="ok">{t('payRecorded')}</Chip>}
         <span className="ltr" style={{ fontSize: 18, fontWeight: 700, marginTop: 6, color: p.voided ? 'var(--faint)' : 'var(--c-green)', textDecoration: p.voided ? 'line-through' : undefined }}>{money(p.amount, p.currency)}</span>
       </div>
       <dl style={{ margin: 0, padding: '12px 16px', display: 'grid', gridTemplateColumns: '92px minmax(0, 1fr)', gap: '9px 10px', fontSize: 12.5 }}>
@@ -344,6 +352,7 @@ function Preview({ p, canVoid, onReceipt, onVoid, onPayer }: { p: Payment; canVo
       </dl>
       <div style={{ padding: '6px 16px 16px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
         <Button variant="primary" icon="print" onClick={onReceipt}>{t('payRbReceipt')}</Button>
+        {onEdit && <Button icon="edit" onClick={onEdit}>{w('edit')}</Button>}
         <Button icon="void" disabled={!canVoid || p.voided} onClick={onVoid} style={{ color: 'var(--c-red)' }}>{t('payRbVoid')}</Button>
       </div>
     </>

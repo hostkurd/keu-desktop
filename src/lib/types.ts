@@ -164,8 +164,12 @@ export type Payment = {
   project_name: string | null;
   created_by_name: string | null;
   voided_by_name: string | null;
+  /** The last correction of this payment (Edit payment), if any. */
+  correction?: { at: string; by_name: string | null; reason: string; old_amount: string } | null;
   /** Engineer yearly fee: the years this payment paid. */
   years?: number[] | null;
+  /** What this payment paid for each of its years. */
+  year_amounts?: Record<string, string> | null;
 };
 
 type CurrencySum = { currency: 'IQD' | 'USD'; total: string; count: number };
