@@ -16,7 +16,7 @@ import { LookupPicker } from '../../ui/LookupPicker';
 import { Dialog, SectionTitle, SideLayout, useToast, MessageBox } from '../../ui/popups';
 import { ChooseHead, FieldHeads, useMemberActions } from './members';
 import { DocumentsSection } from '../documents/FileManager';
-import { BureauStatusSection, StatusChip, useBureauStatus } from './status/BureauStatus';
+import { BureauStatusSection, StatusChip, useBureauStatus, useMayChangeStatus } from './status/BureauStatus';
 import { useStatusKinds } from './status/data';
 import { BureauStaff, useStaffText } from '../projects/Staff';
 import { BureauMembers, BureauPayments, BureauProjects, BureauSubscriptions } from './BureauParts';
@@ -124,6 +124,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
   const st = useStaffText();
   const sw = (ku: string, en: string) => (lang === 'ku' ? ku : en);
   const changeStatus = useBureauStatus();
+  const mayChange = useMayChangeStatus();
   const kinds = useStatusKinds();
 
   const bureau = useQuery({
@@ -338,7 +339,7 @@ function BureauDialog({ id, first, onOpen, onClose }: { id: number | 'new'; firs
                     <div className="row" style={{ gap: 8, height: 32 }}>
                       <StatusChip id={Number(values.status_id)} />
                       <span className="grow" />
-                      {!ro && kinds.kindOf(Number(values.status_id)) !== 'closed' && <Button icon="edit" onClick={() => changeStatus(bureauId)}>{sw('گۆڕینی دۆخ', 'Change status')}</Button>}
+                      {mayChange(Number(values.status_id)) && <Button icon="edit" onClick={() => changeStatus(bureauId)}>{kinds.kindOf(Number(values.status_id)) === 'closed' ? sw('کردنەوەی نووسینگە', 'Open again') : sw('گۆڕینی دۆخ', 'Change status')}</Button>}
                     </div>
                   </div>
                 )}

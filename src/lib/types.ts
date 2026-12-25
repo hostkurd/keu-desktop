@@ -13,7 +13,7 @@ export type Me = {
   job_title: string | null;
 };
 
-/** hold: asked for by the owner, no fee for whole years. frozen (by KEU) and suspended: the fee is counted. closed: for good. */
+/** hold: asked for by the owner, no fee for whole years. frozen (by KEU) and suspended: the fee is counted. closed: opened again only with `bureaus.reopen`. */
 export type BureauKind = 'active' | 'hold' | 'frozen' | 'suspended' | 'closed';
 
 export type LookupEntry = Named & {

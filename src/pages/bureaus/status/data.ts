@@ -7,10 +7,11 @@ import type { BureauKind } from '../../../lib/types';
 export type Kind = BureauKind;
 export const KINDS: Kind[] = ['active', 'hold', 'frozen', 'suspended', 'closed'];
 
-/** One status period of a bureau. `years`: the years with no fee (hold). `last_year`: the last year counted (closed). Dates typed in the old app can be missing. */
+/** One status period of a bureau. `years`: the years with no fee (hold). `last_year`: the last year counted (closed). `counted_from` and `end_…`: closed and opened again. Dates typed in the old app can be missing. */
 export type Period = {
   id: number; kind: Exclude<Kind, 'active'>; starts_on: string | null; ends_on: string | null; ended_on: string | null;
   years: number[]; last_year: number | null; doc_no: string | null; reason: string | null; created_by_name: string | null;
+  counted_from?: number | null; end_doc_no?: string | null; end_reason?: string | null; ended_by_name?: string | null;
 };
 export type YearState = 'paid' | 'partly_paid' | 'unpaid' | 'hold' | 'none';
 /** `due` and `remaining` are null when the price list has no price for the bureau. */
@@ -72,6 +73,7 @@ export const spanOf = (p: Period): [string, string] =>
 export const feeOf = (p: Period, w: W): string =>
   (p.kind === 'hold' ? w(`لێخۆشبوو: ${p.years.join('، ')}`, `No fee: ${p.years.join(', ')}`)
     : p.kind !== 'closed' ? w('ئەژمار دەکرێت', 'Counted')
+    : p.counted_from ? (p.last_year ? w(`تا ${p.last_year} ئەژمار دەکرێت، و دووبارە لە ساڵی ${p.counted_from}`, `Counted up to ${p.last_year}, and again from ${p.counted_from}`) : w(`لە ساڵی ${p.counted_from} دووبارە ئەژمار دەکرێت`, `Counted again from ${p.counted_from}`))
     : p.last_year ? w(`تا ${p.last_year} ئەژمار دەکرێت`, `Counted up to ${p.last_year}`) : w('ئیتر ئەژمار ناکرێت', 'No longer counted'));
 /** The last year of the hold that covers `year`, without a gap. */
 export const holdEnd = (years: number[], year: number) => { let y = year; while (years.includes(y + 1)) y++; return y; };
